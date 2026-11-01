@@ -1,5 +1,5 @@
 from datetime import datetime, date, time
-from typing import Union
+from typing import Union, Mapping
 
 from lark import InlineTransformer, UnexpectedToken
 
@@ -16,7 +16,20 @@ from .parser import (
 )
 from .types import Tag, Symbol
 
-FREDTypes = Tag, list, dict, type(None), bool, float, int, str, Symbol, datetime, date, time
+FREDTypes = (
+    Tag,
+    list,
+    dict,
+    type(None),
+    bool,
+    float,
+    int,
+    str,
+    Symbol,
+    datetime,
+    date,
+    time,
+)
 FRED = Union[Tag, list, dict, None, bool, float, int, str, Symbol, datetime, date, time]
 
 
@@ -49,6 +62,7 @@ class FREDDecoder(object):
     their corresponding ``float`` values, which is outside the JSON spec.
 
     """
+
     object_pairs_hook = None
     object_hook = None
     attr_hook = None
@@ -85,7 +99,7 @@ class FREDDecoder(object):
             if hasattr(self, k):
                 setattr(self, k, v)
             else:
-                raise TypeError(f'invalid argument: {k}')
+                raise TypeError(f"invalid argument: {k}")
 
         if self.object_pairs_hook is None and self.object_hook is not None:
             object_hook = self.object_hook
@@ -93,8 +107,21 @@ class FREDDecoder(object):
         else:
             object_pairs_hook = self.object_pairs_hook
 
+        tag_hook = self.tag_hook
+        if isinstance(tag_hook, Mapping):
+            specialized = tag_hook
+            fallback = specialized.get(None, Tag.new)
+
+            def tag_hook(tag, attrs, value):
+                try:
+                    fn = specialized[tag]
+                except KeyError:
+                    fn = fallback
+                return fn(tag, attrs, value)
+
         self.transformer = FREDTransformer(
             object_hook=object_pairs_hook,
+            tag_hook=tag_hook,
             array_hook=self.array_hook,
             attr_hook=self.attr_hook,
             parse_int=self.parse_int,
@@ -118,7 +145,7 @@ class FREDDecoder(object):
         """
         Exists for compatibility with JSONDecoder.
         """
-        msg = 'FRED decoder cannot parse documents with extraneous content.'
+        msg = "FRED decoder cannot parse documents with extraneous content."
         raise NotImplementedError(msg)
 
 
@@ -135,6 +162,7 @@ class FREDTransformer(InlineTransformer):
     """
 
     # Literals
+    NAME = str
     true = cte(True)
     false = cte(False)
     null = cte(None)
@@ -185,10 +213,18 @@ class FREDTransformer(InlineTransformer):
     array_hook = lambda self, lst: self._array_hook(lst)
     object_hook = lambda self, lst: self._object_hook(lst)
 
-    def __init__(self, object_hook=None, attr_hook=None, array_hook=None,
-                 tag_hook=None,
-                 parse_int=None, parse_float=None, parse_date=None,
-                 parse_datetime=None, parse_time=None):
+    def __init__(
+        self,
+        object_hook=None,
+        attr_hook=None,
+        array_hook=None,
+        tag_hook=None,
+        parse_int=None,
+        parse_float=None,
+        parse_date=None,
+        parse_datetime=None,
+        parse_time=None,
+    ):
         self._object_hook = object_hook or dict
         self._attr_hook = attr_hook or self._object_hook
         self._array_hook = array_hook or list

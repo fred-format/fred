@@ -71,17 +71,19 @@ def loads(src: _Union[str, bytes], cls: _Type[FREDDecoder] = None, **kwargs) -> 
             A FREDEncoder subclass.
         object_hook:
             Used to construct objects.
+        tag_hook:
+            Used to construct tags.
     """
     if isinstance(src, str):
-        if src.startswith('\ufeff'):
+        if src.startswith("\ufeff"):
             msg = "Unexpected UTF-8 BOM (decode using utf-8-sig)"
             raise FREDDecodeError(msg, 0, 0)
     else:
         if not isinstance(src, (bytes, bytearray)):
             cls_name = type(src).__name__
-            msg = f'the JSON object must be str, bytes or bytearray, not {cls_name}'
+            msg = f"the JSON object must be str, bytes or bytearray, not {cls_name}"
             raise TypeError(msg)
-        src = src.decode(detect_encoding(src), 'surrogatepass')
+        src = src.decode(detect_encoding(src), "surrogatepass")
 
     dec = (cls or FREDDecoder)(**kwargs)
     return dec.decode(src)

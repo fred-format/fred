@@ -87,8 +87,7 @@ BYTE_STRING   : /`[^\\`]*(\\.[^\\`]*)*`/
 DIGITS        : /[0-9]+/
 EXP           : /[Ee][+-]?/ DIGITS
 INT.0         : /-?(0|[1-9][0-9]*)/
-FLOAT         : INT "." DIGITS EXP?
-              | INT EXP
+FLOAT.1       : /-?(0|[1-9][0-9]*)(\.[0-9]+)?([Ee][+-]?[0-9]+)?/
 HEX           : /-?0x[0-9a-fA-F]+/
 OCT           : /-?0o[0-7]+/
 BIN           : /-?0b[01]+/

@@ -1,7 +1,8 @@
 from datetime import date, time, datetime
 from functools import singledispatch
 from itertools import chain
-from json.encoder import py_encode_basestring_ascii as encode_string
+from pathlib import PurePath
+from json.encoder import py_encode_basestring as encode_string
 from typing import Dict
 
 import re
@@ -35,7 +36,7 @@ for i in range(0x7F, 0x100):
 #
 # Auxiliary encoding functions
 #
-def encode_byte_string(st):
+def encode_byte_string(st: bytes):
     """
     Return a FRED representation of a Python string
     """
@@ -60,16 +61,16 @@ def encode_key(obj, _is_name=is_fred_name, _encode=encode_string, _symb=Symbol):
     if isinstance(obj, str):
         return obj if _is_name(obj) else _encode(obj)
     elif obj is True:
-        return 'true'
+        return "true"
     elif obj is False:
-        return 'false'
+        return "false"
     elif isinstance(obj, (int, float)):
         return _encode(str(obj))
     elif isinstance(obj, _symb):
         obj = str(obj)
         return obj if _is_name(obj) else _encode(obj)
     elif obj is None:
-        return 'null'
+        return "null"
     raise _EncodeError(f"cannot interpret {type(obj).__name__} as FRED key")
 
 
@@ -91,6 +92,7 @@ encode_simple(datetime, lambda x, _str=datetime.__str__: _str(x).replace(" ", "_
 encode_simple(str, encode_string)
 encode_simple(bytes, encode_byte_string)
 encode_simple(Symbol, encode_symbol)
+encode_simple(PurePath, lambda p: encode_string(str(p)))
 
 
 class FREDEncoder(object):
@@ -100,13 +102,14 @@ class FREDEncoder(object):
     Supports the following objects and types by default:
 
     +-------------------+----------------+
-    | Python            | JSON           |
+    | Python            | FRED           |
     +===================+================+
     | dict              | object         |
     +-------------------+----------------+
     | list, tuple       | array          |
     +-------------------+----------------+
     | str               | string         |
+    | pathlib.Path      |                |
     +-------------------+----------------+
     | bytes             | byte string    |
     +-------------------+----------------+
@@ -139,17 +142,17 @@ class FREDEncoder(object):
     attr_separator = "="
 
     def __init__(
-            self,
-            *,
-            skip_keys=False,
-            ensure_ascii=True,
-            check_circular=True,
-            allow_nan=True,
-            sort_keys=False,
-            indent=None,
-            separators=None,
-            default=None,
-            **kwargs,
+        self,
+        *,
+        skip_keys=False,
+        ensure_ascii=True,
+        check_circular=True,
+        allow_nan=True,
+        sort_keys=False,
+        indent=None,
+        separators=None,
+        default=None,
+        **kwargs,
     ):
         """Constructor for JSONEncoder, with sensible defaults.
 
@@ -190,11 +193,11 @@ class FREDEncoder(object):
         version of the object or raise a ``TypeError``.
 
         """
-        if list(kwargs) == ['skipkeys']:
-            raise TypeError('FREDEncoder uses skip_keys (mind the underscore)')
+        if list(kwargs) == ["skipkeys"]:
+            raise TypeError("FREDEncoder uses skip_keys (mind the underscore)")
         elif kwargs:
             arg, _ = kwargs.popitem()
-            raise TypeError(f'invalid argument: {arg}')
+            raise TypeError(f"invalid argument: {arg}")
 
         self.skip_keys = skip_keys
         self.ensure_ascii = ensure_ascii
@@ -261,19 +264,19 @@ class FREDEncoder(object):
 
 
 def _make_iterencode(
-        markers,
-        _default,
-        _indent,
-        _key_separator,
-        _item_separator,
-        _sort_keys,
-        _skipkeys,
-        _one_shot,
-        _EncodeError=_EncodeError,
-        dict=dict,
-        id=id,
-        sequence=(list, tuple),
-        encode_atom=encode_atom,
+    markers,
+    _default,
+    _indent,
+    _key_separator,
+    _item_separator,
+    _sort_keys,
+    _skipkeys,
+    _one_shot,
+    _EncodeError=_EncodeError,
+    dict=dict,
+    id=id,
+    sequence=(list, tuple),
+    encode_atom=encode_atom,
 ):
     if _indent is not None and not isinstance(_indent, str):
         _indent = " " * _indent
@@ -321,7 +324,9 @@ def _make_iterencode(
             # noinspection PyUnboundLocalVariable
             del markers[marker_id]
 
-    def encode_dict(dic, _current_indent_level, empty="{}", left="{", right="}", sep=_key_separator):
+    def encode_dict(
+        dic, _current_indent_level, empty="{}", left="{", right="}", sep=_key_separator
+    ):
         if not dic:
             yield empty
             return
@@ -382,18 +387,22 @@ def _make_iterencode(
     def encode_tag(tag_obj, _current_indent_level, is_name=FRED_NAME.fullmatch):
         tag, attrs, value = tag_obj.split()
         if not is_name(tag):
-            tag = f'\\{encode_string(tag)}'
+            tag = f"\\{encode_string(tag)}"
 
         if value is None:
-            yield f'({tag}'
+            yield f"({tag}"
             if attrs:
-                yield from encode_dict(attrs, _current_indent_level + 1, left=' ', right='', sep='=')
-            yield ')'
+                yield from encode_dict(
+                    attrs, _current_indent_level + 1, left=" ", right="", sep="="
+                )
+            yield ")"
         else:
             yield tag
             if attrs:
-                yield from encode_dict(attrs, _current_indent_level + 1, left=' (', right=')', sep='=')
-            yield ' '
+                yield from encode_dict(
+                    attrs, _current_indent_level + 1, left=" (", right=")", sep="="
+                )
+            yield " "
             yield from encode_value(value, _current_indent_level)
 
     def encode_container(obj, indent, isinstance=isinstance):

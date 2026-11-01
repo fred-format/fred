@@ -1,6 +1,7 @@
 import re
 from types import MappingProxyType
-from typing import Mapping, Tuple, Any, Pattern
+from typing import Literal, Mapping, Tuple, Any, Pattern
+from functools import singledispatch
 
 from .symbol import Symbol, SymbolS
 
@@ -16,9 +17,17 @@ class Tag:
 
     __slots__ = "_tag", "_value", "_attrs"
 
-    tag = property(lambda self: self._tag)
-    value = property(lambda self: self._value)
-    attrs = property(lambda self: self._attrs)
+    @property
+    def tag(self) -> str:
+        return self._tag
+
+    @property
+    def value(self) -> Any:
+        return self._value
+
+    @property
+    def attrs(self) -> dict:
+        return self._attrs
 
     _tag: str
     _value: Any
@@ -91,6 +100,10 @@ class Tag:
         self._check_string()
         return self._value[item]
 
+    def __setitem__(self, item, value):
+        self._check_string()
+        self._value[item] = value
+
     def __len__(self):
         self._check_string()
         return len(self._value)
@@ -102,9 +115,9 @@ class Tag:
     def __eq__(self, other):
         if isinstance(other, Tag):
             return (
-                    self._tag == other._tag
-                    and self._value == other._value
-                    and self._attrs == other._attrs
+                self._tag == other._tag
+                and self._value == other._value
+                and self._attrs == other._attrs
             )
         return NotImplemented
 
@@ -162,3 +175,63 @@ class FrozenTag(Tag):
                 self._hash = -1
                 raise
             return self._hash
+
+
+def untag(
+    obj,
+    mode: Literal["clean", "merge", "wrap", "merge-wrap"] = "clean",
+    tag_field="@tag",
+    meta_field="@meta",
+):
+    """
+    Remove tags from nested structures.
+
+    >>> obj = Tag("point", {"x": 1, "y": Tag("dec", 2)})
+    >>> untag(obj)
+    [1, 2, {"value": 3}]
+    >>> untag(obj, 'merge')
+    [1, 2, {"@tag": "int", "@meta": {}, value": 3}]
+    >>> untag(obj, 'wrap')
+    {"@tag": "int", "@meta": {}, "value": [1, 2, {"@tag": "int", "@meta": {}, value": 3}]}
+    >>> untag(obj, 'merge-wrap')
+    {"@tag": "int", "@meta": {}, "value": [1, 2, {"@tag": "int", "@meta": {}, value": 3}]}
+
+    """
+    if mode not in ("clean", "merge", "wrap"):
+        raise ValueError(f"invalid mode: {mode}")
+    return _untag(obj, mode, tag_field, meta_field)
+
+
+@singledispatch
+def _untag(obj, mode, tag_field, meta_field):
+    return obj
+
+
+@_untag.register(Tag)
+def _(obj: Tag, mode, tag_field, meta_field):
+    if mode == "clean":
+        return _untag(obj.value)
+    elif mode == "wrap":
+        return {tag_field: obj.tag, meta_field: obj.attrs, "value": _untag(obj.value)}
+    elif isinstance(obj.value, dict):
+        value = {k: v for k, v in _untag(obj.value)}
+        if tag_field in value:
+            value[tag_field] = f"{value[tag_field]}.{obj.tag}"
+        else:
+            value[tag_field] = obj.tag
+        value[meta_field] = obj.attrs.copy()
+        return value
+    elif mode == "merge-wrap":
+        return {tag_field: obj.tag, meta_field: obj.attrs, "value": _untag(obj.value)}
+    else:
+        return _untag(obj.value)
+
+
+impl = lambda T: lambda xs, *args: T(_untag(x, *args) for x in xs)
+_untag.register(dict)(lambda xs, *args: {k: _untag(v, *args) for k, v in xs.items()})
+for typ in (list, tuple, set, frozenset):
+    _untag.register(typ)(impl(typ))
+for typ in (int, float, str, bool, type(None)):
+    _untag.register(typ)(lambda *args: args[0])
+
+untag.register = _untag.register

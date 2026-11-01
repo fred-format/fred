@@ -95,8 +95,6 @@ Person {
 ```
 
 
-
-
 Award("Order of the British Empire", year=1946)
 new Award("Order of the British Empire", {year: 1946})
 
