@@ -1,0 +1,52 @@
+# One document per paragraph
+# Empty list
+[]
+
+# Simple list
+[1, 2]
+
+# Trailing comma
+[1, 2,]
+
+# Multiple lines
+[1,
+2]
+
+# Implicit newline separator
+[1
+2]
+
+# Opens with newline
+[
+1
+2]
+
+# Opens and closes with newline
+[
+1
+2
+]
+
+# Empty with newline
+[
+]
+
+# Line of comments 1
+[
+# comment
+1
+2
+]
+
+# Line of comments 2
+[
+1 # comment
+2
+]
+
+# Line of comments 3
+[
+1
+# comment
+2
+]

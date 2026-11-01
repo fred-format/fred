@@ -1,0 +1,7 @@
+# One document per line
+Int 42
+List [1, 2]
+Tuple (1, 2)
+Map {one: 1, two: 2}
+Record {one = 1, two = 2}
+Tag Tag 42

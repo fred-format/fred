@@ -1,0 +1,51 @@
+# One document per paragraph
+# Simple record
+{ one = 1, two = "two" }
+
+# Trailing comma
+{ one = 1, two = "two",}
+
+# Multiple lines
+{ one = 1,
+two = "two" }
+
+# Implicit newline separator
+{one = 1
+two = "two"}
+
+# Opens with newline
+{ 
+one = 1
+two = "two"}
+
+# Opens and closes with newline
+{ 
+one = 1
+two = "two"
+}
+
+# Pretty printted
+{
+    one = 1
+    two = "two"
+}
+
+# Line of comments 1
+{ 
+# comment
+one = 1
+two = "two"
+}
+
+# Line of comments 2
+{ 
+one = 1 # comment
+two = "two"
+}
+
+# Line of comments 3
+{ 
+one = 1
+# comment
+two = "two"
+}

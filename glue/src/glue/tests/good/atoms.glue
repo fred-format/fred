@@ -1,0 +1,14 @@
+# One document per line
+# Each document is an atom
+True
+x
+<https://github.com/fabiommendes/glue>
+$`bytes`
+"string"
+42.0
+2017-11-19
+19:30
+42
+0b10
+0o71
+0xaf

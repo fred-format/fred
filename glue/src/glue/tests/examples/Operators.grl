@@ -1,0 +1,55 @@
+module Operators = { |>, <|, >>, << }
+
+
+type Bool = True | False
+
+
+infixlr 10 `|>`(x: a, f: a -> b) -> b:
+    f(x)
+
+infixlr 10 `<|`(f: a -> b, x: a) -> b:
+    f(x)
+
+infixlr 10 `>>`(f: a -> b, g: b -> c) -> c:
+    x -> g(f(x))
+
+infixlr 10 `<<`(f: b -> c, g: a -> b) -> c:
+    x -> f(g(x))
+
+
+--- BOOLEAN ALGEBRA ---
+function not(x: Bool) where:
+    not(True) = False
+    not(False) = True
+
+infixlr 10 `&&`(a: Bool, b: Bool) where:
+    True  && True  = True 
+    True  && False = False 
+    False && True  = False 
+    False && False = False 
+
+
+infixlr 10 `||`(a: Bool, b: Bool) where:
+    True  || True  = True 
+    True  || False = True 
+    False || True  = True 
+    False || False = False 
+
+
+infixlr 10 `xor`(a: Bool, b: Bool) where:
+    True  `xor` True  = False 
+    True  `xor` False = True 
+    False `xor` True  = True 
+    False `xor` False = False 
+
+
+infixlr 10 `implies`(a: Bool, b: Bool) where:
+    True  `implies` True  = True 
+    True  `implies` False = False 
+    False `implies` True  = True 
+    False `implies` False = False 
+
+
+infix 10 `mod`(x: Integer, y: Integer) where:
+    x `mod` x = 0
+    x `mod` x = 0

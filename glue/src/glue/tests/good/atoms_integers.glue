@@ -1,0 +1,20 @@
+# One document per line
+# Each document is an integer
+42
+1_000_000
+-1_000_000
+-42
+0
+-0
+0b10
+-0b10
+0b1000_1010
+0b010
+0b00
+0o70
+0o700_123
+-0o10
+0xaf
+0xAF
+0xAA_12_34
+-0xAF

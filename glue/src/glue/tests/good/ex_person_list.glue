@@ -1,0 +1,14 @@
+# A simple list of people
+Data [
+    Person {
+        name: "John"
+        email: <mailto:foo@bar.com>
+        id: $AAFF00
+    }
+
+    Person {
+    name: "Paul"
+        email: <mailto:foo@bar.com>
+        id: $z85`asFSDsaSFDDASdavsdf$dxf%df`
+    }
+]

@@ -1,0 +1,93 @@
+module Number = {
+    abs
+}
+
+type Order = { LT, EQ, GT } 
+
+
+class Equatable[a]:
+    infixlr 5 `==`(a, a) -> Bool
+    
+    -- Default implementations
+    infixlr 5 `!=`(x: a, y: a) -> Bool:
+        not (x == y)
+
+
+class Comparable[a] < Equatable[a]:
+    -- Operators
+    infixlr 5 `<=`(a, a) -> Bool
+    infixlr 5 `<`(a, a) -> Bool
+
+    -- Default implementations
+    infixlr 5 `>=`(x: a, y: a) -> Bool:
+        y <= x
+
+    infixlr 5 `>`(x: a, y: a) -> Bool:
+        y < x
+
+    min(x: a, y: a) = (x < y)? x | y
+    
+    max(x: a, y: a) = (x > y)? x | y
+    
+    compare(x: a, y: a) =
+        if x > y:
+            GT
+        elif x < y:
+            LT
+        else:
+            EQ
+
+    clamp(start: a, end: a, x: a) =
+        if x > a && x < b:
+            x
+        elif x > b:
+            b
+        elif x < a:
+            a
+
+    check:
+        x >= y || y <= x == True 
+    
+    where:
+        x : a
+        y : a
+        
+
+class Number[a] < Comparable[a]:
+    -- Arithmetic operators
+    infixlr 10 `+`(a, a) -> a
+    infixlr 10 `-`(a, a) -> a
+    infixlr 11 `*`(a, a) -> b
+    infixlr 11 `/`(a, a) -> b
+    
+
+    -- Required methods
+    negate(a) -> a
+    one(a) -> a
+    one(Unity) -> a
+    zero(a) -> a
+    zero(Unity) -> a
+
+    -- Methods with concrete default implementations
+    incr(a) = a + one(a)
+    decr(a) = a - one(a)
+    abs(a) = (a >= 0)? a | negate(a)
+
+    check:
+        -- Check zero/one interface
+        one(a) == one(unity)
+        zero(a) == zero(unity)
+        
+        -- Mathematical properties for zeros and ones
+        a + zero(a) == a
+        a * one(a)  == a
+        zero(a) + one(a)  == one(a)
+        zero(a) + zero(a) == zero(a)
+        incr(a) == a + one(a)
+
+        -- Negate
+        negate(negate(a)) == a
+        negate(zero(a)) == zero(a)
+
+
+

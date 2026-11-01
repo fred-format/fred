@@ -1,0 +1,154 @@
+module Nullable =
+     { Nullable(..)
+       with_default
+       and_then
+       ?, ?>, <? }
+
+---
+# Definition
+
+@add Nullable
+
+# Helper Functions
+
+@add with_default, and_then, map
+
+# Operators
+
+@add ?, ?>, <?, ?>>, <<?
+---
+
+
+---
+Nullable is the safe equivalent of "nullable types" of many static languages
+such as Java or C++. Null is not an implicit valid value for a Grail object, 
+rather we must construct a nullable type explicitly and tell if it is in the 
+Null state.
+
+Usage:
+
+    The Person record may have an empty age field::
+        
+        type Person = 
+            { name: String, age: Nullable[Int] }
+
+    We must tell if the age field is null or not explicitly::  
+
+        john = { name = "John Lennon", age = Value 32 }
+        paul = { name = "Paul McCartney", age = Null }
+
+---
+type Nullable[a] = 
+    { Value[a] | Null }
+
+
+--- HELPER FUNCTIONS ---
+
+---
+Return either the content of Value or the supplied default value if argument 
+is Null::
+
+    paul.age |> with_default(32) == 32
+---
+function with_default(default: a, nullable: ?a) -> a:
+    case nullable:
+        of Value[x]: 
+            x
+        of Null:
+            a
+
+---
+Chain computations with nullable values::
+
+    john.age |> and_then(\_ * 2\) == Value(64)
+    paul.age |> and_then(\_ * 2\) == Null
+---
+function and_then(f: a -> b, x: ?a) -> ?b:
+    case x:
+        of Value[x]:
+            Value f(x)
+        of Null:
+            Null
+
+
+---
+Maps function that receives regular values to a series of Nullable arguments.
+
+If any argument is ``Null``, the answer is ``Null``, otherwise the answer is 
+``Value[f(a, b, ...)]``
+---
+map(f: a -> r, a: ?a) -> ?r = 
+    f <? a 
+
+map(f: (a, b) -> r, a: ?a, b: ?b) -> ?r =
+    case (a, b):
+        of (Value[x], Value[y]):
+            Value f(x, y)
+        else:
+            Null
+
+map(f: (a, b, c) -> r, a: ?a, b: ?b, c: ?c) -> ?r =
+    case (a, b, c):
+        of (Value[x], Value[y], Value[z]):
+            Value f(x, y, z)
+        else:
+            Null
+
+map(f: (a, b, c, d) -> r, a: ?a, b: ?b, c: ?c, d: ?d) -> ?r =
+    case (a, b, c, d):
+        of (Value[x1], Value[x2], Value[x3], Value[x4]):
+            Value f(x1, x2, x3, x4)
+        else:
+            Null
+
+
+
+--- USEFUL OPERATORS ---
+
+---
+Extract default value (or the provided default) from a Nullable::
+
+    paul.age ? 32 == 32
+
+This operator simplify the usage of the with_default function.
+---
+infixl 10 `?`(x: Nullable[a], y: a) -> a:
+    with_default(y, x)
+
+
+---
+Chain operations on Nullables, forward application::
+
+    double(x) = 2 * x
+    
+    john.age ?> double == Value(64) 
+    paul.age ?> double == Null
+---
+inflixl 10 `?>`(x: Nullable[a], f: a -> b) -> Nullable[b]:
+    and_then(f, x)
+
+
+---
+Chain operations on Nullables, backward application::
+
+    double(x) = 2 * x
+    
+    double <? john.age == Value(64) 
+    double <? paul.age == Null
+---
+inflixr 10 `<?`(f, x):
+    x ?> f
+
+
+---
+Compose functions to accept Nullable values, left to right.
+---
+infixl 10 `?>>`(f: a -> b, g: b -> c) -> Nullable[a] -> Nullable[c]:
+    x -> x ?> f ?> g
+
+
+---
+Compose functions to accept Nullable values, right to left.
+---
+infixr 10 `<<?`(f: b -> c, g: a -> b) -> Nullable[a] -> Nullable[c]:
+    x -> f <? g <? x

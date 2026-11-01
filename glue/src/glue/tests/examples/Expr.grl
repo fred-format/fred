@@ -1,0 +1,175 @@
+type Tag = {
+    operator: Symbol
+    expr: Expr
+}
+
+type BodyItem = {
+    BAssignment Assignment
+    BExpr Expr
+    BBlock Block
+}
+
+type Body = 
+    Body List[BodyItem]
+
+type RHS = {
+    EqExpr Expr
+    EqBlock Block
+}
+
+type Assignment = {
+    lhs: Expr
+    rhs: Any {Expr, Block}
+}
+
+type OpChain = { 
+    operators: List[Symbol]
+    operands: List[Expr]
+}
+
+type Call = {
+    name: Symbol
+    args: List[Expr]
+    opt_args: List[Any {Assignment, Expr}]
+}
+
+type Expr = {
+    -- Atomic
+    EInt Int
+    EFloat Float
+    EString String
+    ESymbol Symbol
+
+    -- Literal symbols
+    EList List[Expr]
+    ETuple List[Expr]
+    EDict List[(Expr, Expr)]
+    ERecord List[(Symbol, Expr)]
+
+    -- Compound statements
+    ECall Call
+    ETag Tag
+    EOpChain OpChain
+}
+
+
+type Block = {
+    name: Symbol
+    args: List[Expr]
+    body: Body
+}
+
+
+function fat(n; acc = []):
+    if n <= 1:
+        1
+    else:   
+        fat(n - 1; n * acc)
+
+
+sum_expr = 
+    Block { 
+        name = `function
+        
+        args = [
+            ECall { 
+                name = `fat 
+                args = [ESymbol `n]
+                opt_args = [{
+                    lhs = ESymbol `acc
+                    rhs = EList []
+                }]
+            }
+        ]
+        
+        body = 
+            Body [
+                BBlock {
+                    name = `if
+                    args = [
+                        EOpChain { 
+                            operators = [`<=]
+                            operands = [ESymbol `n, EInt 1]
+                        }
+                    ]
+                    body = [
+                        BExpr BInt 1
+                    ] 
+                }
+                
+                BBlock {
+                    name = `else
+                    args = []
+                    body = [
+                        BExpr ECall {
+                            name = `fat
+                            args = [
+                                EOpChain { 
+                                    operators = [`-]
+                                    operands = [ESymbol `n, EInt 1]
+                                }
+                            ]
+                            opt_args = [
+                                EOpChain { 
+                                    operators = [`*]
+                                    operands = [ESymbol `n, ESymbol `acc]
+                                }
+                            ]
+                        }
+                    ]
+                }
+
+            ]
+    }
+
+
+---
+split_min: (a, [a]; [a], [a]) -> ([a], a, [a])
+---
+function split_min(min, lst; before=[], after=[]):
+    case lst:
+        of []:
+            (reverse before, max, min reverse after)
+        of x :: tail:
+            if f(x) > b:
+
+
+
+type Tape[a] = 
+    { left: [a], head: a, right: [a] }
+
+
+---
+center_min_left: (Tape[a]; Tape[a]) -> Tape[a]
+---
+function center_min_left(tape; acc = []) where:
+    { left, head, right } = tape
+    return 
+        case left:
+            of []:
+                { left = reverse(acc), head = head, right = right }
+            of x :: tail:
+                if x < head:
+                    tape = { left = tail, head = x, acc ++ right) }
+                    return center_min_left(tape; [])
+                else:
+                    tape = { tape | left = tail }
+                    return center_min_left(tape; x :: acc)
+
+
+---
+center_min_right: (Tape[a]; Tape[a]) -> Tape[a]
+---
+function center_min_left(tape; acc = []) where:
+    { left, head, right } = tape
+    return 
+        case right:
+            of []:
+                { left = left, head = head, right = reverse(acc) }
+            of x :: tail:
+                if x < head:
+                    tape = { left = acc ++ left, head = x, tail) }
+                    return center_min_left(tape; [])
+                else:
+                    tape = { tape | right = tail }
+                    return center_min_left(tape; x :: acc)

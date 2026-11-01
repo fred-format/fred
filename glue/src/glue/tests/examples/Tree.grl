@@ -1,0 +1,101 @@
+type BTree[a, b]: 
+    { Leaf: a | Node[b, BTree[a, b], BTree[a, b]] }
+
+
+function flatten(tree: BTree[a, b]; acc: List[BTree[a, b]]) -> List[a] where:
+    flatten(Leaf x; Nil) = [x]
+    flatten(tree; x :: tail) = 
+        case x:
+            of Leaf[x]:
+                x :: flatten(tree, tail)
+            of Node[_, c1, c2]:
+                flatten(tree, c1 :: c2 :: tail)
+
+
+type Deque[a]:
+    { start: List[a], end: List[b] }
+
+
+deque(lst) = { start = lst, end = []}
+rdeque(lst) = { start = [], end = lst}
+
+
+---
+to_list: Deque[a] -> List[a]
+
+Convert deque to list
+---
+function to_list({start, end}):
+    rjoin(reverse(start), reverse(end))
+
+    check:
+        to_list dq == [1, 2, 3, 4]
+    where:
+        dq = Deque([1, 2], [4, 3])
+
+
+---
+push: (a, Deque[a]) -> Deque[a]
+
+Include element to the end of deque. This is the same as ``deque :: x``
+---
+function push(x, deque):
+    { start, end } = deque
+    return { start = start, end = x :: end }
+
+    check:
+        push(4, dq) == deque([1, 2, 3, 4])
+    where:
+        dq = deque([1, 2, 3])
+
+---
+pop: (Deque[a]) -> (Nullable[a], Deque[a])
+
+Include element to the end of deque. This is the same as ``deque :: x``
+---
+function push(deque):
+    { start, end } = deque
+    return { start = start, end = x :: end }
+
+
+
+---
+Deque[a] == Deque[a] -> Bool
+
+Test if two deques are equal
+---
+infixlr 10 `==`(a, b):
+    let:
+        { start_a, end_a } = a
+        { start_b, end_b } = b 
+    in:
+        case (start_a, start_b, end_a, end_b):
+            of (a :: tail_a, b :: tail_b, a' :: tail_a', b' :: tail_b'):
+                if a == b && a' == b':
+                    Deque(tail_a, tail_a') == Deque(tail_b, tail_b')
+                else:
+                    False
+
+            of ([], [], a :: tail_a, b :: tail_b) | (a :: tail_a, b :: tail_b, [], []) :
+                if a == b:
+                    tail_a == tail_b
+                else:
+                    False
+            
+            of ([], extra, tail, tail') 
+                    | (extra, [], tail', tail)
+                    | (tail, tail', [], extra)
+                    | (tail', tail, extra, []):
+                reverse(tail) == rjoin(extra, tail')
+
+            else:
+                False
+
+    check:
+        dq1 == dq2
+        dq1 != dq3
+    where:
+        dq1 = Deque([1, 2], [4, 3])
+        dq2 = Deque([1, 2, 3], [4])
+        dq4 = Deque([1, 2, 3], [5])
+                

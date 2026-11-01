@@ -1,0 +1,107 @@
+module Fat = {fat1, fat2, fat3}
+
+
+function fat1(n: Nat) where:
+    fat1(0) = 1
+    fat1(n) = n * fat(n - 1)
+
+
+function fat2(n: Nat; acc: Nat=0) where:
+    fat2(0; acc) = acc
+    fat2(n; acc) = fat(n - 1, n * acc)
+
+
+function fat3(n: Nat):
+    res = 1
+    for i = 1..n:
+        res' = res * i
+    return res'
+
+
+type Range[a] = Range[a, a, a]
+
+type Stream[a] = Stream[a, a]
+
+type Steps[a] = Steps[Nat, a, a]
+
+
+infixl 10 `..`(start: a, end: a):
+    Range(start, end, one(a))
+
+
+function incr(step: Steps[a]) -> Steps[a]:
+    Steps[n, start, step] = step
+    return Steps(n - 1, start + step, step)
+
+
+function for(steps: idx, a: a, f: (idx, a) -> a):
+    let:
+        Steps[n, start, step] = steps
+        steps' = Steps(n - 1, start + step, step)
+    in:
+        if n <= 0:
+            a
+        else:
+            for(steps', f(start, a), f)
+
+
+function while(cond: a -> Bool, a: a, f: a -> a):
+    if cond(a):
+        while(cond, f(a), f)
+    else:
+        a
+
+
+function sum(n: Int):
+    S = 0
+    for i = 1 .. n:
+        S' = S + i
+    return S'
+
+function sum(n: Int): 
+    let:
+        evolve(i, S) = 
+            S' = S + i 
+            return S'
+    in:
+        S' = for(to_steps(1..10), 0, evolve)
+
+
+function sum(n: Int):
+    S = 0
+    for i = 1 .. n:
+        S'' = S' + i
+    return S''
+
+
+function sum(n: Int): 
+    let:
+        evolve(i, (S', S)) = 
+            S'' = S' + i
+            return (S'', S')
+        
+        (S'', S') = for(to_steps(1..10), (0, 0), evolve)
+    in:
+        return S''
+
+
+function fib(n: Int):
+    (x, y) = (1, 1)
+    for i = 1 .. n - 2:
+        x' = y
+        y' = x + y
+    return y'
+
+
+function fib(n: Int):
+    let:
+        (x, y) = (1, 1)
+        
+        evolve(i, (x, y)) =
+            x' = y
+            y' = x + y 
+            return (x', y')
+
+        (x', y') = for(to_steps(1 .. n - 2), (1, 1), evolve)
+    in:
+        return y'
