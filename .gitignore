@@ -1,0 +1,50 @@
+# Editors and tool caches
+.idea/
+.vscode/
+.cache/
+.base-ast/
+.base-ast-cache/
+
+# Python
+__pycache__/
+*.egg-info/
+.hypothesis/
+.pytest_cache/
+.coverage
+python/stubs/
+python/local/
+
+# JavaScript
+node_modules/
+javascript/fred-test
+
+# Haskell
+.stack-work/
+dist/
+dist-*
+cabal-dev
+*.o
+*.hi
+*.chi
+*.chs.h
+*.dyn_o
+*.dyn_hi
+.hpc
+.hsenv
+.cabal-sandbox/
+cabal.sandbox.config
+*.prof
+*.aux
+*.hp
+*.eventlog
+cabal.project.local
+cabal.project.local~
+.HTF/
+.ghc.environment.*
+
+# Rust
+target/
+rust/fred
+
+# Build output
+build/
