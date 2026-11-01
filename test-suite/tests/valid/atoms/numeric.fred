@@ -1,0 +1,6 @@
+Examples (type=(Int) size=10) {
+	int: []
+	float: []
+	binary: [0b101010]
+	octal: [ ]
+}
