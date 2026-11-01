@@ -1,0 +1,7 @@
+{
+    "type": "object",
+    "value": {
+        "key": true,
+        "key1": false
+    }
+}
