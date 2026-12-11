@@ -1,0 +1,53 @@
+// FRED grammar, the executable form of the language definition.
+//
+// It must load with Lark in LALR mode without conflicts: that proves the
+// grammar is deterministic, which keeps hand-written parsers simple.
+//
+// Base: JSON (RFC 8259), unchanged. FRED additions are marked with the
+// ADR that introduced them (dev/adr/).
+
+?start: value
+
+?value: object
+      | array
+      | string
+      | NUMBER  -> number
+      | TRUE    -> true
+      | FALSE   -> false
+      | NULL    -> null
+
+// ADR 0004: commas are whitespace, so items are just juxtaposed.
+object: "{" pair* "}"
+pair: string ":" value
+
+array: "[" value* "]"
+
+string: STRING
+
+// Lexical rules ------------------------------------------------------------
+
+// A scalar (number, true, false, null) must be followed by whitespace, a
+// comma, a structural character, the start of a comment, or the end of
+// the input. `[1true]` and `[1"a"]` are errors; strings, arrays and objects
+// delimit themselves.
+// The lookahead mirrors simd-json, which ends a scalar at the next
+// whitespace or structural character.
+
+NUMBER: /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?(?=[ \t\n\r,{}\[\]:\/]|\Z)/
+TRUE: /true(?=[ \t\n\r,{}\[\]:\/]|\Z)/
+FALSE: /false(?=[ \t\n\r,{}\[\]:\/]|\Z)/
+NULL: /null(?=[ \t\n\r,{}\[\]:\/]|\Z)/
+
+// Any character but `"`, `\` and controls U+0000..U+001F, or an escape.
+// Lone surrogates (`\ud800`) are lexically valid; what they decode to is
+// implementation-defined in JSON and a mode of the reference parser.
+STRING: /"(?:[^"\\\x00-\x1f]|\\["\\\/bfnrt]|\\u[0-9a-fA-F]{4})*"/
+
+// JSON whitespace. ADR 0004: plus commas.
+WS: /[ \t\n\r,]+/
+
+// ADR 0002: line comments, up to (not including) the next newline.
+COMMENT: /\/\/[^\n]*/
+
+%ignore WS
+%ignore COMMENT

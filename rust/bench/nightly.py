@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Nightly benchmark of the FRED parser against the simd-json import.
+
+Measures the upstream import commit and every commit that changed the
+parser, in several interleaved rounds (each round runs every commit once,
+in random order). Each commit is compared with upstream *within the same
+round*, so slow drift of the machine (temperature, boost, background load)
+cancels out; the spread across rounds shows the remaining noise.
+
+Results:
+- one JSON file per night in $XDG_DATA_HOME/fred-bench/;
+- a Markdown report in .r2/reports/ (read with r2 web).
+
+Usage: rust/bench/nightly.py [--rounds N] [--max-load L] [REF...]
+REF defaults to every local branch. Stdlib only.
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import random
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+UPSTREAM = "59b5d81"  # simd-json 0.19.0 imported unchanged (ADR 0001)
+PATHS = ["rust/src", "rust/Cargo.toml", "rust/benches"]
+THRESHOLD = 2.0  # max regression on pure JSON, % (ADR 0001)
+BENCH = "to_tape"
+FUNCTION = "simd_json__to_tape_with_buffers"
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "fred-bench"
+DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "fred-bench"
+
+
+def git(*args):
+    return subprocess.run(
+        ["git", "-C", str(ROOT), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def commits_to_measure(refs):
+    """Upstream plus every commit after it that touched the parser."""
+    upstream = git("rev-parse", UPSTREAM)
+    refs = refs or git("for-each-ref", "--format=%(refname:short)", "refs/heads").split()
+    found = []
+    for line in git("rev-list", "--reverse", *refs, f"^{upstream}", "--", *PATHS).splitlines():
+        if line not in found:
+            found.append(line)
+    return [upstream, *found]
+
+
+def prepare(commit):
+    """Check out `commit` in its own worktree and build the bench binary."""
+    tree = CACHE / "worktrees" / commit[:12]
+    if not tree.exists():
+        git("worktree", "add", "--detach", str(tree), commit)
+    data = tree / "rust" / "data"
+    for corpus in (ROOT / "rust" / "data").glob("*.json"):
+        link = data / corpus.name
+        if not link.exists():
+            link.symlink_to(corpus)
+    run_cargo(commit, ["--no-run"])
+    return tree
+
+
+def run_cargo(commit, extra):
+    tree = CACHE / "worktrees" / commit[:12]
+    env = dict(os.environ, RUSTC_WRAPPER="", CARGO_TARGET_DIR=str(CACHE / "target" / commit[:12]))
+    subprocess.run(
+        ["cargo", "bench", "--features", "bench-all", "--bench", BENCH, *extra],
+        cwd=tree / "rust", env=env, check=True,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+
+
+def wait_for_idle(max_load):
+    while os.getloadavg()[0] > max_load:
+        print(f"load {os.getloadavg()[0]:.2f} > {max_load}, waiting", flush=True)
+        time.sleep(60)
+
+
+def measure(commit, label):
+    """Run the bench once; return {file: mean ns per iteration}."""
+    run_cargo(commit, ["--", "--save-baseline", label, "--noplot"])
+    out = CACHE / "target" / commit[:12] / "criterion"
+    means = {}
+    for est in out.glob(f"*/{FUNCTION}/{label}/estimates.json"):
+        group = est.parents[2].name
+        means[group] = json.loads(est.read_text())["mean"]["point_estimate"]
+    return means
+
+
+def subject(commit):
+    return git("log", "-1", "--format=%h %s", commit)
+
+
+def report(night, results, commits, rounds):
+    upstream = commits[0]
+    files = sorted(results[upstream][0])
+    lines = [
+        "---",
+        f"title: Nightly benchmark {night}",
+        "---",
+        "",
+        f"# Nightly benchmark {night}",
+        "",
+        f"`{BENCH}` throughput change against upstream (`{UPSTREAM}`), paired",
+        f"per round, median of {rounds} rounds, [min, max] in brackets.",
+        f"Limit: -{THRESHOLD}% on any file (ADR 0001).",
+        "",
+    ]
+    for commit in commits[1:]:
+        lines += [f"## {subject(commit)}", "", "| file | change | rounds | |", "|---|---|---|---|"]
+        for f in files:
+            # throughput ratio = upstream time / commit time
+            changes = [
+                (results[upstream][r][f] / results[commit][r][f] - 1) * 100
+                for r in range(rounds)
+            ]
+            med = statistics.median(changes)
+            ok = "ok" if med >= -THRESHOLD else "REGRESSION"
+            lines.append(
+                f"| {f} | {med:+.2f}% | [{min(changes):+.2f}, {max(changes):+.2f}] | {ok} |"
+            )
+        lines.append("")
+    # Noise floor: the same upstream binary across rounds.
+    lines += ["## Noise (upstream across rounds)", "", "| file | spread |", "|---|---|"]
+    for f in files:
+        times = [results[upstream][r][f] for r in range(rounds)]
+        spread = (max(times) / min(times) - 1) * 100
+        lines.append(f"| {f} | {spread:.2f}% |")
+    path = ROOT / ".r2" / "reports" / f"bench-{night}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("refs", nargs="*")
+    ap.add_argument("--rounds", type=int, default=5)
+    ap.add_argument("--max-load", type=float, default=0.5)
+    args = ap.parse_args()
+
+    night = dt.date.today().isoformat()
+    commits = commits_to_measure(args.refs)
+    print(f"{len(commits)} commits, {args.rounds} rounds", flush=True)
+    for c in commits:
+        prepare(c)
+
+    results = {c: [] for c in commits}
+    for r in range(args.rounds):
+        order = commits[:]
+        random.shuffle(order)
+        for c in order:
+            wait_for_idle(args.max_load)
+            print(f"round {r + 1}: {subject(c)}", flush=True)
+            results[c].append(measure(c, f"{night}-r{r}"))
+
+    DATA.mkdir(parents=True, exist_ok=True)
+    (DATA / f"{night}.json").write_text(json.dumps(
+        {"night": night, "bench": BENCH, "rounds": args.rounds,
+         "results": {c: results[c] for c in commits}}, indent=1))
+    print(report(night, results, commits, args.rounds))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

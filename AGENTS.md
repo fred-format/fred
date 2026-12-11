@@ -14,6 +14,9 @@ documents in `dev/` (issues, ADRs, RFCs, notes) and `GLOSSARY.md`.
 
 Each implementation is its own project; run its commands from its folder.
 
+- `spec/` (from the repository root): `uv run --no-project --with lark
+  --with pytest pytest spec`. Checks that the grammar is LALR without
+  conflicts and runs it against the shared suites.
 - `rust/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
   sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
   benchmark corpus into `rust/data/` before `cargo bench`.
@@ -24,8 +27,15 @@ Each implementation is its own project; run its commands from its folder.
   `00a71f6`, imported unchanged in `59b5d81`). Every FRED change is
   measured against that import. `tests/jsontestsuite.rs` runs the JSON
   conformance suite.
+- `spec/`: the language definition. `grammar.lark` is the executable
+  grammar (LALR, Lark 1.x); `test_grammar.py` tests it.
 - `test-suite/json/`: vendored JSON conformance suites (JSONTestSuite and
-  the simd-json pass/fail/crash cases). See its README.
+  the simd-json pass/fail/crash cases). See its README. `valid-fred.txt`
+  lists the JSON-invalid cases that FRED accepts, with the feature.
+- `test-suite/fred/`: FRED cases shared by every implementation.
+  `valid/<feature>-<case>.fred` with the expected `.json`, and
+  `invalid/<feature>-<case>.fred`. The prefix is the feature name used in
+  `valid-fred.txt`.
 - `dev/`: issues, ADRs, RFCs and notes.
 - `archived/` (git-ignored): the old FRED code, a dead project kept only
   as inspiration and removed piece by piece.
