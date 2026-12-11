@@ -50,3 +50,6 @@ target/
 
 # Build output
 build/
+
+# simd-json benchmark corpus, fetched by rust/fetch-corpus.sh
+rust/data/*.json

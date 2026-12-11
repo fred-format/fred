@@ -14,27 +14,21 @@ documents in `dev/` (issues, ADRs, RFCs, notes) and `GLOSSARY.md`.
 
 Each implementation is its own project; run its commands from its folder.
 
-- `python/`: `PYTHONPATH=. uv run --no-project --python 3.11 --with pytest --with "lark-parser<0.13" --with hypothesis python -m pytest`.
-  The code needs lark before 1.0 (`InlineTransformer`); there is no
-  dependency list in `pyproject.toml` yet. 8 of 56 tests fail as of the
-  monorepo import.
-- `javascript/`: `npm install && npm test` (jest).
-- `haskell/`: `stack test` (resolver lts-13.14).
-- `glue/`: `pytest` (reads `pytest.ini`, sources in `src/`).
-- `forms/`: `pytest`.
+- `rust/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
+  sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
+  benchmark corpus into `rust/data/` before `cargo bench`.
 
 ## Map
 
-- `spec/`: the language definition: `README.md` (the format by example) and
-  `grammar.lark`.
-- `python/`: the reference implementation: parser, decoder, encoder, types
-  and a schema module.
-- `haskell/`, `javascript/`: ports of the parser.
-- `rust/`: an early parser prototype, a single `fred.rs`.
-- `test-suite/`: valid and invalid FRED documents, with the expected JSON
-  output, shared by every implementation.
-- `forms/`: Reform, FRED descriptions of HTML forms for Django and WTForms.
-- `glue/`: Glue, a related markup language, a type-safe JSON alternative.
+- `rust/`: the FRED parser, a fork of simd-json 0.19.0 (commit
+  `00a71f6`, imported unchanged in `59b5d81`). Every FRED change is
+  measured against that import. `tests/jsontestsuite.rs` runs the JSON
+  conformance suite.
+- `test-suite/json/`: vendored JSON conformance suites (JSONTestSuite and
+  the simd-json pass/fail/crash cases). See its README.
+- `dev/`: issues, ADRs, RFCs and notes.
+- `archived/` (git-ignored): the old FRED code, a dead project kept only
+  as inspiration and removed piece by piece.
 
 ## Rules
 
