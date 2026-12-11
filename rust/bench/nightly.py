@@ -15,6 +15,10 @@ Usage: rust/bench/nightly.py [--rounds N] [--max-load L] [--only-if-new] [REF...
 With --only-if-new, exit at once unless some commit was never measured
 (the systemd timer uses it).
 REF defaults to every local branch. Stdlib only.
+
+Commits that implement a feature listed in VARIANTS are measured again on
+a corpus variant (key `<commit>+<variant>`), still against upstream on the
+original corpus.
 """
 
 import argparse
@@ -33,6 +37,9 @@ PATHS = ["rust/src", "rust/Cargo.toml", "rust/benches"]
 THRESHOLD = 2.0  # max regression on pure JSON, % (ADR 0001)
 BENCH = "to_tape"
 FUNCTION = "simd_json__to_tape_with_buffers"
+# variant -> file whose presence in a commit means it parses that variant.
+# The bench reads the corpus from $FRED_BENCH_DATA (default data/).
+VARIANTS = {"nocommas": "rust/tests/commas.rs"}  # ADR 0004, bench/nocommas.py
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "fred-bench"
@@ -56,23 +63,36 @@ def commits_to_measure(refs):
     return [upstream, *found]
 
 
+def with_variants(commits):
+    """Measurement keys: every commit, plus `<commit>+<variant>` where supported."""
+    keys = list(commits)
+    for c in commits[1:]:
+        for variant, marker in VARIANTS.items():
+            ok = subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{c}:{marker}"],
+                                capture_output=True).returncode == 0
+            if ok:
+                keys.append(f"{c}+{variant}")
+    return keys
+
+
 def prepare(commit):
     """Check out `commit` in its own worktree and build the bench binary."""
     tree = CACHE / "worktrees" / commit[:12]
     if not tree.exists():
         git("worktree", "add", "--detach", str(tree), commit)
     data = tree / "rust" / "data"
-    for corpus in (ROOT / "rust" / "data").glob("*.json"):
+    for corpus in (ROOT / "rust" / "data").iterdir():
         link = data / corpus.name
-        if not link.exists():
+        if not link.exists() and (corpus.suffix == ".json" or corpus.name in VARIANTS):
             link.symlink_to(corpus)
     run_cargo(commit, ["--no-run"])
     return tree
 
 
-def run_cargo(commit, extra):
+def run_cargo(commit, extra, data="data"):
     tree = CACHE / "worktrees" / commit[:12]
-    env = dict(os.environ, RUSTC_WRAPPER="", CARGO_TARGET_DIR=str(CACHE / "target" / commit[:12]))
+    env = dict(os.environ, RUSTC_WRAPPER="", FRED_BENCH_DATA=data,
+               CARGO_TARGET_DIR=str(CACHE / "target" / commit[:12]))
     subprocess.run(
         ["cargo", "bench", "--features", "bench-all", "--bench", BENCH, *extra],
         cwd=tree / "rust", env=env, check=True,
@@ -86,9 +106,13 @@ def wait_for_idle(max_load):
         time.sleep(60)
 
 
-def measure(commit, label):
+def measure(key, label):
     """Run the bench once; return {file: mean ns per iteration}."""
-    run_cargo(commit, ["--", "--save-baseline", label, "--noplot"])
+    commit, _, variant = key.partition("+")
+    if variant:
+        label = f"{label}-{variant}"
+    run_cargo(commit, ["--", "--save-baseline", label, "--noplot"],
+              data=f"data/{variant}" if variant else "data")
     out = CACHE / "target" / commit[:12] / "criterion"
     means = {}
     for est in out.glob(f"*/{FUNCTION}/{label}/estimates.json"):
@@ -97,8 +121,10 @@ def measure(commit, label):
     return means
 
 
-def subject(commit):
-    return git("log", "-1", "--format=%h %s", commit)
+def subject(key):
+    commit, _, variant = key.partition("+")
+    s = git("log", "-1", "--format=%h %s", commit)
+    return f"{s} [corpus: {variant}]" if variant else s
 
 
 def report(night, results, commits, rounds):
@@ -158,9 +184,11 @@ def main():
         print("no new commits to measure")
         return
     print(f"{len(commits)} commits, {args.rounds} rounds", flush=True)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("nocommas.py"))], check=True)
     for c in commits:
         prepare(c)
 
+    commits = with_variants(commits)
     results = {c: [] for c in commits}
     for r in range(args.rounds):
         order = commits[:]
@@ -174,7 +202,8 @@ def main():
     (DATA / f"{night}.json").write_text(json.dumps(
         {"night": night, "bench": BENCH, "rounds": args.rounds,
          "results": {c: results[c] for c in commits}}, indent=1))
-    measured_file.write_text("\n".join(sorted(measured | set(commits))) + "\n")
+    plain = {c for c in commits if "+" not in c}
+    measured_file.write_text("\n".join(sorted(measured | plain)) + "\n")
     print(report(night, results, commits, args.rounds))
 
 

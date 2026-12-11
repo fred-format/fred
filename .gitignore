@@ -53,3 +53,4 @@ build/
 
 # simd-json benchmark corpus, fetched by rust/fetch-corpus.sh
 rust/data/*.json
+rust/data/nocommas/
