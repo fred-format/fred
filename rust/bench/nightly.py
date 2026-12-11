@@ -11,7 +11,9 @@ Results:
 - one JSON file per night in $XDG_DATA_HOME/fred-bench/;
 - a Markdown report in .r2/reports/ (read with r2 web).
 
-Usage: rust/bench/nightly.py [--rounds N] [--max-load L] [REF...]
+Usage: rust/bench/nightly.py [--rounds N] [--max-load L] [--only-if-new] [REF...]
+With --only-if-new, exit at once unless some commit was never measured
+(the systemd timer uses it).
 REF defaults to every local branch. Stdlib only.
 """
 
@@ -145,10 +147,16 @@ def main():
     ap.add_argument("refs", nargs="*")
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--max-load", type=float, default=0.5)
+    ap.add_argument("--only-if-new", action="store_true")
     args = ap.parse_args()
 
     night = dt.date.today().isoformat()
     commits = commits_to_measure(args.refs)
+    measured_file = DATA / "measured.txt"
+    measured = set(measured_file.read_text().split()) if measured_file.exists() else set()
+    if args.only_if_new and set(commits[1:]) <= measured:
+        print("no new commits to measure")
+        return
     print(f"{len(commits)} commits, {args.rounds} rounds", flush=True)
     for c in commits:
         prepare(c)
@@ -166,6 +174,7 @@ def main():
     (DATA / f"{night}.json").write_text(json.dumps(
         {"night": night, "bench": BENCH, "rounds": args.rounds,
          "results": {c: results[c] for c in commits}}, indent=1))
+    measured_file.write_text("\n".join(sorted(measured | set(commits))) + "\n")
     print(report(night, results, commits, args.rounds))
 
 
