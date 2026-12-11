@@ -1,0 +1,114 @@
+// FRED grammar, the executable form of the language definition.
+//
+// It must build with Lark in LALR mode without any conflict: that proves
+// the grammar is deterministic, which keeps hand-written parsers simple.
+// Lark resolves shift/reduce conflicts silently, so spec/test_grammar.py
+// checks its debug log.
+//
+// Base: JSON (RFC 8259), unchanged. FRED additions are marked with the
+// ADR that introduced them (dev/adr/).
+
+// ADR 0006: a top-level array or object takes appends with `*`.
+start: list_stream
+     | object_stream
+     | scalar
+
+list_stream: array ("*" value)*
+object_stream: object ("*" pair)*
+
+?value: object
+      | array
+      | scalar
+
+?scalar: string
+       | tagged
+       | NUMBER  -> number
+       | DATE    -> date
+       | TIME    -> time
+       | DATETIME -> datetime
+       | BYTES   -> bytes
+       | TRUE    -> true
+       | FALSE   -> false
+       | NULL    -> null
+       | INF     -> inf
+       | NEGINF  -> neginf
+       | NAN     -> nan
+
+// ADR 0004: commas are optional separators: at most one between items,
+// and a trailing one is allowed.
+object: "{" (pair (","? pair)* ","?)? "}"
+pair: key ":" value
+
+array: "[" (value (","? value)* ","?)? "]"
+
+// ADR 0003: a key is a string or an identifier; keywords are valid keys.
+?key: string
+    | NAME   -> name
+    | TRUE   -> name
+    | FALSE  -> name
+    | NULL   -> name
+    | INF    -> name
+    | NAN    -> name
+
+string: STRING
+
+// ADR 0005: tags are syntax only (ADT constructors, markup nodes); FRED
+// gives no tag a meaning. Metadata mirrors an object, with `()` and `=`.
+// A tag always has a value: `a ()` alone is an error.
+tagged: NAME [meta] value
+// A nullary tag is sugar for `Name null`: `.None`, `.img (src="a.png")`.
+       | VOID [meta]             -> void
+meta: "(" (attr (","? attr)* ","?)? ")"
+attr: key "=" value
+
+// Lexical rules ------------------------------------------------------------
+
+// A scalar (number, true, false, null) must be followed by whitespace, a
+// comma, a structural character, the start of a comment, or the end of
+// the input. `[1true]` and `[1"a"]` are errors; strings, arrays, objects
+// and parentheses delimit themselves. This mirrors simd-json, which ends
+// a scalar at the next whitespace or structural character.
+NUMBER: /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+TRUE.2: /true(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+FALSE.2: /false(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+NULL.2: /null(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+
+// ADR 0008: IEEE 754 specials, lowercase like true/false/null. No `+inf`,
+// no signed nan. A name never starts with `-`, so `-inf` is unambiguous.
+INF.2: /inf(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+NEGINF.2: /-inf(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+NAN.2: /nan(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+
+// ADR 0007: RFC 3339 dates and times, ended like scalars. The grammar
+// checks the shape; ranges (month 13, hour 24) are checked by the
+// implementations. Longest match wins over NUMBER (`14` in `14:35:54`).
+DATE.3: /[0-9]{4}-[0-9]{2}-[0-9]{2}(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+TIME.3: /[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+DATETIME.3: /[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})?(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+
+// ADR 0007: base64 bytes (standard alphabet), JSON whitespace ignored,
+// padding optional. Lengths that are not valid base64 are rejected by the
+// implementations.
+BYTES: /#"[A-Za-z0-9+\/= \t\n\r]*"/
+
+// ADR 0003: identifiers are defined by exclusion, so non-ASCII text needs
+// no Unicode tables. Never: whitespace, controls, the delimiters
+// { } [ ] : , " ' / ( ) = ; * and the escape character \.
+// Not at the start: digits, + -, `.` (nullary tags), and the sigils @ # $ ! ? & | < > ~ % ^ ` (reserved for future syntax).
+// `true`, `false` and `null` lex as keywords (higher priority).
+NAME: /[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]*/
+VOID: /\.(?!(?:true|false|null|inf|nan)(?![^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]))[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]*/
+
+// Any character but `"`, `\` and controls U+0000..U+001F, or an escape.
+// Lone surrogates (`\ud800`) are lexically valid; what they decode to is
+// implementation-defined in JSON and a mode of the reference parser.
+STRING: /"(?:[^"\\\x00-\x1f]|\\["\\\/bfnrt]|\\u[0-9a-fA-F]{4})*"/
+
+// JSON whitespace.
+WS: /[ \t\n\r]+/
+
+// ADR 0002: line comments, up to (not including) the next newline.
+COMMENT: /\/\/[^\n]*/
+
+%ignore WS
+%ignore COMMENT

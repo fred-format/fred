@@ -17,6 +17,8 @@ Each implementation is its own project; run its commands from its folder.
 - `spec/` (from the repository root): `uv run --no-project --with lark
   --with pytest pytest spec`. Checks that the grammar is LALR without
   conflicts and runs it against the shared suites.
+- `python/`: `uv run pytest`. Runs the shared suites (JSON and FRED)
+  and the tests of the reference implementation.
 - `rust/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
   sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
   benchmark corpus into `rust/data/` before `cargo bench`.
@@ -27,6 +29,10 @@ Each implementation is its own project; run its commands from its folder.
   `00a71f6`, imported unchanged in `59b5d81`). Every FRED change is
   measured against that import. `tests/jsontestsuite.rs` runs the JSON
   conformance suite.
+- `python/`: the reference implementation (pure Python, Lark). Precision
+  and documented behavior over speed; every behavior with more than one
+  reasonable answer is an option of `fred.Config`. `src/fred/grammar.lark`
+  is a copy of `spec/grammar.lark`, checked by a test.
 - `spec/`: the language definition. `grammar.lark` is the executable
   grammar (LALR, Lark 1.x); `test_grammar.py` tests it.
 - `test-suite/json/`: vendored JSON conformance suites (JSONTestSuite and
