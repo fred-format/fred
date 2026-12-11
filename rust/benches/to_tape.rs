@@ -28,7 +28,9 @@ macro_rules! bench_file {
             core_affinity::set_for_current(core_ids[0]);
 
             let mut vec = Vec::new();
-            File::open(concat!("data/", stringify!($name), ".json"))
+            // FRED: corpus variants live in data/<variant>/ (bench/nightly.py)
+            let dir = std::env::var("FRED_BENCH_DATA").unwrap_or_else(|_| "data".into());
+            File::open(format!("{dir}/{}.json", stringify!($name)))
                 .unwrap()
                 .read_to_end(&mut vec)
                 .unwrap();

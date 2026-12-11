@@ -192,7 +192,8 @@ fn invalid_documents_match_fill_tape() {
         br#"{"a":1"#,
         br#"{"a" 1}"#,
         br#"{"a":}"#,
-        br#"[1,]"#,
+        // `[1,]` was here; a trailing comma is valid FRED (ADR 0004)
+        br#"[1,,]"#,
         br#""unterminated"#,
         br#""#,
     ];

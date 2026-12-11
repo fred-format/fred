@@ -245,8 +245,12 @@ impl<'de> Deserializer<'de> {
                     b']' => {
                         goto!(ScopeEnd);
                     }
+                    // FRED (ADR 0004): commas are optional, so another value
+                    // may follow directly; MainArraySwitch rejects anything
+                    // that cannot start a value.
                     _c => {
-                        fail!(ErrorType::ExpectedArrayContent);
+                        cnt += 1;
+                        goto!(MainArraySwitch);
                     }
                 }
             }};
@@ -263,10 +267,21 @@ impl<'de> Deserializer<'de> {
                             insert_str!();
                             goto!(ObjectKey);
                         }
+                        // FRED (ADR 0004): trailing comma
+                        if c == b'}' {
+                            cnt -= 1;
+                            goto!(ScopeEnd);
+                        }
                         fail!(ErrorType::ExpectedObjectKey);
                     }
                     b'}' => {
                         goto!(ScopeEnd);
+                    }
+                    // FRED (ADR 0004): commas are optional
+                    b'"' => {
+                        cnt += 1;
+                        insert_str!();
+                        goto!(ObjectKey);
                     }
                     _ => {
                         fail!(ErrorType::ExpectedObjectContent);
@@ -669,6 +684,13 @@ impl<'de> Deserializer<'de> {
                             depth += 1;
                             cnt = 1;
                             array_begin!();
+                        }
+                        // FRED (ADR 0004): trailing comma. `]` only reaches
+                        // this state right after a comma: array_begin and
+                        // array_continue handle it everywhere else.
+                        b']' => {
+                            cnt -= 1;
+                            goto!(ScopeEnd);
                         }
                         _c => {
                             fail!();
