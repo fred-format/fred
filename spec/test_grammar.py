@@ -5,7 +5,10 @@ Run from the repository root:
     uv run --no-project --with lark --with pytest pytest spec
 """
 
+import base64
+import datetime as dt
 import io
+import re
 import json
 import logging
 from decimal import Decimal
@@ -81,6 +84,41 @@ class ToPython(Transformer):
     def null(self, _):
         return None
 
+    # ADR 0007. Envelopes keep the text as written; ranges are checked here,
+    # as an implementation would.
+    def date(self, items):
+        check_date(items[0])
+        return {"$date": str(items[0])}
+
+    def time(self, items):
+        check_time(items[0])
+        return {"$time": str(items[0])}
+
+    def datetime(self, items):
+        text = str(items[0])
+        check_date(text[:10])
+        check_time(text[11:19])
+        if text[-6] in "+-":
+            check_time(text[-5:] + ":00")
+        return {"$datetime": text}
+
+    def bytes(self, items):
+        b64 = re.sub(r"[ \t\n\r]", "", str(items[0])[2:-1]).rstrip("=")
+        if len(b64) % 4 == 1:
+            raise ValueError("bad base64 length")
+        b64 += "=" * (-len(b64) % 4)
+        return {"$bytes": base64.b64encode(base64.b64decode(b64, validate=True)).decode()}
+
+
+def check_date(text):
+    dt.date.fromisoformat(str(text))  # ValueError on month 13, Feb 30
+
+
+def check_time(text):
+    h, m, s = int(text[0:2]), int(text[3:5]), int(text[6:8])
+    if h > 23 or m > 59 or s > 60:
+        raise ValueError(f"time out of range: {text}")
+
 
 def build_parser():
     """Build the LALR parser and return it with the conflicts Lark logged.
@@ -117,10 +155,9 @@ def parse(data: bytes):
         raise ValueError(e) from e
     try:
         tree = PARSER.parse(text)
-    except LarkError as e:
+        return ToPython().transform(tree)
+    except LarkError as e:  # a ValueError in the transformer comes as VisitError
         raise ValueError(e) from e
-    value = ToPython().transform(tree)
-    return value
 
 
 def load_valid_fred():
