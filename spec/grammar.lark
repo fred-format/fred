@@ -27,11 +27,12 @@ object_stream: object ("*" pair)*
        | FALSE   -> false
        | NULL    -> null
 
-// ADR 0004: commas are whitespace, so items are just juxtaposed.
-object: "{" pair* "}"
+// ADR 0004: commas are optional separators: at most one between items,
+// and a trailing one is allowed.
+object: "{" (pair (","? pair)* ","?)? "}"
 pair: key ":" value
 
-array: "[" value* "]"
+array: "[" (value (","? value)* ","?)? "]"
 
 // ADR 0003: a key is a string or an identifier; keywords are valid keys.
 ?key: string
@@ -46,7 +47,7 @@ string: STRING
 // gives no tag a meaning. Metadata mirrors an object, with `()` and `=`.
 // A tag always has a value: `a ()` alone is an error.
 tagged: NAME [meta] value
-meta: "(" attr* ")"
+meta: "(" (attr (","? attr)* ","?)? ")"
 attr: key "=" value
 
 // Lexical rules ------------------------------------------------------------
@@ -73,8 +74,8 @@ NAME: /[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[
 // implementation-defined in JSON and a mode of the reference parser.
 STRING: /"(?:[^"\\\x00-\x1f]|\\["\\\/bfnrt]|\\u[0-9a-fA-F]{4})*"/
 
-// JSON whitespace. ADR 0004: plus commas.
-WS: /[ \t\n\r,]+/
+// JSON whitespace.
+WS: /[ \t\n\r]+/
 
 // ADR 0002: line comments, up to (not including) the next newline.
 COMMENT: /\/\/[^\n]*/
