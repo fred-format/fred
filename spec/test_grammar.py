@@ -5,12 +5,14 @@ Run from the repository root:
     uv run --no-project --with lark --with pytest pytest spec
 """
 
+import io
 import json
+import logging
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from lark import Lark, Transformer
+from lark import Lark, Transformer, logger
 from lark.exceptions import LarkError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,8 +23,42 @@ FRED_SUITE = ROOT / "test-suite" / "fred"
 
 
 class ToPython(Transformer):
+    """FRED tree to Python values. A tag becomes the envelope used by the
+    expected `.json` files: {"$tag": name, "$meta": {...}, "$value": v},
+    with "$meta" left out when empty.
+    """
+
+    def start(self, items):
+        return items[0]
+
+    def list_stream(self, items):
+        first, *appended = items
+        return first + appended
+
+    def object_stream(self, items):
+        first, *appended = items
+        return first | dict(appended)
+
     def object(self, pairs):
         return dict(pairs)
+
+    def name(self, items):
+        return str(items[0])
+
+    def tagged(self, items):
+        name, meta, value = items
+        out = {"$tag": str(name)}
+        if meta:
+            out["$meta"] = meta
+        out["$value"] = value
+        return out
+
+    def meta(self, attrs):
+        return dict(attrs)
+
+    def attr(self, items):
+        return tuple(items)
+
 
     def pair(self, items):
         return tuple(items)
@@ -46,9 +82,31 @@ class ToPython(Transformer):
         return None
 
 
-# Lark raises GrammarError on any LALR conflict, so building the parser is
-# itself the determinism check.
-PARSER = Lark(GRAMMAR.read_text(), parser="lalr")
+def build_parser():
+    """Build the LALR parser and return it with the conflicts Lark logged.
+
+    Lark raises on reduce/reduce conflicts but resolves shift/reduce
+    conflicts as shift, only logging them in debug mode.
+    """
+    log = io.StringIO()
+    handler = logging.StreamHandler(log)
+    logger.addHandler(handler)
+    level = logger.level
+    logger.setLevel(logging.DEBUG)
+    try:
+        parser = Lark(GRAMMAR.read_text(), parser="lalr", debug=True)
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(level)
+    conflicts = [line for line in log.getvalue().splitlines() if "conflict" in line]
+    return parser, conflicts
+
+
+PARSER, CONFLICTS = build_parser()
+
+
+def test_grammar_is_lalr_without_conflicts():
+    assert CONFLICTS == []
 
 
 def parse(data: bytes):

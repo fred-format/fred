@@ -1,42 +1,72 @@
 // FRED grammar, the executable form of the language definition.
 //
-// It must load with Lark in LALR mode without conflicts: that proves the
-// grammar is deterministic, which keeps hand-written parsers simple.
+// It must build with Lark in LALR mode without any conflict: that proves
+// the grammar is deterministic, which keeps hand-written parsers simple.
+// Lark resolves shift/reduce conflicts silently, so spec/test_grammar.py
+// checks its debug log.
 //
 // Base: JSON (RFC 8259), unchanged. FRED additions are marked with the
 // ADR that introduced them (dev/adr/).
 
-?start: value
+// ADR 0006: a top-level array or object takes appends with `*`.
+start: list_stream
+     | object_stream
+     | scalar
+
+list_stream: array ("*" value)*
+object_stream: object ("*" pair)*
 
 ?value: object
       | array
-      | string
-      | NUMBER  -> number
-      | TRUE    -> true
-      | FALSE   -> false
-      | NULL    -> null
+      | scalar
+
+?scalar: string
+       | tagged
+       | NUMBER  -> number
+       | TRUE    -> true
+       | FALSE   -> false
+       | NULL    -> null
 
 // ADR 0004: commas are whitespace, so items are just juxtaposed.
 object: "{" pair* "}"
-pair: string ":" value
+pair: key ":" value
 
 array: "[" value* "]"
 
+// ADR 0003: a key is a string or an identifier; keywords are valid keys.
+?key: string
+    | NAME   -> name
+    | TRUE   -> name
+    | FALSE  -> name
+    | NULL   -> name
+
 string: STRING
+
+// ADR 0005: tags are syntax only (ADT constructors, markup nodes); FRED
+// gives no tag a meaning. Metadata mirrors an object, with `()` and `=`.
+// A tag always has a value: `a ()` alone is an error.
+tagged: NAME [meta] value
+meta: "(" attr* ")"
+attr: key "=" value
 
 // Lexical rules ------------------------------------------------------------
 
 // A scalar (number, true, false, null) must be followed by whitespace, a
 // comma, a structural character, the start of a comment, or the end of
-// the input. `[1true]` and `[1"a"]` are errors; strings, arrays and objects
-// delimit themselves.
-// The lookahead mirrors simd-json, which ends a scalar at the next
-// whitespace or structural character.
+// the input. `[1true]` and `[1"a"]` are errors; strings, arrays, objects
+// and parentheses delimit themselves. This mirrors simd-json, which ends
+// a scalar at the next whitespace or structural character.
+NUMBER: /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+TRUE.2: /true(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+FALSE.2: /false(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+NULL.2: /null(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
 
-NUMBER: /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?(?=[ \t\n\r,{}\[\]:\/]|\Z)/
-TRUE: /true(?=[ \t\n\r,{}\[\]:\/]|\Z)/
-FALSE: /false(?=[ \t\n\r,{}\[\]:\/]|\Z)/
-NULL: /null(?=[ \t\n\r,{}\[\]:\/]|\Z)/
+// ADR 0003: identifiers are defined by exclusion, so non-ASCII text needs
+// no Unicode tables. Never: whitespace, controls, the delimiters
+// { } [ ] : , " ' / ( ) = ; * and the escape character \.
+// Not at the start: digits, + -, and the sigils @ # $ ! ? & | < > ~ % ^ ` (reserved for future syntax).
+// `true`, `false` and `null` lex as keywords (higher priority).
+NAME: /[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]*/
 
 // Any character but `"`, `\` and controls U+0000..U+001F, or an escape.
 // Lone surrogates (`\ud800`) are lexically valid; what they decode to is

@@ -1,43 +1,54 @@
 ---
 type: adr
-status: proposed
+status: accepted
 tags: [language, syntax]
-relatedTo: [0001-design-principles, 0005-tags-and-new-types]
+relatedTo: [0001-design-principles, 0005-tags]
 created: 2026-12-11
+decided: 2026-12-11
+deciders: [fabio, claude]
 ---
 
-# Unquoted object keys (identifiers)
+# Identifiers: unquoted keys and tag names
 
 ## Context
 
 Quoting every key is the most common complaint about writing JSON by hand.
-The same identifier rule will also be used for tag names (ADR 0005).
+The same identifier rule is used for tag names (ADR 0005).
 
 ## Options
 
-- ASCII identifiers, `[A-Za-z_][A-Za-z0-9_]*`. Familiar, but rejects
-  `my-key`, `a.b` and non-ASCII names.
-- Identifiers defined by exclusion: any run of bytes that are not
-  whitespace or delimiters (`{ } [ ] : , " ' / ( ) = ;` and control
-  characters), not starting with a digit, `-` or `+`. Non-ASCII bytes are
-  allowed as they are, so no Unicode tables are needed.
+- ASCII identifiers, `[A-Za-z_][A-Za-z0-9_.-]*`. Predictable, but rejects
+  names with accents and other non-ASCII text.
+- Identifiers defined by exclusion: any run of characters that are not
+  whitespace, controls or delimiters. Non-ASCII passes as is, so no
+  Unicode tables are needed.
 - Unicode identifiers (XID_Start/XID_Continue). Precise, but every
   implementation needs Unicode tables, and the check is slow.
 
-## Decision (proposed)
+## Decision
 
-Identifiers defined by exclusion. A key is a quoted string or an
-identifier, and both denote the same string: `{a: 1}` equals `{"a": 1}`.
-`true`, `false` and `null` are valid keys, since the position tells them
-apart. Identifiers have no escapes.
+Identifiers defined by exclusion:
 
-Forbidding a leading digit, `-` or `+` keeps `{1: x}` invalid and leaves
-room for numeric keys later. Excluding `'` keeps single-quoted keys
-invalid instead of turning `'a'` into a key with quotes in it.
+- Never in an identifier: whitespace, controls (U+0000..U+0020, U+007F),
+  the delimiters `{ } [ ] : , " ' / ( ) = ; *` and the escape `\`.
+- Not as the first character: digits, `+`, `-`, and the sigils
+  `@ # $ ! ? & | < > ~ % ^` and the backtick, reserved for future syntax.
+  They are allowed after the first character: `my-key`, `geo.point`,
+  `x@y`, `ação`, `名前`.
+
+A key is a quoted string or an identifier, and both denote the same
+string: `{a: 1}` equals `{"a": 1}`. Identifiers have no escapes.
+`true`, `false` and `null` are valid keys (the position tells them apart)
+but not tag names (ADR 0005).
+
+A leading digit, `-` or `+` keeps `{1: x}` invalid and leaves room for
+numbers. Excluding `'` keeps `{'a': 1}` invalid instead of reading a key
+with quotes in it. Excluding `\` keeps `[ "a"]` invalid instead of
+reading a tag named ` `.
 
 ## Implementation notes
 
-In stage 1 an identifier is a scalar like `true`: its first byte becomes a
+In stage 1 an identifier is a scalar like `true`: its first byte is a
 pseudo-structural. In stage 2, at a key position, a byte other than `"`
 means an identifier: scan to the first whitespace or delimiter. The key is
 a slice of the input with nothing to unescape. Pure JSON never takes this
@@ -45,14 +56,10 @@ branch.
 
 ## Acceptance criteria
 
-- JSONTestSuite: `n_object_unquoted_key.json` becomes valid;
-  `n_object_non_string_key*.json`, `n_object_key_with_single_quotes.json`
-  and `n_object_single_quote.json` stay invalid.
-- Tests: identifiers at block boundaries, non-ASCII identifiers,
-  identifiers followed directly by `:` or `//`, keywords as keys.
+- JSONTestSuite: `n_object_unquoted_key.json` and
+  `n_object_repeated_null_null.json` become valid; the single-quote,
+  numeric-key and escaped-whitespace cases stay invalid.
+- `test-suite/fred/*/identifiers-*` pass, including identifiers at block
+  boundaries in the Rust tests.
 - No regression on the pure-JSON corpus. Cost measured on the corpus with
   every possible key unquoted.
-
-## Open questions
-
-- Exact delimiter set (reserve `@`, `#`, `$`, `=` for future syntax?).

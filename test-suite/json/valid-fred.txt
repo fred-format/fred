@@ -15,3 +15,5 @@ n_object_several_trailing_commas.json      commas
 n_object_trailing_comma.json               commas
 n_object_two_commas_in_a_row.json          commas
 n_object_trailing_comment_slash_open.json  comments    # ADR 0002
+n_object_unquoted_key.json                 identifiers # ADR 0003
+n_object_repeated_null_null.json           identifiers # keywords are valid keys
