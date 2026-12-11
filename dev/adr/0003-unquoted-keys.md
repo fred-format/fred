@@ -35,8 +35,10 @@ Identifiers defined by exclusion:
   reserved for future syntax.
   They are allowed after the first character: `my-key`, `geo.point`,
   `x@y`, `ação`, `名前`.
-- A leading `.` starts a nullary tag in value position (`.Warn`,
-  ADR 0005). As a key, `.hidden` is still the string `".hidden"`.
+- A leading `.` always starts a nullary tag (`.Warn`, ADR 0005), so a
+  key that starts with a dot is quoted: `{".gitignore": 1}`. One reading
+  of `.x` everywhere keeps a single rule for names in every
+  implementation.
 
 A key is a quoted string or an identifier, and both denote the same
 string: `{a: 1}` equals `{"a": 1}`. Identifiers have no escapes.

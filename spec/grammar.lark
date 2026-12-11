@@ -41,7 +41,6 @@ array: "[" (value (","? value)* ","?)? "]"
 // ADR 0003: a key is a string or an identifier; keywords are valid keys.
 ?key: string
     | NAME   -> name
-    | VOID   -> name          // `.hidden` is a key, not a nullary tag
     | TRUE   -> name
     | FALSE  -> name
     | NULL   -> name
