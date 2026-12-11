@@ -56,6 +56,10 @@ class ToPython(Transformer):
         out["$value"] = value
         return out
 
+    def void(self, items):
+        name, meta = items
+        return self.tagged([str(name)[1:], meta, None])
+
     def meta(self, attrs):
         return dict(attrs)
 

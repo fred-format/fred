@@ -41,6 +41,7 @@ array: "[" (value (","? value)* ","?)? "]"
 // ADR 0003: a key is a string or an identifier; keywords are valid keys.
 ?key: string
     | NAME   -> name
+    | VOID   -> name          // `.hidden` is a key, not a nullary tag
     | TRUE   -> name
     | FALSE  -> name
     | NULL   -> name
@@ -51,6 +52,8 @@ string: STRING
 // gives no tag a meaning. Metadata mirrors an object, with `()` and `=`.
 // A tag always has a value: `a ()` alone is an error.
 tagged: NAME [meta] value
+// A nullary tag is sugar for `Name null`: `.None`, `.img (src="a.png")`.
+       | VOID [meta]             -> void
 meta: "(" (attr (","? attr)* ","?)? ")"
 attr: key "=" value
 
@@ -81,9 +84,10 @@ BYTES: /#"[A-Za-z0-9+\/= \t\n\r]*"/
 // ADR 0003: identifiers are defined by exclusion, so non-ASCII text needs
 // no Unicode tables. Never: whitespace, controls, the delimiters
 // { } [ ] : , " ' / ( ) = ; * and the escape character \.
-// Not at the start: digits, + -, and the sigils @ # $ ! ? & | < > ~ % ^ ` (reserved for future syntax).
+// Not at the start: digits, + -, `.` (nullary tags), and the sigils @ # $ ! ? & | < > ~ % ^ ` (reserved for future syntax).
 // `true`, `false` and `null` lex as keywords (higher priority).
-NAME: /[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]*/
+NAME: /[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]*/
+VOID: /\.(?!(?:true|false|null)(?![^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]))[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]*/
 
 // Any character but `"`, `\` and controls U+0000..U+001F, or an escape.
 // Lone surrogates (`\ud800`) are lexically valid; what they decode to is

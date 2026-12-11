@@ -31,10 +31,12 @@ Identifiers defined by exclusion:
 
 - Never in an identifier: whitespace, controls (U+0000..U+0020, U+007F),
   the delimiters `{ } [ ] : , " ' / ( ) = ; *` and the escape `\`.
-- Not as the first character: digits, `+`, `-`, and the sigils
-  `@ # $ ! ? & | < > ~ % ^` and the backtick, reserved for future syntax.
+- Not as the first character: digits, `+`, `-`, `.`, and the sigils `@ # $ ! ? & | < > ~ % ^` and the backtick,
+  reserved for future syntax.
   They are allowed after the first character: `my-key`, `geo.point`,
   `x@y`, `ação`, `名前`.
+- A leading `.` starts a nullary tag in value position (`.Warn`,
+  ADR 0005). As a key, `.hidden` is still the string `".hidden"`.
 
 A key is a quoted string or an identifier, and both denote the same
 string: `{a: 1}` equals `{"a": 1}`. Identifiers have no escapes.
