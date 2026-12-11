@@ -30,6 +30,9 @@ object_stream: object ("*" pair)*
        | TRUE    -> true
        | FALSE   -> false
        | NULL    -> null
+       | INF     -> inf
+       | NEGINF  -> neginf
+       | NAN     -> nan
 
 // ADR 0004: commas are optional separators: at most one between items,
 // and a trailing one is allowed.
@@ -44,6 +47,8 @@ array: "[" (value (","? value)* ","?)? "]"
     | TRUE   -> name
     | FALSE  -> name
     | NULL   -> name
+    | INF    -> name
+    | NAN    -> name
 
 string: STRING
 
@@ -68,6 +73,12 @@ TRUE.2: /true(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
 FALSE.2: /false(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
 NULL.2: /null(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
 
+// ADR 0008: IEEE 754 specials, lowercase like true/false/null. No `+inf`,
+// no signed nan. A name never starts with `-`, so `-inf` is unambiguous.
+INF.2: /inf(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+NEGINF.2: /-inf(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+NAN.2: /nan(?=[ \t\n\r,{}\[\]:\/()=*]|\Z)/
+
 // ADR 0007: RFC 3339 dates and times, ended like scalars. The grammar
 // checks the shape; ranges (month 13, hour 24) are checked by the
 // implementations. Longest match wins over NUMBER (`14` in `14:35:54`).
@@ -86,7 +97,7 @@ BYTES: /#"[A-Za-z0-9+\/= \t\n\r]*"/
 // Not at the start: digits, + -, `.` (nullary tags), and the sigils @ # $ ! ? & | < > ~ % ^ ` (reserved for future syntax).
 // `true`, `false` and `null` lex as keywords (higher priority).
 NAME: /[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]*/
-VOID: /\.(?!(?:true|false|null)(?![^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]))[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]*/
+VOID: /\.(?!(?:true|false|null|inf|nan)(?![^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]))[^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,"'\/()=;*\\]*/
 
 // Any character but `"`, `\` and controls U+0000..U+001F, or an escape.
 // Lone surrogates (`\ud800`) are lexically valid; what they decode to is

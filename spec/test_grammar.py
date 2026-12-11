@@ -88,6 +88,16 @@ class ToPython(Transformer):
     def null(self, _):
         return None
 
+    # ADR 0008. JSON has no such numbers; the expected files use an envelope.
+    def inf(self, _):
+        return {"$float": "inf"}
+
+    def neginf(self, _):
+        return {"$float": "-inf"}
+
+    def nan(self, _):
+        return {"$float": "nan"}
+
     # ADR 0007. Envelopes keep the text as written; ranges are checked here,
     # as an implementation would.
     def date(self, items):

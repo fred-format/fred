@@ -42,7 +42,7 @@ Identifiers defined by exclusion:
 
 A key is a quoted string or an identifier, and both denote the same
 string: `{a: 1}` equals `{"a": 1}`. Identifiers have no escapes.
-`true`, `false` and `null` are valid keys (the position tells them apart)
+`true`, `false`, `null`, `inf` and `nan` are valid keys (the position tells them apart)
 but not tag names (ADR 0005).
 
 A leading digit, `-` or `+` keeps `{1: x}` invalid and leaves room for
