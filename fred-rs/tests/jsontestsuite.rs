@@ -14,7 +14,7 @@ use std::{
 use simd_json::OwnedValue;
 
 /// FRED features (ADRs in `dev/adr/`) implemented by this parser.
-const FEATURES: &[&str] = &["commas"];
+const FEATURES: &[&str] = &["comments", "commas"];
 
 fn suite(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-suite").join(rel)
