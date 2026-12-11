@@ -1,3 +1,6 @@
+# Old code, being moved out piece by piece
+archived/
+
 # Editors and tool caches
 .idea/
 .vscode/
@@ -44,7 +47,6 @@ cabal.project.local~
 
 # Rust
 target/
-rust/fred
 
 # Build output
 build/

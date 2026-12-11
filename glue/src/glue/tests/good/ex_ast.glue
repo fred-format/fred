@@ -1,7 +1,0 @@
-# A simple AST representation of arithmetic expressions
-
-# 1 * 2 + 3
-Plus [Mul [Num 1, Num 2], Num 3]
-
-# 1 * (2 + 3)
-Mul [Num 1, Plus [Num 2, Num 3]]

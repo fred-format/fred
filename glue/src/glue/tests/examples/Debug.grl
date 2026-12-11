@@ -1,8 +1,0 @@
-
-
-function log(msg: String, x: a) -> a:
-    $unsafe$print(msg ++ ": " ++ render(a))
-    return a
-
-function crash(msg: String) -> a:
-    $unsafe$crash(msg)

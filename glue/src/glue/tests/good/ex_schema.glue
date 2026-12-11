@@ -1,8 +1,0 @@
-# An example file that has a schema and some data corresponding to that
-# Schema
-Schema {
-    Point = (Int, Int)
-    Data = [Point]
-}
-
-Data [Point (1, 2), Point (3, 4), Point (4, 6)]

@@ -1,7 +1,0 @@
-# One document per line
-# Each document is a simple container
-(1, "two")
-[1, 2]
-{ one = 1, two = 2 }
-{ "one": 1, "two": 2 }
-Tag 42
