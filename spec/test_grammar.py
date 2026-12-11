@@ -117,15 +117,30 @@ class ToPython(Transformer):
         return {"$datetime": text}
 
     def bytes(self, items):
-        b64 = re.sub(r"[ \t\n\r]", "", str(items[0])[2:-1]).rstrip("=")
-        if len(b64) % 4 == 1:
-            raise ValueError("bad base64 length")
+        b64 = check_base64(str(items[0])[2:-1])
         b64 += "=" * (-len(b64) % 4)
         return {"$bytes": base64.b64encode(base64.b64decode(b64, validate=True)).decode()}
 
 
+def check_base64(text):
+    """Return the base64 text without whitespace or padding. Padding is
+    optional; when present it completes the last group of four."""
+    b64 = re.sub(r"[ \t\n\r]", "", text)
+    data = b64.rstrip("=")
+    if "=" in data or (data != b64 and (len(b64) % 4 or len(b64) - len(data) > 2)):
+        raise ValueError("bad base64 padding")
+    if len(data) % 4 == 1:
+        raise ValueError("bad base64 length")
+    return data
+
+
 def check_date(text):
-    dt.date.fromisoformat(str(text))  # ValueError on month 13, Feb 30
+    """Proleptic Gregorian, years 0000-9999 (RFC 3339)."""
+    y, m, d = int(text[0:4]), int(text[5:7]), int(text[8:10])
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+    days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    if not (1 <= m <= 12 and 1 <= d <= days[m - 1]):
+        raise ValueError(f"date out of range: {text}")
 
 
 def check_time(text):

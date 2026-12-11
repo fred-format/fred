@@ -18,9 +18,12 @@ FRED_SUITE = ROOT / "test-suite" / "fred"
 # accepts it. Python cannot represent these values exactly.
 NEEDS_CONFIG = {
     "dates-leap-second.fred": fred.Config(leap_second="clamp"),
+    "dates-nanoseconds.fred": fred.Config(subsecond="truncate"),
 }
 # Cases whose value the option changes, so the expected JSON cannot match.
-INEXACT = {"dates-leap-second.fred"}
+INEXACT = set(NEEDS_CONFIG)
+# Valid FRED that Python cannot hold under any option: always an error.
+UNSUPPORTED = {"dates-year-zero.fred"}  # datetime.date starts at year 1
 
 
 def test_grammar_is_the_spec_grammar():
@@ -67,7 +70,7 @@ def test_json_implementation_defined(name):
         pass
 
 
-@pytest.mark.parametrize("name", cases(FRED_SUITE / "valid", "", ".fred"))
+@pytest.mark.parametrize("name", sorted(set(cases(FRED_SUITE / "valid", "", ".fred")) - UNSUPPORTED))
 def test_fred_valid(name):
     path = FRED_SUITE / "valid" / name
     config = NEEDS_CONFIG.get(name, fred.Config())
@@ -78,7 +81,7 @@ def test_fred_valid(name):
     assert same(value, expected), (value, expected)
 
 
-@pytest.mark.parametrize("name", sorted(NEEDS_CONFIG))
+@pytest.mark.parametrize("name", sorted(NEEDS_CONFIG.keys() | UNSUPPORTED))
 def test_fred_valid_needs_config(name):
     with pytest.raises(fred.FredDecodeError):
         fred.loads((FRED_SUITE / "valid" / name).read_bytes())

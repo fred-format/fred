@@ -1,12 +1,58 @@
 # FRED
 
-FRED (Flexible REpresentation of Data) is a data-interchange format, created to be easy for humans to read and write but also easy to create parsers.
+FRED (Flexible REpresentation of Data) is a data-interchange format: a
+strict superset of JSON that is easier for people to read and edit, with
+more types, tags and append-only streams. Every JSON document is a FRED
+document with the same value.
 
-- `spec/`: the language definition (grammar and description).
-- `python/`: the reference implementation in Python.
-- `haskell/`: the Haskell implementation.
-- `javascript/`: the JavaScript implementation.
-- `rust/`: an early Rust parser prototype.
-- `test-suite/`: a language-agnostic test suite of valid and invalid FRED documents shared by the implementations.
-- `forms/`: Reform, a FRED representation of HTML forms for Django and WTForms.
-- `glue/`: Glue, a related markup language designed as a type-safe JSON alternative.
+```fred
+// a service configuration
+{
+  name: "api"
+  level: .Warn                      // nullary tag, an enum value
+  started: 2026-12-11T03:00:00Z     // date-time with offset
+  timeout: inf
+  key: #"c2VjcmV0"                  // base64 bytes
+  replicas: [
+    host (zone="sa-east-1a") "10.0.0.1"
+    host (zone="sa-east-1b") "10.0.0.2",
+  ]
+}
+* level: .Debug                     // append: replaces `level`
+```
+
+What FRED adds to JSON, each with its decision record in `dev/adr/`:
+
+| feature | example | ADR |
+|---|---|---|
+| line comments | `// note` | 0002 |
+| unquoted keys | `{name: "x"}` | 0003 |
+| optional commas | `[1 2, 3,]` | 0004 |
+| tags with metadata | `Some 3`, `div (class="x") [...]`, `.None` | 0005 |
+| append-only streams | `[] * 1 * 2`, `{} * a: 1` | 0006 |
+| dates, times, bytes | `1989-10-14`, `14:35:54`, `#"aGk="` | 0007 |
+| `inf`, `-inf`, `nan` | `[inf -inf nan]` | 0008 |
+
+ADR 0001 states the design principles: a LALR grammar, leniency, and no
+cost for plain JSON in a fast parser (at most 2% on the benchmark corpus).
+
+## Repository
+
+- `spec/`: the language definition. `grammar.lark` is the executable
+  grammar (Lark, LALR), checked by `test_grammar.py`.
+- `python/`: the reference implementation, pure Python on Lark. Precision
+  and documented behavior over speed.
+- `rust/`: the fast parser, a fork of simd-json that adds one feature at a
+  time and measures the cost of each (`rust/bench/`).
+- `test-suite/`: the suites every implementation runs. `json/` holds the
+  vendored JSON conformance suites; `fred/` holds FRED cases, valid ones
+  with their expected value as JSON.
+- `dev/`: ADRs, issues, RFCs and notes.
+
+How to run each project is in `AGENTS.md`.
+
+## Status
+
+The language is being designed; nothing is released. The grammar and the
+reference implementation cover every accepted ADR. The Rust parser
+implements comments and optional commas on branches, pending benchmarks.

@@ -172,7 +172,11 @@ class _Builder(Transformer_NonRecursive):
 
     def bytes(self, items):
         token = items[0]
-        b64 = _WS.sub("", str(token)[2:-1]).rstrip("=")
+        text = _WS.sub("", str(token)[2:-1])
+        b64 = text.rstrip("=")
+        # Padding is optional; when present it completes the last group.
+        if "=" in b64 or (b64 != text and (len(text) % 4 or len(text) - len(b64) > 2)):
+            self.error("invalid base64 padding", token.start_pos)
         if len(b64) % 4 == 1:
             self.error("invalid base64 length", token.start_pos)
         try:

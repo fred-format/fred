@@ -50,14 +50,21 @@ Four temporal types, as in TOML, written as bare RFC 3339 literals:
 - Like numbers, a temporal literal ends at whitespace, a comma, a
   structural character, a comment or the end of input.
 - The grammar checks the shape only. Implementations reject values out of
-  range (month 13, February 30, hour 24). Second 60 is accepted (leap
-  second).
+  range (month 13, February 30, hour 24). Dates are proleptic Gregorian
+  from `0000-01-01` to `9999-12-31`, as in RFC 3339. Second 60 is
+  accepted (leap second). An implementation that cannot hold a valid value
+  (year 0 in Python, second 60) documents it and reports an error.
+- The `-00:00` offset is accepted; RFC 3339 reads it as "offset unknown",
+  and an implementation may treat it as UTC.
 - Durations are left out: ISO 8601 `P1D` collides with identifiers, and a
   tag (`duration "P1D"`) works by convention.
 
 Bytes are `#"..."` with base64 content (RFC 4648 standard alphabet,
 `+` and `/`). JSON whitespace inside the quotes is ignored, so long
-blobs can wrap; padding `=` is optional. `#""` is empty. No space between
+blobs can wrap. Padding is optional; when present it must complete the
+last group of four (`YQ==`, not `YQ=` or `YQ===`), and nothing follows it.
+Unused low bits of the last character are ignored (`YR==` is `YQ==`).
+`#""` is empty. No space between
 `#` and the quote.
 
 In the expected JSON of the test suites, the values are envelopes, like
