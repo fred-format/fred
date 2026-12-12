@@ -31,6 +31,17 @@ Identifiers defined by exclusion:
 
 - Never in an identifier: whitespace, controls (U+0000..U+0020, U+007F),
   the delimiters `{ } [ ] : , " ' / ( ) = ; *` and the escape `\`.
+- Never in an identifier either: the other code points with the Unicode
+  White_Space property (U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028,
+  U+2029, U+202F, U+205F, U+3000), the zero width space U+200B and the
+  byte order mark U+FEFF. They render as blanks or not at all, so
+  `{a b: 1}` with a no-break space would read as two words, and a BOM
+  before `{}` would be a tag. The list is fixed, not a Unicode table.
+  U+200C and U+200D (zero width non-joiner and joiner) stay allowed:
+  emoji sequences and some scripts need them. Bidirectional controls
+  also stay allowed: they matter just as much in strings and comments,
+  where the grammar cannot forbid them, so a linter checks them
+  everywhere.
 - Not as the first character: digits, `+`, `-`, `.`, and the sigils `@ # $ ! ? & | < > ~ % ^` and the backtick,
   reserved for future syntax.
   They are allowed after the first character: `my-key`, `geo.point`,

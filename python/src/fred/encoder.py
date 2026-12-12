@@ -15,7 +15,7 @@ from .types import Tag
 
 # ADR 0003: identifiers by exclusion; ADR 0008/0005: keywords are not names.
 _NAME = re.compile(
-    r"[^\x00-\x20\x7f{}\[\]:,\"'/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f{}\[\]:,\"'/()=;*\\]*"
+    r"[^\x00-\x20\x7f\x85\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,\"'/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f\x85\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,\"'/()=;*\\]*"
 )
 _KEYWORDS = {"true", "false", "null", "inf", "nan"}
 
