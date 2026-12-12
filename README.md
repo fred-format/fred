@@ -38,10 +38,11 @@ cost for plain JSON in a fast parser (at most 2% on the benchmark corpus).
 
 ## Repository
 
-- `spec/`: the language definition. `grammar.lark` is the executable
-  grammar (Lark, LALR), checked by `test_grammar.py`.
+- `spec/`: the language definition. `fred.md` is the specification,
+  modeled on RFC 8259 (JSON); `grammar.lark` is the executable grammar
+  (Lark, LALR), checked by `test_grammar.py`.
 - `python/`: the reference implementation, pure Python on Lark. Precision
-  and documented behavior over speed.
+  and documented behavior over speed. Includes a linter (`fred lint`).
 - `rust/`: the fast parser, a fork of simd-json that adds one feature at a
   time and measures the cost of each (`rust/bench/`).
 - `test-suite/`: the suites every implementation runs. `json/` holds the
