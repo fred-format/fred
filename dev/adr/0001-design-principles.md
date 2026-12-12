@@ -37,7 +37,7 @@ features.
    comments) parses as fast as JSON. Documents that use FRED features may
    pay more. The author picks the style: parse speed, size, or human
    ergonomics.
-4. The fast parser in `rust/` is a fork of simd-json 0.19.0 (imported
+4. The fast parser in `fred-rs/` is a fork of simd-json 0.19.0 (imported
    unchanged in commit `59b5d81`). Each language feature is one change,
    benchmarked against the `upstream` Criterion baseline before the next
    one starts.
@@ -57,7 +57,7 @@ features.
   it valid.
 - `spec/grammar.lark` stays LALR without conflicts, and its tests pass.
 - The simd-json test suite passes.
-- The pure-JSON corpus (`rust/fetch-corpus.sh`) shows no regression beyond
+- The pure-JSON corpus (`fred-rs/fetch-corpus.sh`) shows no regression beyond
   noise against the `upstream` baseline in `cargo bench --features
   bench-all`: at most 2% on any file of `to_tape` (measured noise is
   0.5% to 1%).

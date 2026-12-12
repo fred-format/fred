@@ -5,7 +5,7 @@
 # exit, and runs the benchmark itself as the owner of this file.
 # Example, once tomorrow at 3h:
 #   sudo systemd-run --unit=fred-bench --on-calendar='2026-12-12 03:00' \
-#       /home/chips/git/lang/fred/rust/bench/pinned.sh
+#       /home/chips/git/lang/fred/fred-rs/bench/pinned.sh
 # Output: journalctl -u fred-bench; report in .r2/reports/.
 set -u
 

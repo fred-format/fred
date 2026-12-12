@@ -54,7 +54,7 @@ already validated every `/` outside strings.
 
 ## Acceptance criteria
 
-- `rust/tests/comments.rs` passes, with every case shifted by 0 to 130
+- `fred-rs/tests/comments.rs` passes, with every case shifted by 0 to 130
   bytes to cross block boundaries.
 - JSONTestSuite: `n_object_trailing_comment_slash_open.json` becomes valid;
   the `/* */` and lone `/` cases stay invalid.

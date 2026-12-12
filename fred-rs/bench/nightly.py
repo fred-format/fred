@@ -11,7 +11,7 @@ Results:
 - one JSON file per night in $XDG_DATA_HOME/fred-bench/;
 - a Markdown report in .r2/reports/ (read with r2 web).
 
-Usage: rust/bench/nightly.py [--rounds N] [--max-load L] [--only-if-new] [REF...]
+Usage: fred-rs/bench/nightly.py [--rounds N] [--max-load L] [--only-if-new] [REF...]
 With --only-if-new, exit at once unless some commit was never measured
 (the systemd timer uses it).
 REF defaults to every local branch. Stdlib only.
@@ -33,13 +33,16 @@ import time
 from pathlib import Path
 
 UPSTREAM = "59b5d81"  # simd-json 0.19.0 imported unchanged (ADR 0001)
-PATHS = ["rust/src", "rust/Cargo.toml", "rust/benches"]
+# The crate lived in rust/ before it moved to fred-rs/ (ADR 0012); older
+# commits are still measured from there.
+DIRS = ["fred-rs", "rust"]
+PATHS = [f"{d}/{p}" for d in DIRS for p in ("src", "Cargo.toml", "benches")]
 THRESHOLD = 2.0  # max regression on pure JSON, % (ADR 0001)
 BENCH = "to_tape"
 FUNCTION = "simd_json__to_tape_with_buffers"
 # variant -> file whose presence in a commit means it parses that variant.
 # The bench reads the corpus from $FRED_BENCH_DATA (default data/).
-VARIANTS = {"nocommas": "rust/tests/commas.rs"}  # ADR 0004, bench/nocommas.py
+VARIANTS = {"nocommas": "tests/commas.rs"}  # ADR 0004, bench/nocommas.py
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "fred-bench"
@@ -68,8 +71,8 @@ def with_variants(commits):
     keys = list(commits)
     for c in commits[1:]:
         for variant, marker in VARIANTS.items():
-            ok = subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{c}:{marker}"],
-                                capture_output=True).returncode == 0
+            ok = any(subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{c}:{d}/{marker}"],
+                                    capture_output=True).returncode == 0 for d in DIRS)
             if ok:
                 keys.append(f"{c}+{variant}")
     return keys
@@ -80,13 +83,18 @@ def prepare(commit):
     tree = CACHE / "worktrees" / commit[:12]
     if not tree.exists():
         git("worktree", "add", "--detach", str(tree), commit)
-    data = tree / "rust" / "data"
-    for corpus in (ROOT / "rust" / "data").iterdir():
+    data = crate(tree) / "data"
+    for corpus in (ROOT / "fred-rs" / "data").iterdir():
         link = data / corpus.name
         if not link.exists() and (corpus.suffix == ".json" or corpus.name in VARIANTS):
             link.symlink_to(corpus)
     run_cargo(commit, ["--no-run"])
     return tree
+
+
+def crate(tree):
+    """The crate folder of a checked-out commit."""
+    return next(tree / d for d in DIRS if (tree / d).is_dir())
 
 
 def run_cargo(commit, extra, data="data"):
@@ -95,7 +103,7 @@ def run_cargo(commit, extra, data="data"):
                CARGO_TARGET_DIR=str(CACHE / "target" / commit[:12]))
     subprocess.run(
         ["cargo", "bench", "--features", "bench-all", "--bench", BENCH, *extra],
-        cwd=tree / "rust", env=env, check=True,
+        cwd=crate(tree), env=env, check=True,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 

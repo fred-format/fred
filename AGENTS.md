@@ -21,13 +21,13 @@ Each implementation is its own project; run its commands from its folder.
   and the tests of the reference implementation.
 - `fred-py/`: `uv run pytest`. Runs the shared suites and compares the
   output with `fred-ref` on generated documents (hypothesis).
-- `rust/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
+- `fred-rs/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
   sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
-  benchmark corpus into `rust/data/` before `cargo bench`.
+  benchmark corpus into `fred-rs/data/` before `cargo bench`.
 
 ## Map
 
-- `rust/`: the FRED parser, a fork of simd-json 0.19.0 (commit
+- `fred-rs/`: the fast FRED parser (Rust), a fork of simd-json 0.19.0 (commit
   `00a71f6`, imported unchanged in `59b5d81`). Every FRED change is
   measured against that import. `tests/jsontestsuite.rs` runs the JSON
   conformance suite.

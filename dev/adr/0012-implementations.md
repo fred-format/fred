@@ -47,7 +47,8 @@ repository path.
   last value, lone surrogates are kept), `fred-py` keeps it; for the
   values JSON lacks, it follows the default configuration of `fred-ref`
   (lossy conversions are errors).
-- `rust/` becomes `fred-rs/` once the work in progress on it allows.
+- `rust/` became `fred-rs/`. The nightly benchmark still measures older
+  commits from `rust/`.
 
 Both Python packages can be installed together, so `fred-py` tests itself
 against `fred-ref` on generated documents.
