@@ -47,6 +47,10 @@ def codes(doc):
         ('#"YQ"', [("bytes-canonical", 1, 1)]),
         ('#"YR=="', [("bytes-canonical", 1, 1)]),
         ('#"YQ=="', []),
+        # Raw strings have no escapes.
+        ("`\\ud800`", []),
+        ('{`a`: 1, "a": 2}', [("duplicate-key", 1, 10)]),
+        ("```\n x\n  ```", [("syntax-error", 1, 1)]),
         # Section 14: appends.
         ("[1] * 2", [("append-same-line", 1, 5)]),
         ("[]\n* 1\n  * 2 // x", []),

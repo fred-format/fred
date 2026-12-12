@@ -1,0 +1,1 @@
+{"query": "SELECT \"name\"\n  FROM users\n\nWHERE x = 1"}

@@ -43,7 +43,7 @@ MAX_FLOAT_DIGITS = 17
 MAX_FRACTION_DIGITS = 9  # nanoseconds: the finest most languages hold
 
 _ESCAPE = re.compile(r"\\(u[0-9a-fA-F]{4}|.)")
-_WHERE = {"STRING": "a string", "COMMENT": "a comment", "NAME": "an identifier", "VOID": "an identifier"}
+_WHERE = {"STRING": "a string", "RAW": "a string", "COMMENT": "a comment", "NAME": "an identifier", "VOID": "an identifier"}
 
 
 @dataclass(frozen=True)
@@ -146,13 +146,19 @@ class _Linter:
         for pair in node.children:
             key = pair.children[0]
             token = key.children[0]
-            name = json.loads(token) if key.data == "string" else str(token)
+            name = _string(token) if key.data == "string" else str(token)
             if name in seen:
                 self.report("duplicate-key", f"repeated {what} {name!r}; the last one wins", token.start_pos)
             seen.add(name)
 
     def on_string(self, node: Tree) -> None:
         token: Token = node.children[0]
+        if token.type == "RAW":  # no escapes; only the multiline form to check
+            try:
+                checks.raw_content(str(token))
+            except ValueError as e:
+                self.report("syntax-error", str(e), token.start_pos)
+            return
         escapes = list(_ESCAPE.finditer(token))
         for i, m in enumerate(escapes):
             unit = _unit(m)
@@ -234,6 +240,16 @@ class _Linter:
             self.report("bytes-canonical", "base64 without padding", token.start_pos)
         elif body != canonical:
             self.report("bytes-canonical", "unused bits of the last base64 character are not zero", token.start_pos)
+
+
+def _string(token: Token) -> str:
+    """The string a STRING or RAW token denotes; RAW is valid here."""
+    if token.type == "RAW":
+        try:
+            return checks.raw_content(str(token))
+        except ValueError:
+            return str(token)
+    return json.loads(token)
 
 
 def _unit(m: re.Match | None) -> int | None:

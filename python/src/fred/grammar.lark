@@ -50,13 +50,15 @@ array: "[" (value (","? value)* ","?)? "]"
     | INF    -> name
     | NAN    -> name
 
-string: STRING
+// ADR 0009: a raw string is a string.
+string: STRING | RAW
 
 // ADR 0005: tags are syntax only (ADT constructors, markup nodes); FRED
 // gives no tag a meaning. Metadata mirrors an object, with `()` and `=`.
 // A tag always has a value: `a ()` alone is an error.
-tagged: NAME [meta] value
-// A nullary tag is sugar for `Name null`: `.None`, `.img (src="a.png")`.
+tagged: (NAME | STD_NAME) [meta] value
+// A nullary tag is sugar for `Name null`: `.None`, `.img (src="a.png")`,
+// `.@unset`.
        | VOID [meta]             -> void
 meta: "(" (attr (","? attr)* ","?)? ")"
 attr: key "=" value
@@ -93,17 +95,31 @@ BYTES: /#"[A-Za-z0-9+\/= \t\n\r]*"/
 
 // ADR 0003: identifiers are defined by exclusion, so non-ASCII text needs
 // no Unicode tables. Never: whitespace (JSON and the fixed Unicode
-// White_Space list, plus U+200B and U+FEFF), C0 and C1 controls, the delimiters
-// { } [ ] : , " ' / ( ) = ; * and the escape character \.
-// Not at the start: digits, + -, `.` (nullary tags), and the sigils @ # $ ! ? & | < > ~ % ^ ` (reserved for future syntax).
-// `true`, `false` and `null` lex as keywords (higher priority).
-NAME: /[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\]*/
-VOID: /\.(?!(?:true|false|null|inf|nan)(?![^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\]))[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\]*/
+// White_Space list, plus U+200B and U+FEFF), C0 and C1 controls, the
+// delimiters { } [ ] : , " ' / ( ) = ; * `, and the escape character \.
+// Not at the start: digits, + -, `.` (nullary tags), `@` (standard tags)
+// and the sigils # $ ! ? & | < > ~ % ^ (reserved for future syntax).
+// The keywords lex as keywords (higher priority).
+NAME: /[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\`]*/
+
+// ADR 0010: a standard tag name is `@` followed by an identifier. It is only
+// a tag name, never a key, and keywords are not excluded.
+STD_NAME: /@[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\`]*/
+VOID: /\.(?:@|(?!(?:true|false|null|inf|nan)(?![^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\`])))[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\`]*/
 
 // Any character but `"`, `\` and controls U+0000..U+001F, or an escape.
 // Lone surrogates (`\ud800`) are lexically valid; what they decode to is
 // implementation-defined in JSON and a mode of the reference parser.
 STRING: /"(?:[^"\\\x00-\x1f]|\\["\\\/bfnrt]|\\u[0-9a-fA-F]{4})*"/
+
+// ADR 0009: raw strings, delimited by backtick fences as in Markdown: a
+// run of backticks opens, the next run of the same length closes, and the
+// content (never empty, no escapes) cannot start or end with a backtick.
+// Raw C0 controls other than tab and newline are errors (CR only before
+// LF). The multiline form (a newline right after the opening fence, the
+// closing fence on its own line, indentation removed) is checked by the
+// implementations.
+RAW: /(?P<fence>`+)(?!`)(?:[^\x00-\x08\x0b-\x1f]|\r\n)*?(?<!`)(?P=fence)(?!`)/
 
 // JSON whitespace.
 WS: /[ \t\n\r]+/

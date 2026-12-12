@@ -1,0 +1,7 @@
+{"query": ```
+    SELECT "name"
+      FROM users
+
+    WHERE x = 1
+    ```
+}

@@ -78,6 +78,9 @@ automaton).
 
 ## Item boundaries without parsing
 
+(ADR 0009 amends this: multiline raw strings contain raw newlines, so
+the guarantee below holds only for writers that do not use them.)
+
 A raw newline cannot appear inside a string, a comment ends at the
 newline, and `*` appears nowhere else outside strings. So a newline
 followed by optional spaces and `*` is always a top-level append. A reader

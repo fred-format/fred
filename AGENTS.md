@@ -46,8 +46,8 @@ Each implementation is its own project; run its commands from its folder.
   `valid/<feature>-<case>.fred` with the expected `.json`, and
   `invalid/<feature>-<case>.fred`. The prefix is the feature name used in
   `valid-fred.txt`. A case that needs several features takes the prefix
-  of the one implemented last (tags and append after comments and
-  commas), so an implementation can run every case whose prefix it
+  of the one implemented last, in the Rust order: comments, commas,
+  identifiers, floats, dates, bytes, raw, tags, append. So an implementation can run every case whose prefix it
   supports.
 - `dev/`: issues, ADRs, RFCs and notes.
 - `archived/` (git-ignored): the old FRED code, a dead project kept only

@@ -74,7 +74,8 @@ class ToPython(Transformer):
         return list(items)
 
     def string(self, items):
-        return json.loads(items[0])
+        token = items[0]
+        return raw_content(str(token)) if token.type == "RAW" else json.loads(token)
 
     def number(self, items):
         return json.loads(items[0], parse_float=Decimal)
@@ -132,6 +133,29 @@ def check_base64(text):
     if len(data) % 4 == 1:
         raise ValueError("bad base64 length")
     return data
+
+
+def raw_content(token):
+    """The string a RAW token denotes (ADR 0009)."""
+    fence = len(token) - len(token.lstrip("`"))
+    body = token[fence:-fence]
+    if "\n" not in body:
+        return body
+    body = body.replace("\r\n", "\n")
+    if not body.startswith("\n"):
+        raise ValueError("a raw string with newlines starts with a newline")
+    *lines, indent = body[1:].split("\n")
+    if indent.strip(" \t"):
+        raise ValueError("the closing fence is not on its own line")
+    out = []
+    for line in lines:
+        if line.startswith(indent):
+            out.append(line[len(indent):])
+        elif line.strip(" \t"):
+            raise ValueError("line not indented like the closing fence")
+        else:
+            out.append("")
+    return "\n".join(out)
 
 
 def check_date(text):

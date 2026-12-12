@@ -27,7 +27,7 @@ and `FredDecodeError` (a `ValueError` with `msg`, `doc`, `pos`, `lineno`,
 | FRED | Python |
 |---|---|
 | object, array | `dict`, `list` (tuples encode as arrays) |
-| string | `str` |
+| string, raw string | `str` |
 | integer | `int` |
 | number with fraction or exponent | `float`, or `Decimal` with `Config(decimal=True)` |
 | `inf`, `-inf`, `nan` | `float` (or `Decimal`) infinities and NaN |
@@ -35,7 +35,7 @@ and `FredDecodeError` (a `ValueError` with `msg`, `doc`, `pos`, `lineno`,
 | date, local time | `datetime.date`, `datetime.time` |
 | local / offset date-time | naive / aware `datetime.datetime` |
 | `#"..."` | `bytes` |
-| `name (meta) value`, `.name` | `fred.Tag(name, value, meta)` |
+| `name (meta) value`, `.name`, `@name value` | `fred.Tag(name, value, meta)`; the name keeps the `@` |
 
 A stream (`[...] * a * b`, `{...} * k: v`) decodes to the list or object it
 builds.

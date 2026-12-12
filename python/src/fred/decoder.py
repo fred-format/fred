@@ -128,6 +128,11 @@ class _Builder(Transformer_NonRecursive):
 
     def string(self, items):
         token = items[0]
+        if token.type == "RAW":  # ADR 0009: no escapes, so no surrogates
+            try:
+                return checks.raw_content(str(token))
+            except ValueError as e:
+                self.error(str(e), token.start_pos)
         value = json.loads(token)
         if self.config.lone_surrogates == "error" and _SURROGATE.search(value):
             self.error("lone surrogate in string", token.start_pos)

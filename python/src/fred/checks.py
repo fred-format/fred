@@ -1,5 +1,6 @@
-"""Value rules the grammar leaves to implementations (spec sections 10 and
-11): date and time ranges, and base64 lengths and padding.
+"""Value rules the grammar leaves to implementations (spec sections 7.1, 10
+and 11): the multiline raw string form, date and time ranges, and base64
+lengths and padding.
 
 Each check takes the token text and returns an error message, or None when
 the value is valid FRED. Whether Python can hold a valid value (year 0,
@@ -11,6 +12,30 @@ import re
 
 WS = re.compile(r"[ \t\n\r]")
 TIME = re.compile(r"(\d\d):(\d\d):(\d\d)(?:\.(\d+))?")
+
+
+def raw_content(token: str) -> str:
+    """The string a RAW token denotes (ADR 0009). Raises ValueError when
+    the multiline form is broken."""
+    fence = len(token) - len(token.lstrip("`"))
+    body = token[fence:-fence]
+    if "\n" not in body:
+        return body
+    body = body.replace("\r\n", "\n")
+    if not body.startswith("\n"):
+        raise ValueError("a raw string with newlines must start with a newline after the fence")
+    *lines, indent = body[1:].split("\n")
+    if indent.strip(" \t"):
+        raise ValueError("the closing fence of a multiline raw string must be on its own line")
+    out = []
+    for line in lines:
+        if line.startswith(indent):
+            out.append(line[len(indent):])
+        elif line.strip(" \t"):
+            raise ValueError("raw string line not indented like the closing fence")
+        else:
+            out.append("")
+    return "\n".join(out)
 
 
 def date_error(text: str) -> str | None:

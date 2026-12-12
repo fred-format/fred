@@ -13,7 +13,9 @@ JSON: every JSON text is a FRED text with the same meaning. FRED adds:
 - line comments (`// ...`);
 - optional commas between items, and a trailing comma;
 - unquoted keys (identifiers);
-- tags, with optional metadata, and nullary tags (`.Name`);
+- raw strings, single-line or multiline, in backtick fences;
+- tags, with optional metadata, nullary tags (`.Name`) and standard
+  tags (`@name`);
 - `inf`, `-inf` and `nan`;
 - dates, times and date-times (RFC 3339);
 - byte strings in base64;
@@ -103,7 +105,7 @@ delimiter = ws-char / "," / "{" / "}" / "[" / "]" / ":" / "/"
 
 So `[1true]`, `[1"a"]`, `[1-inf]` and `[1989-10-14x]` are errors, while
 `[3[4]]` is `[3, [4]]` and `[1// c` + LF + `]` is `[1]`. Strings,
-byte strings, arrays, objects and metadata delimit themselves:
+raw strings, byte strings, arrays, objects and metadata delimit themselves:
 `["a""b"]` is `["a", "b"]`.
 
 An identifier (section 4.1) runs to the first character that cannot
@@ -171,7 +173,7 @@ identifier = name-start *name-char     ; but not a keyword
 name-start = %x41-5A / %x5F / %x61-7A / non-ascii
                                        ; A-Z, _, a-z
 name-char  = %x21 / %x23-26 / %x2B / %x2D-2E / %x30-39 / %x3C
-           / %x3E-5A / %x5E-7A / %x7C / %x7E / non-ascii
+           / %x3E-5A / %x5E-5F / %x61-7A / %x7C / %x7E / non-ascii
 non-ascii  = %xA1-167F / %x1681-1FFF
            / %x200C-2027 / %x202A-202E / %x2030-205E / %x2060-2FFF
            / %x3001-D7FF / %xE000-FEFE / %xFF00-10FFFF
@@ -180,12 +182,13 @@ non-ascii  = %xA1-167F / %x1681-1FFF
 In words:
 
 - An identifier never contains whitespace, the controls (C0
-  U+0000..U+001F, U+007F, and C1 U+0080..U+009F), the delimiters `{ } [ ] : , " ' / ( ) = ; *`, the backslash,
+  U+0000..U+001F, U+007F, and C1 U+0080..U+009F), the delimiters
+  `{ } [ ] : , " ' / ( ) = ; *` and the backtick, the backslash,
   the other Unicode White_Space characters (U+0085, U+00A0, U+1680,
   U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, U+3000), U+200B
   (zero width space) or U+FEFF (byte order mark).
-- An identifier does not start with a digit, `+`, `-`, `.` or one of
-  `@ # $ ! ? & | < > ~ % ^` and the backtick. These may appear after
+- An identifier does not start with a digit, `+`, `-`, `.`, `@` or one
+  of `# $ ! ? & | < > ~ % ^`. These may appear after
   the first character: `my-key`, `geo.point`, `x@y`, `ação`, `名前`.
   The ASCII characters allowed first are exactly `A-Z`, `a-z` and `_`.
 - The words `true`, `false`, `null`, `inf` and `nan` are keywords, not
@@ -238,7 +241,8 @@ round it.
 ## 7. Strings
 
 ```abnf
-string         = quotation-mark *char quotation-mark
+string         = quoted-string / raw-string    ; raw-string: section 7.1
+quoted-string  = quotation-mark *char quotation-mark
 char           = unescaped / escape (
                    %x22 / %x5C / %x2F / %x62 / %x66 /
                    %x6E / %x72 / %x74 / %x75 4HEXDIG )
@@ -248,8 +252,55 @@ quotation-mark = %x22
 unescaped      = %x20-21 / %x23-5B / %x5D-10FFFF
 ```
 
-Strings are exactly JSON strings. There are no single-quoted strings,
-no raw strings and no multiline strings.
+Quoted strings are exactly JSON strings. There are no single-quoted
+strings.
+
+### 7.1. Raw strings
+
+A raw string is delimited by backtick fences, as code spans are in
+Markdown:
+
+```abnf
+raw-string = fence 1*raw-char fence   ; both fences the same length
+fence      = 1*%x60
+raw-char   = %x09 / %x0A / %x0D.0A / %x20-10FFFF
+```
+
+- A fence is a run of backticks, as long as possible. The string ends
+  at the next run of exactly the same length; shorter and longer runs
+  are content: ``` ``a`b`` ``` is `` a`b ``.
+- The content has no escapes: `\`, `"` and `'` stand for themselves.
+  It is never empty and never starts or ends with a backtick. The empty
+  string is written `""`.
+- A raw string is a string: it may be a value or a key. `` `a\b` ``
+  and `"a\\b"` are the same string.
+
+A raw string whose opening fence is followed by a line feed (or CR LF)
+is multiline:
+
+- That first line break is not part of the content.
+- The closing fence is on a line of its own, preceded only by spaces and
+  tabs. That prefix is the indentation, and the line break before it is
+  not part of the content.
+- Every content line starts with the indentation, which is removed. A
+  line made only of spaces and tabs may be shorter, and becomes empty.
+  Any other line is an error. Spaces and tabs are compared literally.
+- CR LF in the content becomes LF.
+- A multiline raw string with no content lines is the empty string.
+
+Any other raw string that contains a line break is an error.
+
+````
+{
+  pattern: `\d+\.\d+`
+  query: ```
+    SELECT "name" FROM users
+    WHERE path LIKE 'C:\%'
+    ```
+}
+````
+
+The `query` is `SELECT "name" FROM users` + LF + `WHERE path LIKE 'C:\%'`.
 
 ## 8. String and Character Issues
 
@@ -373,6 +424,8 @@ A tag labels a value with a name and optional metadata:
 tagged = tag-name [ ws meta ] ws value
        / "." tag-name [ ws meta ]          ; nullary tag
 tag-name = identifier                      ; keywords excluded
+         / "@" identifier-or-keyword       ; standard tag
+identifier-or-keyword = name-start *name-char
 meta   = begin-meta ws [ attr *( sep attr ) trail ] end-meta
 attr   = key ws attr-separator ws value
 ```
@@ -384,9 +437,15 @@ phone (country="BR") "3213"
 div (class="note") [p "hello " b "world" .br]
 ```
 
-- A tag is syntax only. FRED gives no tag a meaning, defines no standard
-  tags and reserves no names besides the keywords. Applications and
-  schemas give tags their meaning.
+- A tag is syntax only. The parser gives no tag a meaning. Applications
+  and schemas give tags their meaning.
+- Names that start with `@` are standard tags: `@ref "/a/b"`,
+  `.@unset`. They are reserved for the FRED standard tag library, a
+  separate document that defines their meaning; applications MUST NOT
+  define their own. For the parser a standard tag is a tag like any
+  other, the `@` is part of its name, and an unknown `@` name is not an
+  error. After the `@` the keywords are allowed (`@null 1`). A `@` name
+  is never a key.
 - A tag always has a value: `a`, `a ()`, `[None]` and `[None, Some 3]`
   are errors. A comma cannot follow a tag name or its metadata.
 - Tags nest: `nullable date "x"` is the tag `nullable` applied to the
@@ -417,7 +476,8 @@ A FRED value is one of:
   value;
 - a tagged value: a name, metadata (an object) and a value.
 
-Syntax choices do not change the data: commas, comments, quoting of keys
+Syntax choices do not change the data: commas, comments, quoting of keys,
+raw or quoted strings
 and the case of `T` and `Z` carry no meaning. `.None` and `None null`
 are the same value, and so are `a () 1` and `a 1`.
 
@@ -454,11 +514,13 @@ object-stream = object *( ws append ws member )
 - An empty stream is `[]` or `{}`. A writer starts the file with one of
   them, so the file is a valid text after every append.
 
-Writers SHOULD start each append on its own line. Since a line feed
-cannot appear in a string or end a comment early, and `*` appears
-nowhere else outside strings and comments, a line feed followed by
-optional whitespace and `*` always starts an append. A reader can split
-a stream into items by searching for that sequence, without parsing.
+Writers SHOULD start each append on its own line. A writer that does
+not write multiline raw strings (section 7.1) gives readers a stronger
+guarantee: since a line feed then cannot appear in a string or end a
+comment early, and `*` appears nowhere else outside strings and
+comments, a line feed followed by optional whitespace and `*` always
+starts an append, and a reader can split the stream into items by
+searching for that sequence, without parsing.
 
 ## 15. Security Considerations
 
@@ -517,10 +579,12 @@ represent are written as objects with a single `$` key, except tags:
 | `1989-10-14` | `{"$date": "1989-10-14"}` |
 | `14:35:54.83` | `{"$time": "14:35:54.83"}` |
 | `1989-10-14T14:35:54Z` | `{"$datetime": "1989-10-14T14:35:54Z"}` |
+| `` `a\b` `` | `"a\\b"` (a raw string is a string) |
 | `#"aGk"` | `{"$bytes": "aGk="}` (padded, no whitespace) |
 | `inf`, `-inf`, `nan` | `{"$float": "inf"}`, `"-inf"`, `"nan"` |
 | `a (k=1) 2` | `{"$tag": "a", "$meta": {"k": 1}, "$value": 2}` |
 | `.None` | `{"$tag": "None", "$value": null}` |
+| `@ref "/a"` | `{"$tag": "@ref", "$value": "/a"}` |
 
 Temporal values keep the text as written; `"$meta"` is left out when the
 metadata is empty. This representation is a convention of the test

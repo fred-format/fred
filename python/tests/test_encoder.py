@@ -58,12 +58,20 @@ def test_indent_without_commas():
     assert out == "{\n  a: [\n    1\n    2\n  ]\n}"
 
 
+def test_standard_tags():
+    assert fred.dumps([Tag("@ref", "/a"), Tag("@unset"), Tag("@null", 1)]) == '[@ref "/a", .@unset, @null 1]'
+    assert fred.loads('[@ref "/a", .@unset, @null 1]') == [Tag("@ref", "/a"), Tag("@unset"), Tag("@null", 1)]
+
+
 @pytest.mark.parametrize("value, error", [
     ({1: 2}, TypeError),
     (object(), TypeError),
     (Tag("true", 1), ValueError),
     (Tag("a b", 1), ValueError),
     (Tag(".a", 1), ValueError),
+    (Tag("@", 1), ValueError),
+    (Tag("@@a", 1), ValueError),
+    (Tag("a`b", 1), ValueError),
     (dt.time(1, tzinfo=dt.timezone.utc), ValueError),
     (dt.datetime(2000, 1, 1, tzinfo=dt.timezone(dt.timedelta(seconds=30))), ValueError),
     (Decimal("sNaN"), ValueError),
