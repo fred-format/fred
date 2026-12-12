@@ -93,12 +93,12 @@ BYTES: /#"[A-Za-z0-9+\/= \t\n\r]*"/
 
 // ADR 0003: identifiers are defined by exclusion, so non-ASCII text needs
 // no Unicode tables. Never: whitespace (JSON and the fixed Unicode
-// White_Space list, plus U+200B and U+FEFF), controls, the delimiters
+// White_Space list, plus U+200B and U+FEFF), C0 and C1 controls, the delimiters
 // { } [ ] : , " ' / ( ) = ; * and the escape character \.
 // Not at the start: digits, + -, `.` (nullary tags), and the sigils @ # $ ! ? & | < > ~ % ^ ` (reserved for future syntax).
 // `true`, `false` and `null` lex as keywords (higher priority).
-NAME: /[^\x00-\x20\x7f\x85\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f\x85\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\]*/
-VOID: /\.(?!(?:true|false|null|inf|nan)(?![^\x00-\x20\x7f\x85\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\]))[^\x00-\x20\x7f\x85\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f\x85\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\]*/
+NAME: /[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\]*/
+VOID: /\.(?!(?:true|false|null|inf|nan)(?![^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\]))[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\]*/
 
 // Any character but `"`, `\` and controls U+0000..U+001F, or an escape.
 // Lone surrogates (`\ud800`) are lexically valid; what they decode to is

@@ -29,7 +29,10 @@ The same identifier rule is used for tag names (ADR 0005).
 
 Identifiers defined by exclusion:
 
-- Never in an identifier: whitespace, controls (U+0000..U+0020, U+007F),
+- Never in an identifier: whitespace, controls (C0 U+0000..U+0020,
+  U+007F, and C1 U+0080..U+009F; C1 in a key is almost always
+  Windows-1252 text decoded as Latin-1, and U+009B starts terminal
+  escape sequences),
   the delimiters `{ } [ ] : , " ' / ( ) = ; *` and the escape `\`.
 - Never in an identifier either: the other code points with the Unicode
   White_Space property (U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028,

@@ -172,15 +172,15 @@ name-start = %x41-5A / %x5F / %x61-7A / non-ascii
                                        ; A-Z, _, a-z
 name-char  = %x21 / %x23-26 / %x2B / %x2D-2E / %x30-39 / %x3C
            / %x3E-5A / %x5E-7A / %x7C / %x7E / non-ascii
-non-ascii  = %x80-84 / %x86-9F / %xA1-167F / %x1681-1FFF
+non-ascii  = %xA1-167F / %x1681-1FFF
            / %x200C-2027 / %x202A-202E / %x2030-205E / %x2060-2FFF
            / %x3001-D7FF / %xE000-FEFE / %xFF00-10FFFF
 ```
 
 In words:
 
-- An identifier never contains whitespace, the controls U+0000..U+001F
-  and U+007F, the delimiters `{ } [ ] : , " ' / ( ) = ; *`, the backslash,
+- An identifier never contains whitespace, the controls (C0
+  U+0000..U+001F, U+007F, and C1 U+0080..U+009F), the delimiters `{ } [ ] : , " ' / ( ) = ; *`, the backslash,
   the other Unicode White_Space characters (U+0085, U+00A0, U+1680,
   U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, U+3000), U+200B
   (zero width space) or U+FEFF (byte order mark).
