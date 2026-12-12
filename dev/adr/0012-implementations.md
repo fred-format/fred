@@ -49,6 +49,13 @@ repository path.
   (lossy conversions are errors).
 - `rust/` became `fred-rs/`. The nightly benchmark still measures older
   commits from `rust/`.
+- A native accelerator for Python is a PyO3 binding of `fred-rs`: a
+  separate crate in a Cargo workspace rooted at `fred-rs/` (for example
+  `fred-rs/python/`, built with maturin), not a new top-level folder. It
+  is optional, installed by `pip install fred-format[native]`. `fred-py`
+  uses it when it is installed and falls back to pure Python otherwise,
+  as `json` does with `_json`, so there is one public API, in `fred-py`.
+  The binding must pass the `fred-py` test suite unchanged.
 
 Both Python packages can be installed together, so `fred-py` tests itself
 against `fred-ref` on generated documents.
@@ -61,3 +68,6 @@ against `fred-ref` on generated documents.
   license notice (`fred-py/LICENSE-PSF.txt`).
 - The repository itself has no license yet; one is needed before the
   first release.
+- Open: when to start the binding. The suggestion is after the Rust
+  parser has tags and dates, because the conversion from the tape to
+  Python values changes with every new node type.
