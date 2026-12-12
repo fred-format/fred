@@ -30,7 +30,7 @@ macro_rules! low_nibble_mask {
 
 macro_rules! high_nibble_mask {
     () => {
-        _mm_setr_epi8(8, 0, 50, 4, 0, 1, 0, 1, 0, 0, 0, 3, 2, 1, 0, 0)
+        _mm_setr_epi8(8, 0, 50, 4, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
     };
 }
 
