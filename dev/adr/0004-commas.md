@@ -64,3 +64,23 @@ a value or the closing bracket.
 - `test-suite/fred/*/commas-*` pass.
 - No regression on the pure-JSON corpus. Cost measured on the corpus
   rewritten without commas.
+
+## Results
+
+Nightly benchmark of 2026-12-12 (`.r2/reports/bench-2026-12-12.md`):
+`to_tape` throughput against upstream (`59b5d81`), paired per round,
+median of 7 rounds.
+
+| file | JSON corpus | corpus without commas |
+|---|---|---|
+| apache_builds | -0.69% | +4.79% |
+| canada | +0.39% | +5.29% |
+| citm_catalog | +0.04% | +0.67% |
+| event_stacktrace_10kb | +1.03% | +1.31% |
+| github_events | +0.16% | +2.37% |
+| log | -0.56% | +2.11% |
+| twitter | -0.32% | +3.13% |
+
+On the JSON corpus every change is within the noise of upstream across
+rounds (0.65% to 3.88%), so no regression. Without commas, documents are
+smaller and parse faster: dropping commas costs nothing.

@@ -62,7 +62,22 @@ already validated every `/` outside strings.
 
 ## Results
 
-Pending: benchmark against `upstream`.
+Nightly benchmark of 2026-12-12 (`.r2/reports/bench-2026-12-12.md`):
+`to_tape` throughput on the JSON corpus (no comments) against upstream
+(`59b5d81`), paired per round, median of 7 rounds.
+
+| file | change |
+|---|---|
+| apache_builds | -2.92% |
+| canada | -1.48% |
+| citm_catalog | -3.74% |
+| event_stacktrace_10kb | -5.54% |
+| github_events | -3.49% |
+| log | -2.38% |
+| twitter | -2.74% |
+
+Six of seven files exceed the 2% limit of ADR 0001, so the first
+implementation is not merged. The per-block check needs to get cheaper.
 
 ## Consequences
 
