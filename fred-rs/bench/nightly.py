@@ -42,7 +42,10 @@ BENCH = "to_tape"
 FUNCTION = "simd_json__to_tape_with_buffers"
 # variant -> file whose presence in a commit means it parses that variant.
 # The bench reads the corpus from $FRED_BENCH_DATA (default data/).
-VARIANTS = {"nocommas": "tests/commas.rs"}  # ADR 0004, bench/nocommas.py
+VARIANTS = {
+    "nocommas": "tests/commas.rs",  # ADR 0004, bench/nocommas.py
+    "nokeyquotes": "tests/identifiers.rs",  # ADR 0003, bench/nokeyquotes.py
+}
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "fred-bench"
@@ -194,7 +197,8 @@ def main():
         print("no new commits to measure")
         return
     print(f"{len(commits)} commits, {args.rounds} rounds", flush=True)
-    subprocess.run([sys.executable, str(Path(__file__).with_name("nocommas.py"))], check=True)
+    for script in ("nocommas.py", "nokeyquotes.py"):
+        subprocess.run([sys.executable, str(Path(__file__).with_name(script))], check=True)
     for c in commits:
         prepare(c)
 
