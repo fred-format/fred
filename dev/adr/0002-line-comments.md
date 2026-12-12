@@ -77,7 +77,39 @@ Nightly benchmark of 2026-12-12 (`.r2/reports/bench-2026-12-12.md`):
 | twitter | -2.74% |
 
 Six of seven files exceed the 2% limit of ADR 0001, so the first
-implementation is not merged. The per-block check needs to get cheaper.
+implementation was not merged.
+
+`perf stat` showed why: per 64-byte block, the check cost 22 instructions
+and 2 branches instead of about 4 and 1. `comments.inside` had a branch of
+its own, and the comment mask, zero on the fast path, was merged after the
+branch and spilled registers. Three changes brought it to 13 instructions
+and 1 branch per block:
+
+- the shufti tables classify `/` as both structural and whitespace, so
+  the slash mask is `structurals & whitespace` (no compare);
+- the slow path is a cold free function that takes the chunk and the
+  state by value, so no hot value lives in memory for it;
+- `CommentState` is a bit set tested in the same branch as the slash
+  mask, and the slow branch applies the comment mask itself.
+
+Final measurement (`perf stat`, cycles, median of 3 interleaved rounds,
+unpinned machine), throughput change of comments alone (against the
+commas commit):
+
+| file | change |
+|---|---|
+| apache_builds | -0.9% |
+| canada | -0.4% |
+| citm_catalog | -1.9% |
+| event_stacktrace_10kb | -4.7% (instructions: +5.3%) |
+| github_events | -1.9% |
+| log | -1.4% |
+| twitter | -1.8% |
+
+Files where stage 1 dominates (`event_stacktrace_10kb` spends about 80
+cycles per block) stay above the 2% limit: even the minimal check costs
+close to 2% there. Accepted as is on 2026-12-12: a cheaper check would
+need a different design, not tuning.
 
 ## Consequences
 
