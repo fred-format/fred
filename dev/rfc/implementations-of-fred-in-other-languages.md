@@ -94,6 +94,36 @@ implementation confirms it after reading the library's code.
   `test-suite/fred/` (only the feature prefixes it supports) and compares
   its output with `fred-ref` (see "Conformance runner").
 
+## Package names
+
+This changes ADR 0012, which publishes every everyday package as
+`fred-format`. The preferred name is `fred`; where it is taken, the package
+is `fred-format`, or the nearest spelling the registry allows. Checked on
+2026-12-12:
+
+| Registry | `fred` | Name used |
+|---|---|---|
+| PyPI | taken (FRED economic data client) | `fred-format` |
+| npm | taken | `fred-format` |
+| crates.io | taken (Redis client) | `fred-format`, `fred-serde` |
+| RubyGems | taken (FRED economic data client) | `fred-format` |
+| Hex | taken (FRED economic data client) | `fred_format` (no hyphens on Hex) |
+| NuGet | taken | `fred-format` |
+| CRAN | taken (FRED economic data client) | `fred.format` (CRAN allows only letters, digits and dots) |
+| opam | taken | `fred-format` |
+| pub.dev | free | `fred` |
+| Hackage | free | `fred` |
+| Julia General | free | `FRED` |
+| CPAN | free | `FRED` |
+| LuaRocks | free | `fred` |
+| Packagist | vendor-scoped | `fred-format/fred` |
+| Maven Central | group-scoped | `io.github.fred-format:fred` |
+| Go, Zig (by URL) | organization-scoped | `github.com/fred-format/fred-<lang>` |
+
+The import or module name is `fred` wherever the language allows it, even
+when the package is `fred-format` (as in `fred-py`). A free name is
+registered when its implementation starts, not before.
+
 ## More than one implementation per language
 
 - **Rust:** `fred-rs` (simd-json, speed, tape and borrowed values) and a
@@ -193,10 +223,3 @@ A new implementation only writes the command.
 - **Mixed licenses.** The forks carry MIT, Apache-2.0, BSD, PSF and
   Artistic licenses, so each folder needs its own `LICENSE`, and the
   repository root needs one (MIT) for the shared parts.
-
-## Open questions
-
-- Hex package names allow only lowercase letters, digits and underscores,
-  so the BEAM package cannot be `fred-format` (ADR 0012); `fred_format` is
-  the closest. Zig has no central registry: the package is fetched by URL
-  from `github.com/fred-format/`, as Go modules are.
