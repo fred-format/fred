@@ -36,6 +36,19 @@ macro_rules! fail {
     };
 }
 
+// Cases in data/fail/ that are invalid JSON but valid FRED.
+macro_rules! valid_fred {
+    ($file:ident) => {
+        #[test]
+        fn $file() {
+            let mut v1 = Vec::new();
+            let f = String::from(concat!("data/fail/", stringify!($file), ".json"));
+            File::open(f).unwrap().read_to_end(&mut v1).unwrap();
+            assert!(simd_json::to_owned_value(&mut v1).is_ok());
+        }
+    };
+}
+
 macro_rules! crash {
     ($file:ident) => {
         #[test]
@@ -70,12 +83,12 @@ pass!(pass16);
 // fail!(fail01_EXCLUDED);
 fail!(fail02);
 fail!(fail03);
-fail!(fail04);
+valid_fred!(fail04); // FRED: trailing comma (ADR 0004)
 fail!(fail05);
 fail!(fail06);
 fail!(fail07);
 fail!(fail08);
-fail!(fail09);
+valid_fred!(fail09); // FRED: trailing comma (ADR 0004)
 
 fail!(fail10);
 fail!(fail11);
@@ -128,8 +141,8 @@ fail!(fail51);
 fail!(fail52);
 fail!(fail53);
 fail!(fail54);
-fail!(fail55);
-fail!(fail56);
+valid_fred!(fail55); // FRED: trailing comma (ADR 0004)
+valid_fred!(fail56); // FRED: trailing comma (ADR 0004)
 fail!(fail57);
 fail!(fail58);
 fail!(fail59);
