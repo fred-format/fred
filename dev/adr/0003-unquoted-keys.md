@@ -47,7 +47,7 @@ Identifiers defined by exclusion:
   everywhere.
 - Not as the first character: digits, `+`, `-`, `.`, and the sigils
   `@ # $ ! ? & | < > ~ % ^` and the backtick, reserved for future syntax.
-  Since then `@` starts standard tag names (ADR 0010), and the backtick
+  Since then `@` is allowed first (ADR 0010), and the backtick
   delimits raw strings and is no longer allowed anywhere in an
   identifier (ADR 0009).
   They are allowed after the first character: `my-key`, `geo.point`,

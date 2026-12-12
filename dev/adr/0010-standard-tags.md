@@ -41,9 +41,10 @@ parser only carries the tag and a separate layer gives it meaning.
 
 ## Decision
 
-A tag name may start with `@`. Names with `@` are reserved for the FRED
-standard tag library, a document of its own (`spec/std.md`, to be
-written), which defines their meaning. Users do not define `@` tags.
+`@` becomes an ordinary identifier character, allowed first (ADR 0003
+had reserved it). By convention, tag names that start with `@` belong to
+the FRED standard tag library, a document of its own (`spec/std.md`, to
+be written), which defines their meaning. Users do not define `@` tags.
 
 ```
 {
@@ -54,13 +55,13 @@ written), which defines their meaning. Users do not define `@` tags.
 }
 ```
 
-- After the `@`, the name follows the identifier rules (ADR 0003). The
-  name in the data model includes the `@`: `@ref "/a"` is the tag
-  `@ref` with the value `"/a"`.
-- Nullary form: `.@name`, the same value as `@name null`.
-- `@` names are only tag names, never keys: `{@a: 1}` stays an error.
-  The keywords are not excluded: `@null 1` is valid syntax, whatever the
-  standard makes of it.
+- The grammar has no special case: `@ref` is an identifier like `ref`,
+  so `@ref "/a"` is the tag `@ref` with the value `"/a"`, `.@unset` is
+  a nullary tag, and `{@id: 1}` is a valid key (JSON-LD keys such as
+  `@id` and `@context` need no quotes). `@`, `@@a` and `@1` are valid
+  names too; the standard library will not use them.
+- The convention covers tag names only. A key that starts with `@` has
+  no reserved meaning.
 - The parser does not interpret `@` tags and does not know which names
   the standard defines: an unknown `@` tag is not a parse error, so a
   parser never needs updating when the standard grows.
@@ -81,7 +82,7 @@ The content of the standard is a separate decision. Candidates: `@ref`
 
 `@` never starts a JSON value, so a standard tag takes a path that is an
 error in JSON, and plain JSON pays nothing. For the parser a standard
-tag is a tag; only the name token accepts a leading `@`.
+tag is a tag, and `@` is one more identifier start character.
 
 ## Acceptance criteria
 

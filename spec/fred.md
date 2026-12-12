@@ -170,8 +170,8 @@ text in any script is allowed without Unicode tables:
 
 ```abnf
 identifier = name-start *name-char     ; but not a keyword
-name-start = %x41-5A / %x5F / %x61-7A / non-ascii
-                                       ; A-Z, _, a-z
+name-start = %x40-5A / %x5F / %x61-7A / non-ascii
+                                       ; @, A-Z, _, a-z
 name-char  = %x21 / %x23-26 / %x2B / %x2D-2E / %x30-39 / %x3C
            / %x3E-5A / %x5E-5F / %x61-7A / %x7C / %x7E / non-ascii
 non-ascii  = %xA1-167F / %x1681-1FFF
@@ -187,10 +187,11 @@ In words:
   the other Unicode White_Space characters (U+0085, U+00A0, U+1680,
   U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, U+3000), U+200B
   (zero width space) or U+FEFF (byte order mark).
-- An identifier does not start with a digit, `+`, `-`, `.`, `@` or one
-  of `# $ ! ? & | < > ~ % ^`. These may appear after
+- An identifier does not start with a digit, `+`, `-`, `.` or one of
+  `# $ ! ? & | < > ~ % ^`. These may appear after
   the first character: `my-key`, `geo.point`, `x@y`, `ação`, `名前`.
-  The ASCII characters allowed first are exactly `A-Z`, `a-z` and `_`.
+  The ASCII characters allowed first are exactly `@`, `A-Z`, `a-z` and
+  `_`: `{@id: 1}` is valid.
 - The words `true`, `false`, `null`, `inf` and `nan` are keywords, not
   identifiers. They are valid keys but not tag names.
 
@@ -424,8 +425,6 @@ A tag labels a value with a name and optional metadata:
 tagged = tag-name [ ws meta ] ws value
        / "." tag-name [ ws meta ]          ; nullary tag
 tag-name = identifier                      ; keywords excluded
-         / "@" identifier-or-keyword       ; standard tag
-identifier-or-keyword = name-start *name-char
 meta   = begin-meta ws [ attr *( sep attr ) trail ] end-meta
 attr   = key ws attr-separator ws value
 ```
@@ -439,13 +438,13 @@ div (class="note") [p "hello " b "world" .br]
 
 - A tag is syntax only. The parser gives no tag a meaning. Applications
   and schemas give tags their meaning.
-- Names that start with `@` are standard tags: `@ref "/a/b"`,
+- Tag names that start with `@` are standard tags: `@ref "/a/b"`,
   `.@unset`. They are reserved for the FRED standard tag library, a
   separate document that defines their meaning; applications MUST NOT
-  define their own. For the parser a standard tag is a tag like any
-  other, the `@` is part of its name, and an unknown `@` name is not an
-  error. After the `@` the keywords are allowed (`@null 1`). A `@` name
-  is never a key.
+  define their own. This is a convention, not syntax: for the parser a
+  standard tag is a tag like any other, the `@` is an ordinary
+  identifier character, and an unknown `@` name is not an error. Keys
+  that start with `@` carry no reserved meaning.
 - A tag always has a value: `a`, `a ()`, `[None]` and `[None, Some 3]`
   are errors. A comma cannot follow a tag name or its metadata.
 - Tags nest: `nullable date "x"` is the tag `nullable` applied to the

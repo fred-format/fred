@@ -15,7 +15,7 @@ from .types import Tag
 
 # ADR 0003: identifiers by exclusion; ADR 0008/0005: keywords are not names.
 _NAME = re.compile(
-    r"[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,\"'/()=;*\\0-9+\-.@#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,\"'/()=;*\\`]*"
+    r"[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,\"'/()=;*\\0-9+\-.#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,\"'/()=;*\\`]*"
 )
 _KEYWORDS = {"true", "false", "null", "inf", "nan"}
 
@@ -23,13 +23,6 @@ _KEYWORDS = {"true", "false", "null", "inf", "nan"}
 def is_name(s: str) -> bool:
     """Whether `s` can be written as a bare key or a tag name."""
     return _NAME.fullmatch(s) is not None and s not in _KEYWORDS
-
-
-def is_tag_name(s: str) -> bool:
-    """A name, or `@` and an identifier (ADR 0010; keywords allowed)."""
-    if s.startswith("@"):
-        return _NAME.fullmatch(s[1:]) is not None
-    return is_name(s)
 
 
 class FredEncoder:
@@ -111,7 +104,7 @@ class FredEncoder:
         return self._string(key)
 
     def _tag(self, tag: Tag, indent, level, seen):
-        if not is_tag_name(tag.name):
+        if not is_name(tag.name):
             raise ValueError(f"invalid tag name: {tag.name!r}")
         yield tag.name if tag.value is not None else "." + tag.name
         if tag.meta:
