@@ -16,6 +16,7 @@ import re
 # A scalar ends at whitespace, a comma, a structural character, the start
 # of a comment or the end of the input (spec/grammar.lark).
 END = r"(?=[ \t\n\r,{}\[\]:/()=*]|\Z)"
+END_CHARS = frozenset(" \t\n\r,{}[]:/()=*") | {""}
 
 # ADR 0011: `_` between digits, and 0x/0o/0b for non-negative integers.
 # Group 1 is the fraction, group 2 the exponent.
@@ -71,6 +72,7 @@ def make_scanner(context):
     error = context.error
     match_number = NUMBER_RE.match
     match_constant = CONSTANT_RE.match
+    _END = END_CHARS
     match_name = NAME_RE.match
 
     def _scan_once(string, idx):
@@ -92,6 +94,21 @@ def make_scanner(context):
         elif nextchar == ".":
             return _void(string, idx)
 
+        # As in `json`, the keywords are compared as slices.
+        if nextchar == "n":
+            if string[idx:idx + 4] == "null" and string[idx + 4:idx + 5] in _END:
+                return None, idx + 4
+            if string[idx:idx + 3] == "nan" and string[idx + 3:idx + 4] in _END:
+                return parse_constant("nan"), idx + 3
+        elif nextchar == "t":
+            if string[idx:idx + 4] == "true" and string[idx + 4:idx + 5] in _END:
+                return True, idx + 4
+        elif nextchar == "f":
+            if string[idx:idx + 5] == "false" and string[idx + 5:idx + 6] in _END:
+                return False, idx + 5
+
+        # A date or time wins over the number it starts with (`12` in
+        # `12:00:00`, where `:` ends a scalar).
         if "0" <= nextchar <= "9" and (string[idx + 4:idx + 5] == "-" or string[idx + 2:idx + 3] == ":"):
             m = DATETIME_RE.match(string, idx)
             if m is not None:
@@ -102,18 +119,6 @@ def make_scanner(context):
             m = TIME_RE.match(string, idx)
             if m is not None:
                 return parse_time(string, idx, m.group()), m.end()
-
-        if nextchar in "tfn":
-            m = match_constant(string, idx)
-            if m is not None:
-                text = m.group()
-                if text == "true":
-                    return True, m.end()
-                elif text == "false":
-                    return False, m.end()
-                elif text == "null":
-                    return None, m.end()
-                return parse_constant(text), m.end()
 
         m = match_number(string, idx)
         if m is not None:

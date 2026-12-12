@@ -92,7 +92,7 @@ def scanstring(s, end, _b=BACKSLASH, _m=STRINGCHUNK.match):
 
 
 # ADR 0002: comments are whitespace.
-WHITESPACE = re.compile(r"(?:[ \t\n\r]+|//[^\n]*)*", FLAGS)
+WHITESPACE = re.compile(r"[ \t\n\r]*(?://[^\n]*[ \t\n\r]*)*", FLAGS)
 
 
 def skip(s, end, _w=WHITESPACE.match, _starts=" \t\n\r/"):
@@ -127,32 +127,57 @@ def scankey(s, end):
     return m.group(), m.end()
 
 
-def scanpairs(s, end, scan_once, memo, close, delimiter):
+def scanpairs(s, end, scan_once, memo, close, delimiter,
+              _w=WHITESPACE.match, _ws=" \t\n\r/", _name=scanner.NAME_RE.match):
     """The pairs of an object (`}` and `:`) or of tag metadata (`)` and
     `=`), after the opening bracket. Commas are optional (ADR 0004): at
-    most one between pairs, and a trailing one is allowed."""
+    most one between pairs, and a trailing one is allowed.
+
+    As in `json`, whitespace is skipped inline, and the regular expression
+    runs only when a blank or a comment can start at the position."""
     pairs = []
     pairs_append = pairs.append
     memo_get = memo.setdefault
-    end = skip(s, end)
-    if s[end:end + 1] == close:
+    nextchar = s[end:end + 1]
+    if nextchar in _ws:
+        end = _w(s, end).end()
+        nextchar = s[end:end + 1]
+    if nextchar == close:
         return pairs, end + 1
     while True:
-        key, end = scankey(s, end)
+        if nextchar == '"':
+            key, end = scanstring(s, end + 1)
+        elif nextchar == "`":
+            key, end = scanraw(s, end)
+        else:
+            m = _name(s, end)
+            if m is None:
+                _error("Expecting property name", s, end)
+            key, end = m.group(), m.end()
         key = memo_get(key, key)
-        end = skip(s, end)
         if s[end:end + 1] != delimiter:
-            _error(f"Expecting {delimiter!r} delimiter", s, end)
+            end = _w(s, end).end()
+            if s[end:end + 1] != delimiter:
+                _error(f"Expecting {delimiter!r} delimiter", s, end)
+        end += 1
+        nextchar = s[end:end + 1]
+        if nextchar in _ws:
+            end = end + 1 if nextchar != "/" and s[end + 1:end + 2] not in _ws else _w(s, end).end()
         try:
-            value, end = scan_once(s, skip(s, end + 1))
+            value, end = scan_once(s, end)
         except StopIteration as err:
             _error("Expecting value", s, err.value)
         pairs_append((key, value))
-        end = skip(s, end)
         nextchar = s[end:end + 1]
-        if nextchar == ",":
-            end = skip(s, end + 1)
+        if nextchar in _ws:
+            end = end + 1 if nextchar != "/" and s[end + 1:end + 2] not in _ws else _w(s, end).end()
             nextchar = s[end:end + 1]
+        if nextchar == ",":
+            end += 1
+            nextchar = s[end:end + 1]
+            if nextchar in _ws:
+                end = end + 1 if nextchar != "/" and s[end + 1:end + 2] not in _ws else _w(s, end).end()
+                nextchar = s[end:end + 1]
         if nextchar == close:
             return pairs, end + 1
         if not nextchar:
@@ -173,14 +198,22 @@ def FredObject(s_and_end, scan_once, object_hook, object_pairs_hook, memo=None):
     if memo is None:
         memo = {}
     pairs, end = scanpairs(s, end, scan_once, memo, "}", ":")
-    return _make_object(pairs, object_hook, object_pairs_hook), end
+    if object_pairs_hook is not None:
+        return object_pairs_hook(pairs), end
+    pairs = dict(pairs)
+    if object_hook is not None:
+        pairs = object_hook(pairs)
+    return pairs, end
 
 
-def FredArray(s_and_end, scan_once):
+def FredArray(s_and_end, scan_once, _w=WHITESPACE.match, _ws=" \t\n\r/"):
     s, end = s_and_end
     values = []
-    end = skip(s, end)
-    if s[end:end + 1] == "]":
+    nextchar = s[end:end + 1]
+    if nextchar in _ws:
+        end = _w(s, end).end()
+        nextchar = s[end:end + 1]
+    if nextchar == "]":
         return values, end + 1
     _append = values.append
     while True:
@@ -189,11 +222,16 @@ def FredArray(s_and_end, scan_once):
         except StopIteration as err:
             _error("Expecting value", s, err.value)
         _append(value)
-        end = skip(s, end)
         nextchar = s[end:end + 1]
-        if nextchar == ",":
-            end = skip(s, end + 1)
+        if nextchar in _ws:
+            end = end + 1 if nextchar != "/" and s[end + 1:end + 2] not in _ws else _w(s, end).end()
             nextchar = s[end:end + 1]
+        if nextchar == ",":
+            end += 1
+            nextchar = s[end:end + 1]
+            if nextchar in _ws:
+                end = end + 1 if nextchar != "/" and s[end + 1:end + 2] not in _ws else _w(s, end).end()
+                nextchar = s[end:end + 1]
         if nextchar == "]":
             return values, end + 1
         if not nextchar:

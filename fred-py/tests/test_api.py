@@ -109,7 +109,7 @@ def test_error_position():
     assert isinstance(e.value, json.JSONDecodeError)
 
 
-@pytest.mark.parametrize("doc", [b"\xff", "\ufeff{}", "", "[1,,2]", "a", "a ()", ".true", "[NaN]", "1 * 2"])
+@pytest.mark.parametrize("doc", [b"\xff", "\ufeff{}", "", "[1,,2]", "a", "a ()", ".true", "[NaN]", "1 * 2", "[1/x]", "[1/x 2]", "{a:/x 1}", "[1,/2]"])
 def test_rejected_input(doc):
     with pytest.raises(FredDecodeError):
         fred.loads(doc)

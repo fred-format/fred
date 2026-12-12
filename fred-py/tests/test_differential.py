@@ -64,6 +64,8 @@ def to_ref(v):
 @example("{a: 1, a: 2} * a: 3 * b: .x (k=1)")
 @example("x (a=1 a=2) [`raw`, #\"aGk\"]")
 @example("[1e400, -1e-400, 0x_1]")
+@example("[1/x]")
+@example("{a: 1 /x}")
 def test_same_decoding(text):
     status, value = decode(fred, text)
     ref_status, ref_value = decode(fred_ref, text, config=REF)
