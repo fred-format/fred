@@ -89,6 +89,8 @@ def prepare(commit):
     data = crate(tree) / "data"
     for corpus in (ROOT / "fred-rs" / "data").iterdir():
         link = data / corpus.name
+        if link.is_symlink() and not link.exists():
+            link.unlink()  # dangling: the corpus moved (rust/ to fred-rs/)
         if not link.exists() and (corpus.suffix == ".json" or corpus.name in VARIANTS):
             link.symlink_to(corpus)
     run_cargo(commit, ["--no-run"])
