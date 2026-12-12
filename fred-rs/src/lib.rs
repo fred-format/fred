@@ -232,7 +232,83 @@ pub fn fill_tape_padded<'de>(
     Deserializer::fill_tape_padded(s, len, buffers, &mut tape.0)
 }
 
-pub(crate) trait Stage1Parse {
+/// Stage-1 state of FRED line comments carried across 64-byte blocks: a bit
+/// set, zero when nothing carries over, so the hot loop tests it together
+/// with the slash mask in one branch.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct CommentState(u64);
+
+impl CommentState {
+    /// The previous block ended inside a comment.
+    const INSIDE: u64 = 1;
+    /// The previous block ended with a `/` that starts a comment, so the next
+    /// block must start with the second `/`.
+    const EXPECT_SLASH: u64 = 2;
+
+    fn has(self, flag: u64) -> bool {
+        self.0 & flag != 0
+    }
+}
+
+// Slow path of `Stage1Parse::find_comments`: resolve comments one at a
+// time. Each round recomputes the quote mask with the quotes of the comments
+// found so far removed, so the first `/` outside a string is always a real
+// comment start. The cost is a few instructions per comment, not per byte.
+//
+// It takes the raw chunk and the state by value, and returns the comment mask,
+// the new state and the error bits, so nothing of the hot loop (the input
+// vectors, `CommentState`) has to live in memory for this call.
+#[cold]
+#[inline(never)]
+fn resolve_comments<S: Stage1Parse>(
+    chunk: &[u8],
+    slash: u64,
+    quote_bits: u64,
+    prev_iter_inside_quote: u64,
+    mut comments: CommentState,
+) -> (u64, CommentState, u64) {
+    let newline = unsafe { S::new(chunk).cmp_mask_against_input(b'\n') };
+    let mut comment_mask: u64 = 0;
+    let mut errors: u64 = 0;
+
+    if comments.has(CommentState::EXPECT_SLASH) {
+        // the previous block ended with the first `/` of a comment
+        errors |= !slash & 1;
+    }
+    if comments.has(CommentState::INSIDE) {
+        // a comment carried over from the previous block
+        if newline == 0 {
+            return (!0, CommentState(CommentState::INSIDE), errors);
+        }
+        comment_mask = (1u64 << newline.trailing_zeros()) - 1;
+    }
+    comments = CommentState(0);
+
+    loop {
+        let qb = quote_bits & !comment_mask;
+        let qm = unsafe { S::compute_quote_mask(qb) } ^ prev_iter_inside_quote;
+        let starts = slash & !qm & !comment_mask;
+        if starts == 0 {
+            return (comment_mask, comments, errors);
+        }
+        let p = starts.trailing_zeros();
+        if p == 63 {
+            comments.0 |= CommentState::EXPECT_SLASH;
+        } else {
+            // a `/` outside a string must be followed by another `/`
+            errors |= (!slash >> (p + 1)) & 1;
+        }
+        let from = !0u64 << p;
+        let ends = newline & from;
+        if ends == 0 {
+            comments.0 |= CommentState::INSIDE;
+            return (comment_mask | from, comments, errors);
+        }
+        comment_mask |= ((1u64 << ends.trailing_zeros()) - 1) & from;
+    }
+}
+
+pub(crate) trait Stage1Parse: Sized {
     type Utf8Validator: ChunkedUtf8Validator;
     type SimdRepresentation;
 
@@ -260,12 +336,17 @@ pub(crate) trait Stage1Parse {
     // sequences outside quotes; these
     // backslash sequences (of any length) will be detected elsewhere.
     #[cfg_attr(not(feature = "no-inline"), inline)]
+    #[allow(clippy::too_many_arguments)]
     fn find_quote_mask_and_bits(
         &self,
         odd_ends: u64,
         prev_iter_inside_quote: &mut u64,
         quote_bits: &mut u64,
         error_mask: &mut u64,
+        chunk: &[u8],
+        whitespace: &mut u64,
+        structurals: &mut u64,
+        comments: &mut CommentState,
     ) -> u64 {
         unsafe {
             *quote_bits = self.cmp_mask_against_input(b'"');
@@ -273,6 +354,17 @@ pub(crate) trait Stage1Parse {
             // remove from the valid quoted region the unescaped characters.
             let mut quote_mask: u64 = Self::compute_quote_mask(*quote_bits);
             quote_mask ^= *prev_iter_inside_quote;
+            // FRED: drop quotes that sit inside comments
+            Self::find_comments(
+                chunk,
+                *prev_iter_inside_quote,
+                comments,
+                quote_bits,
+                &mut quote_mask,
+                error_mask,
+                whitespace,
+                structurals,
+            );
             // All Unicode characters may be placed within the
             // quotation marks, except for the characters that MUST be escaped:
             // quotation mark, reverse solidus, and the control characters (U+0000
@@ -286,6 +378,50 @@ pub(crate) trait Stage1Parse {
             *prev_iter_inside_quote = static_cast_u64!(static_cast_i64!(quote_mask) >> 63);
             quote_mask
         }
+    }
+
+    // FRED line comments (`//` up to `\n` or end of input).
+    //
+    // `slash` is the mask of `/` bytes. It costs one `and`: the shufti tables
+    // of `find_whitespace_and_structurals` classify `/`, and only `/`, as both
+    // structural and whitespace, so `slash = structurals & whitespace`.
+    //
+    // Fast path: `quote_mask` was computed as if there were no comments, which
+    // is exact up to the first `/` outside a string. When no such `/` exists
+    // (and no comment carries over from the previous block) there is nothing
+    // to do. Pure JSON pays one and, one and-not and one branch per block.
+    // A `/` inside a string stays marked as structural and whitespace, which is
+    // harmless: `finalize_structurals` masks everything inside strings.
+    //
+    // Updates `quote_bits` and `quote_mask` so that quotes inside comments are
+    // ignored, and turns comment bytes (excluding the closing `\n`) into
+    // whitespace. All of it happens in the branch, so the fast path keeps no
+    // comment mask alive (measured: a zero mask merged after the branch cost
+    // stack spills in the stage 1 loop).
+    #[cfg_attr(not(feature = "no-inline"), inline)]
+    #[allow(clippy::too_many_arguments)]
+    fn find_comments(
+        chunk: &[u8],
+        prev_iter_inside_quote: u64,
+        comments: &mut CommentState,
+        quote_bits: &mut u64,
+        quote_mask: &mut u64,
+        error_mask: &mut u64,
+        whitespace: &mut u64,
+        structurals: &mut u64,
+    ) {
+        let slash = *whitespace & *structurals;
+        if ((slash & !*quote_mask) | comments.0) == 0 {
+            return;
+        }
+        let (comment_mask, state, errors) =
+            resolve_comments::<Self>(chunk, slash, *quote_bits, prev_iter_inside_quote, *comments);
+        *comments = state;
+        *error_mask |= errors;
+        *quote_bits &= !comment_mask;
+        *quote_mask = unsafe { Self::compute_quote_mask(*quote_bits) } ^ prev_iter_inside_quote;
+        *structurals &= !comment_mask;
+        *whitespace |= comment_mask;
     }
 
     // return a bitvector indicating where we have characters that end an odd-length
@@ -1116,7 +1252,7 @@ impl<'de> Deserializer<'de> {
     }
 
     #[cfg_attr(not(feature = "no-inline"), inline)]
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, clippy::too_many_lines)]
     pub(crate) unsafe fn _find_structural_bits<S: Stage1Parse>(
         input: &[u8],
         structural_indexes: &mut Vec<u32>,
@@ -1138,6 +1274,8 @@ impl<'de> Deserializer<'de> {
         let mut prev_iter_ends_odd_backslash: u64 = 0;
         // does the previous iteration end inside a double-quote pair?
         let mut prev_iter_inside_quote: u64 = 0;
+        // FRED: line comments carried across blocks
+        let mut comments = CommentState::default();
         // either all zeros or all ones
         // does the previous iteration end on something that is a predecessor of a
         // pseudo-structural character - i.e. whitespace or a structural character
@@ -1173,24 +1311,30 @@ impl<'de> Deserializer<'de> {
 
             // detect insides of quote pairs ("quote_mask") and also our quote_bits
             // themselves
+            let mut whitespace: u64 = 0;
+            let mut new_structurals: u64 = 0;
+            unsafe {
+                input.find_whitespace_and_structurals(&mut whitespace, &mut new_structurals);
+            };
             let mut quote_bits: u64 = 0;
             let quote_mask: u64 = input.find_quote_mask_and_bits(
                 odd_ends,
                 &mut prev_iter_inside_quote,
                 &mut quote_bits,
                 &mut error_mask,
+                chunk,
+                &mut whitespace,
+                &mut new_structurals,
+                &mut comments,
             );
 
             // take the previous iterations structural bits, not our current iteration,
             // and flatten
             unsafe { S::flatten_bits(structural_indexes, idx as u32, structurals) };
 
-            let mut whitespace: u64 = 0;
-            unsafe { input.find_whitespace_and_structurals(&mut whitespace, &mut structurals) };
-
             // fixup structurals to reflect quotes and add pseudo-structural characters
             structurals = S::finalize_structurals(
-                structurals,
+                new_structurals,
                 whitespace,
                 quote_mask,
                 quote_bits,
@@ -1219,24 +1363,30 @@ impl<'de> Deserializer<'de> {
 
             // detect insides of quote pairs ("quote_mask") and also our quote_bits
             // themselves
+            let mut whitespace: u64 = 0;
+            let mut new_structurals: u64 = 0;
+            unsafe {
+                input.find_whitespace_and_structurals(&mut whitespace, &mut new_structurals);
+            };
             let mut quote_bits: u64 = 0;
             let quote_mask: u64 = input.find_quote_mask_and_bits(
                 odd_ends,
                 &mut prev_iter_inside_quote,
                 &mut quote_bits,
                 &mut error_mask,
+                &tmpbuf,
+                &mut whitespace,
+                &mut new_structurals,
+                &mut comments,
             );
 
             // take the previous iterations structural bits, not our current iteration,
             // and flatten
             unsafe { S::flatten_bits(structural_indexes, idx as u32, structurals) };
 
-            let mut whitespace: u64 = 0;
-            unsafe { input.find_whitespace_and_structurals(&mut whitespace, &mut structurals) };
-
             // fixup structurals to reflect quotes and add pseudo-structural characters
             structurals = S::finalize_structurals(
-                structurals,
+                new_structurals,
                 whitespace,
                 quote_mask,
                 quote_bits,
@@ -1245,7 +1395,7 @@ impl<'de> Deserializer<'de> {
             idx += SIMDINPUT_LENGTH;
         }
         // This test isn't in upstream, for some reason the error mask is et for then.
-        if prev_iter_inside_quote != 0 {
+        if prev_iter_inside_quote != 0 || comments.has(CommentState::EXPECT_SLASH) {
             return Err(ErrorType::Syntax);
         }
         // finally, flatten out the remaining structurals from the last iteration
