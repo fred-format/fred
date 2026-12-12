@@ -137,7 +137,7 @@ impl Stage1Parse for SimdInput {
 
             // FRED: `/` 0x2f goes into bucket 32, which counts as both
             // structural and whitespace, so `structurals & whitespace` is
-            // the mask of `/` (see `find_comment_mask`)
+            // the mask of `/` (see `find_comments`)
 
             let low_nibble_mask: __m256i = low_nibble_mask!();
             let high_nibble_mask: __m256i = high_nibble_mask!();
