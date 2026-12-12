@@ -14,15 +14,14 @@ from typing import Any
 from lark import Lark, Token, Transformer_NonRecursive, v_args
 from lark.exceptions import UnexpectedCharacters, UnexpectedEOF, UnexpectedInput, VisitError
 
+from . import checks
 from .config import DEFAULT, Config
 from .types import FredDecodeError, Tag
 
 GRAMMAR = resources.files(__package__).joinpath("grammar.lark").read_text()
 PARSER = Lark(GRAMMAR, parser="lalr", propagate_positions=True)
 
-_WS = re.compile(r"[ \t\n\r]")
 _SURROGATE = re.compile("[\ud800-\udfff]")
-_TIME = re.compile(r"(\d\d):(\d\d):(\d\d)(?:\.(\d+))?")
 
 
 class FredDecoder:
@@ -37,7 +36,7 @@ class FredDecoder:
                 s = bytes(s).decode("utf-8")  # strict: invalid UTF-8 is an error
             except UnicodeDecodeError as e:
                 raise FredDecodeError(f"invalid UTF-8 ({e.reason})", "", 0) from None
-        if s.startswith("﻿"):
+        if s.startswith("\ufeff"):
             raise FredDecodeError("unexpected byte order mark", s, 0)
         try:
             tree = PARSER.parse(s)
@@ -172,17 +171,11 @@ class _Builder(Transformer_NonRecursive):
 
     def bytes(self, items):
         token = items[0]
-        text = _WS.sub("", str(token)[2:-1])
-        b64 = text.rstrip("=")
-        # Padding is optional; when present it completes the last group.
-        if "=" in b64 or (b64 != text and (len(text) % 4 or len(text) - len(b64) > 2)):
-            self.error("invalid base64 padding", token.start_pos)
-        if len(b64) % 4 == 1:
-            self.error("invalid base64 length", token.start_pos)
-        try:
-            return base64.b64decode(b64 + "=" * (-len(b64) % 4), validate=True)
-        except ValueError:
-            self.error("invalid base64", token.start_pos)
+        body = checks.base64_body(str(token))
+        if error := checks.bytes_error(body):
+            self.error(error, token.start_pos)
+        data = body.rstrip("=")
+        return base64.b64decode(data + "=" * (-len(data) % 4))
 
     # --- dates and times (ADR 0007) -------------------------------------
 
@@ -195,30 +188,30 @@ class _Builder(Transformer_NonRecursive):
 
     def datetime(self, items):
         token = items[0]
-        text = str(token)
-        day = self._date(token, text[:10])
-        rest = text[11:]
+        date, clock, offset = checks.split_datetime(str(token))
+        day = self._date(token, date)
         tz = None
-        if rest[-1] in "Zz":
-            rest, tz = rest[:-1], dt.timezone.utc
-        elif len(rest) > 6 and rest[-6] in "+-":
-            rest, offset = rest[:-6], rest[-6:]
-            hours, minutes = int(offset[1:3]), int(offset[4:6])
-            if hours > 23 or minutes > 59:
-                self.error("offset out of range", token.start_pos)
-            delta = dt.timedelta(hours=hours, minutes=minutes)
-            tz = dt.timezone(-delta if offset[0] == "-" else delta)
-        clock = self._time(token, rest)
-        return dt.datetime.combine(day, clock, tzinfo=tz)
+        if offset is not None:
+            if error := checks.offset_error(offset):
+                self.error(error, token.start_pos)
+            if offset in "Zz":
+                tz = dt.timezone.utc
+            else:
+                delta = dt.timedelta(hours=int(offset[1:3]), minutes=int(offset[4:6]))
+                tz = dt.timezone(-delta if offset[0] == "-" else delta)
+        return dt.datetime.combine(day, self._time(token, clock), tzinfo=tz)
 
     def _date(self, token, text):
-        try:
-            return dt.date(int(text[:4]), int(text[5:7]), int(text[8:10]))
-        except ValueError as e:
-            self.error(f"invalid date: {e}", token.start_pos)
+        if error := checks.date_error(text):
+            self.error(f"invalid date: {error}", token.start_pos)
+        if text.startswith("0000"):
+            self.error("year 0 is valid FRED but not supported by Python", token.start_pos)
+        return dt.date(int(text[:4]), int(text[5:7]), int(text[8:10]))
 
     def _time(self, token, text):
-        hour, minute, second, frac = _TIME.fullmatch(text).groups()
+        if error := checks.time_error(text):
+            self.error(f"invalid time: {error}", token.start_pos)
+        hour, minute, second, frac = checks.TIME.fullmatch(text).groups()
         hour, minute, second = int(hour), int(minute), int(second)
         frac = frac or ""
         micro = int((frac + "000000")[:6])
@@ -228,7 +221,4 @@ class _Builder(Transformer_NonRecursive):
             if self.config.leap_second == "error":
                 self.error("leap second", token.start_pos)
             second, micro = 59, 999999
-        try:
-            return dt.time(hour, minute, second, micro)
-        except ValueError as e:
-            self.error(f"invalid time: {e}", token.start_pos)
+        return dt.time(hour, minute, second, micro)

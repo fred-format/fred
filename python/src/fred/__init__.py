@@ -2,7 +2,8 @@
 
 The API mirrors the standard `json` module: `loads`/`load`/`dumps`/`dump`,
 plus `FredDecoder` and `FredEncoder`. Behaviors that have more than one
-reasonable answer are options of `Config`.
+reasonable answer are options of `Config`. `lint` reports what is valid
+FRED but risky or not portable.
 """
 
 from typing import IO, Any
@@ -10,11 +11,12 @@ from typing import IO, Any
 from .config import DEFAULT, Config
 from .decoder import FredDecoder
 from .encoder import FredEncoder, is_name
+from .lint import Diagnostic, lint
 from .types import FredDecodeError, Tag
 
 __all__ = [
-    "Config", "FredDecodeError", "FredDecoder", "FredEncoder", "Tag",
-    "dump", "dumps", "is_name", "load", "loads",
+    "Config", "Diagnostic", "FredDecodeError", "FredDecoder", "FredEncoder", "Tag",
+    "dump", "dumps", "is_name", "lint", "load", "loads",
 ]
 
 

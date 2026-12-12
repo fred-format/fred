@@ -52,6 +52,34 @@ docstrings in `src/fred/config.py` for each option:
 
 For data JSON can hold, the default output of `dumps` equals `json.dumps`.
 
+## Linter
+
+`fred.lint(text)` returns a list of `fred.Diagnostic` for what is valid
+FRED but risky or not portable; a document that is not valid FRED gets a
+single `syntax-error`. From the shell:
+
+```sh
+uv run fred lint config.fred      # or: python -m fred lint config.fred
+```
+
+Each line is `path:line:column: code: message`; the exit status is 1 when
+there are diagnostics. The rules follow the spec (`spec/fred.md`):
+
+| code | reports | spec |
+|---|---|---|
+| `bidi-control` | U+202A..U+202E, U+2066..U+2069 anywhere (Trojan Source) | 15 |
+| `invisible-char` | controls, U+00AD, U+200B, U+2060..U+2064, U+FEFF in strings or comments | 15 |
+| `bom` | a byte order mark at the start | 8.1 |
+| `duplicate-key` | a repeated key in an object or in metadata (not across appends) | 4 |
+| `lone-surrogate` | `\ud800` escapes without a pair | 8.2 |
+| `number-precision` | integers beyond 2^53 - 1, more than 17 significant digits, binary64 overflow or underflow | 6 |
+| `date-portability` | year 0000, second 60, more than 9 fraction digits, offset `-00:00` | 10 |
+| `bytes-canonical` | base64 without padding or with non-zero unused bits | 11 |
+| `append-same-line` | a `*` that does not start its line | 14 |
+
+The linter accepts what the spec accepts, including values this
+implementation cannot decode (year 0).
+
 ## Development
 
 ```sh

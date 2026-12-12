@@ -6,6 +6,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["lark>=1.2,<2"]
 
+[project.scripts]
+fred = "fred.__main__:main"
+
 [dependency-groups]
 dev = ["pytest>=8", "hypothesis>=6"]
 

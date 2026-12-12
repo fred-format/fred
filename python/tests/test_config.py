@@ -93,7 +93,7 @@ def test_error_position():
     assert (e.value.lineno, e.value.colno) == (3, 10)
 
 
-@pytest.mark.parametrize("doc", [b"\xff", "﻿{}", ""])
+@pytest.mark.parametrize("doc", [b"\xff", "\ufeff{}", ""])
 def test_rejected_input(doc):
     with pytest.raises(FredDecodeError):
         fred.loads(doc)

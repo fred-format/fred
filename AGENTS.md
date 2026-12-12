@@ -32,9 +32,13 @@ Each implementation is its own project; run its commands from its folder.
 - `python/`: the reference implementation (pure Python, Lark). Precision
   and documented behavior over speed; every behavior with more than one
   reasonable answer is an option of `fred.Config`. `src/fred/grammar.lark`
-  is a copy of `spec/grammar.lark`, checked by a test.
-- `spec/`: the language definition. `grammar.lark` is the executable
-  grammar (LALR, Lark 1.x); `test_grammar.py` tests it.
+  is a copy of `spec/grammar.lark`, checked by a test. `src/fred/lint.py`
+  is the linter (`fred lint FILE`); `src/fred/checks.py` holds the value
+  rules (date ranges, base64) shared by the decoder and the linter.
+- `spec/`: the language definition. `fred.md` is the specification,
+  modeled on RFC 8259; `grammar.lark` is the executable grammar (LALR,
+  Lark 1.x); `test_grammar.py` tests it. A change to the language
+  updates both, and the ADR that decides it.
 - `test-suite/json/`: vendored JSON conformance suites (JSONTestSuite and
   the simd-json pass/fail/crash cases). See its README. `valid-fred.txt`
   lists the JSON-invalid cases that FRED accepts, with the feature.
@@ -52,6 +56,13 @@ Each implementation is its own project; run its commands from its folder.
 ## Rules
 
 Conventions no linter or test checks.
+
+- Code and documents write invisible and bidirectional characters as
+  escapes (`\u202e`, `U+202E`), never raw; only the data files under
+  `test-suite/` hold them raw. Write them through a script that builds
+  the escape (`chr(92) + "u..."`): the editing tools turn a typed
+  `\uXXXX` into the raw character. `python/tests/test_lint.py` checks
+  the sources.
 
 ## Standing orders
 
