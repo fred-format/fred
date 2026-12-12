@@ -139,14 +139,14 @@ impl Stage1Parse for SimdInput {
             // these go into the next 2 buckets of the comparison (8/16)
 
             const LOW_NIBBLE_MASK: uint8x16_t = unsafe {
-                std::mem::transmute([16u8, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12, 1, 2, 9, 0, 0])
+                std::mem::transmute([16u8, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12, 1, 2, 9, 0, 32])
             };
 
             const HIGH_NIBBLE_MASK: uint8x16_t =
-                unsafe { std::mem::transmute([8u8, 0, 18, 4, 0, 1, 0, 1, 0, 0, 0, 3, 2, 1, 0, 0]) };
+                unsafe { std::mem::transmute([8u8, 0, 50, 4, 0, 1, 0, 1, 0, 0, 0, 3, 2, 1, 0, 0]) };
 
-            let structural_shufti_mask: uint8x16_t = vmovq_n_u8(0x7);
-            let whitespace_shufti_mask: uint8x16_t = vmovq_n_u8(0x18);
+            let structural_shufti_mask: uint8x16_t = vmovq_n_u8(0x27);
+            let whitespace_shufti_mask: uint8x16_t = vmovq_n_u8(0x38);
             let low_nib_and_mask: uint8x16_t = vmovq_n_u8(0xf);
 
             let nib_0_lo: uint8x16_t = vandq_u8(self.v0, low_nib_and_mask);

@@ -270,12 +270,14 @@ pub(crate) trait Stage1Parse {
     // sequences outside quotes; these
     // backslash sequences (of any length) will be detected elsewhere.
     #[cfg_attr(not(feature = "no-inline"), inline)]
+    #[allow(clippy::too_many_arguments)]
     fn find_quote_mask_and_bits(
         &self,
         odd_ends: u64,
         prev_iter_inside_quote: &mut u64,
         quote_bits: &mut u64,
         error_mask: &mut u64,
+        slash: u64,
         comments: &mut CommentState,
         comment_mask: &mut u64,
     ) -> u64 {
@@ -287,6 +289,7 @@ pub(crate) trait Stage1Parse {
             quote_mask ^= *prev_iter_inside_quote;
             // FRED: drop quotes that sit inside comments
             *comment_mask = self.find_comment_mask(
+                slash,
                 *prev_iter_inside_quote,
                 comments,
                 quote_bits,
@@ -310,10 +313,16 @@ pub(crate) trait Stage1Parse {
 
     // FRED line comments (`//` up to `\n` or end of input).
     //
+    // `slash` is the mask of `/` bytes. It costs one `and`: the shufti tables
+    // of `find_whitespace_and_structurals` classify `/`, and only `/`, as both
+    // structural and whitespace, so `slash = structurals & whitespace`.
+    //
     // Fast path: `quote_mask` was computed as if there were no comments, which
     // is exact up to the first `/` outside a string. When no such `/` exists
     // (and no comment carries over from the previous block) there is nothing
-    // to do. Pure JSON pays one compare, one and-not and one branch per block.
+    // to do. Pure JSON pays one and, one and-not and one branch per block.
+    // A `/` inside a string stays marked as structural and whitespace, which is
+    // harmless: `finalize_structurals` masks everything inside strings.
     //
     // Returns the mask of comment bytes (excluding the closing `\n`) and
     // updates `quote_bits` and `quote_mask` so that quotes inside comments are
@@ -321,13 +330,13 @@ pub(crate) trait Stage1Parse {
     #[cfg_attr(not(feature = "no-inline"), inline)]
     fn find_comment_mask(
         &self,
+        slash: u64,
         prev_iter_inside_quote: u64,
         comments: &mut CommentState,
         quote_bits: &mut u64,
         quote_mask: &mut u64,
         error_mask: &mut u64,
     ) -> u64 {
-        let slash = unsafe { self.cmp_mask_against_input(b'/') };
         if !comments.inside && (slash & !*quote_mask) == 0 {
             return 0;
         }
@@ -1285,6 +1294,11 @@ impl<'de> Deserializer<'de> {
 
             // detect insides of quote pairs ("quote_mask") and also our quote_bits
             // themselves
+            let mut whitespace: u64 = 0;
+            let mut block_structurals: u64 = 0;
+            unsafe {
+                input.find_whitespace_and_structurals(&mut whitespace, &mut block_structurals);
+            };
             let mut quote_bits: u64 = 0;
             let mut comment_mask: u64 = 0;
             let quote_mask: u64 = input.find_quote_mask_and_bits(
@@ -1292,6 +1306,7 @@ impl<'de> Deserializer<'de> {
                 &mut prev_iter_inside_quote,
                 &mut quote_bits,
                 &mut error_mask,
+                whitespace & block_structurals,
                 &mut comments,
                 &mut comment_mask,
             );
@@ -1300,15 +1315,13 @@ impl<'de> Deserializer<'de> {
             // and flatten
             unsafe { S::flatten_bits(structural_indexes, idx as u32, structurals) };
 
-            let mut whitespace: u64 = 0;
-            unsafe { input.find_whitespace_and_structurals(&mut whitespace, &mut structurals) };
             // FRED: comment bytes behave as whitespace
-            structurals &= !comment_mask;
+            block_structurals &= !comment_mask;
             whitespace |= comment_mask;
 
             // fixup structurals to reflect quotes and add pseudo-structural characters
             structurals = S::finalize_structurals(
-                structurals,
+                block_structurals,
                 whitespace,
                 quote_mask,
                 quote_bits,
@@ -1337,6 +1350,11 @@ impl<'de> Deserializer<'de> {
 
             // detect insides of quote pairs ("quote_mask") and also our quote_bits
             // themselves
+            let mut whitespace: u64 = 0;
+            let mut block_structurals: u64 = 0;
+            unsafe {
+                input.find_whitespace_and_structurals(&mut whitespace, &mut block_structurals);
+            };
             let mut quote_bits: u64 = 0;
             let mut comment_mask: u64 = 0;
             let quote_mask: u64 = input.find_quote_mask_and_bits(
@@ -1344,6 +1362,7 @@ impl<'de> Deserializer<'de> {
                 &mut prev_iter_inside_quote,
                 &mut quote_bits,
                 &mut error_mask,
+                whitespace & block_structurals,
                 &mut comments,
                 &mut comment_mask,
             );
@@ -1352,15 +1371,13 @@ impl<'de> Deserializer<'de> {
             // and flatten
             unsafe { S::flatten_bits(structural_indexes, idx as u32, structurals) };
 
-            let mut whitespace: u64 = 0;
-            unsafe { input.find_whitespace_and_structurals(&mut whitespace, &mut structurals) };
             // FRED: comment bytes behave as whitespace
-            structurals &= !comment_mask;
+            block_structurals &= !comment_mask;
             whitespace |= comment_mask;
 
             // fixup structurals to reflect quotes and add pseudo-structural characters
             structurals = S::finalize_structurals(
-                structurals,
+                block_structurals,
                 whitespace,
                 quote_mask,
                 quote_bits,

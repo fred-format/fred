@@ -13,7 +13,37 @@ fn test_find_structural_bits<S: Stage1Parse>(input_str: &str, expected: &[u32]) 
     assert_eq!(res, expected);
 }
 
+// FRED: the shufti tables classify `/`, and only `/`, as both structural and
+// whitespace, so stage 1 gets the mask of `/` for one `and`.
+fn classification_test_cases<S: Stage1Parse>() {
+    for b in 0..=255u8 {
+        let block = [b; 64];
+        let (mut whitespace, mut structurals) = (0u64, 0u64);
+        unsafe {
+            S::new(&block).find_whitespace_and_structurals(&mut whitespace, &mut structurals);
+        };
+        let is_ws = matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'/');
+        let is_st = matches!(b, b'{' | b'}' | b'[' | b']' | b':' | b',' | b'/');
+        assert_eq!(whitespace & structurals != 0, b == b'/', "slash {b:#04x}");
+        // the native tables also mark some bytes >= 0x80 (0xbb, ...) as
+        // structural, as upstream does; harmless while they only occur in strings
+        if b.is_ascii() {
+            assert_eq!(
+                whitespace,
+                if is_ws { !0 } else { 0 },
+                "whitespace {b:#04x}"
+            );
+            assert_eq!(
+                structurals,
+                if is_st { !0 } else { 0 },
+                "structural {b:#04x}"
+            );
+        }
+    }
+}
+
 fn find_structural_bits_test_cases<S: Stage1Parse>() {
+    classification_test_cases::<S>();
     test_find_structural_bits::<S>("", &[0]);
     test_find_structural_bits::<S>("1", &[0]);
     test_find_structural_bits::<S>("[1]", &[0, 1, 2, 3]);
