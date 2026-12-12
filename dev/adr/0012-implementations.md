@@ -68,6 +68,6 @@ against `fred-ref` on generated documents.
   license notice (`fred-py/LICENSE-PSF.txt`).
 - The repository itself has no license yet; one is needed before the
   first release.
-- Open: when to start the binding. The suggestion is after the Rust
-  parser has tags and dates, because the conversion from the tape to
-  Python values changes with every new node type.
+- The binding starts after the Rust parser has tags and dates: the
+  conversion from the tape to Python values changes with every new node
+  type.
