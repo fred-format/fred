@@ -1,0 +1,3 @@
+// Regression (fred-rs, 2026-12-12): stage 1 of the native, neon and simd128
+// impls read the bytes 0xbb and 0xbc (in û and ü) as structural characters.
+{über: 1, dûr: 2}

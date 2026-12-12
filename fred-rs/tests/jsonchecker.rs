@@ -82,7 +82,7 @@ pass!(pass16);
 
 // fail!(fail01_EXCLUDED);
 fail!(fail02);
-fail!(fail03);
+valid_fred!(fail03); // FRED: unquoted key (ADR 0003)
 valid_fred!(fail04); // FRED: trailing comma (ADR 0004)
 fail!(fail05);
 fail!(fail06);
