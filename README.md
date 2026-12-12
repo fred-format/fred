@@ -44,8 +44,11 @@ cost for plain JSON in a fast parser (at most 2% on the benchmark corpus).
 - `spec/`: the language definition. `fred.md` is the specification,
   modeled on RFC 8259 (JSON); `grammar.lark` is the executable grammar
   (Lark, LALR), checked by `test_grammar.py`.
-- `python/`: the reference implementation, pure Python on Lark. Precision
-  and documented behavior over speed. Includes a linter (`fred lint`).
+- `fred-ref/`: the reference implementation, pure Python on Lark. Precision
+  and documented behavior over speed; the other implementations are
+  checked against it. Includes a linter (`fred-ref lint`).
+- `fred-py/`: FRED for everyday Python (`pip install fred-format`,
+  `import fred`), a port of the standard `json` module with the same API.
 - `rust/`: the fast parser, a fork of simd-json that adds one feature at a
   time and measures the cost of each (`rust/bench/`).
 - `test-suite/`: the suites every implementation runs. `json/` holds the
@@ -57,6 +60,6 @@ How to run each project is in `AGENTS.md`.
 
 ## Status
 
-The language is being designed; nothing is released. The grammar and the
-reference implementation cover every accepted ADR. The Rust parser
+The language is being designed; nothing is released. The grammar, the
+reference implementation and `fred-py` cover every accepted ADR. The Rust parser
 implements comments and optional commas on branches, pending benchmarks.

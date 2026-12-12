@@ -1,0 +1,62 @@
+---
+type: adr
+status: accepted
+tags: [process, implementations, packaging]
+relatedTo: [0001-design-principles]
+created: 2026-12-12
+decided: 2026-12-12
+deciders: [fabio, claude]
+---
+
+# Implementations: one reference, one everyday package per language
+
+## Context
+
+The monorepo had two implementations: `python/`, the reference
+implementation on Lark, and `rust/`, the fast parser. The Python one was
+also the only way to use FRED from Python, but it is slow (about 0.4 MB/s)
+and depends on Lark: it is built to define the language, not for daily
+use. More languages will follow (JavaScript, Go, Java and others), and
+each needs a directory and a package name.
+
+The name `fred` is taken on PyPI (a client for the St. Louis Federal
+Reserve FRED API, last release in 2015) and on npm. On 2026-12-12,
+`fred-format` was free on PyPI, npm, crates.io, Hackage, RubyGems, NuGet,
+Hex, pub.dev, Packagist, CRAN, LuaRocks, opam, the Julia General registry
+and Maven Central, and the GitHub organization `fred-format` belongs to
+the project. Go and Swift have no central registry: a module is its
+repository path.
+
+## Decision
+
+- `fred-ref/` is the reference implementation, published as `fred-ref`
+  and imported as `fred_ref`. It defines the expected behavior that other
+  implementations are compared with; it is not meant for daily use. Its
+  linter runs as `fred-ref lint`.
+- Each language has an everyday implementation in `fred-<lang>/`:
+  `fred-py/`, `fred-rs/`, and later `fred-js/`, `fred-go/`, `fred-java/`.
+  It is based on the standard or most common JSON library of its
+  language, so its API is the one users already know.
+- Every everyday package is published as `fred-format` where the registry
+  allows it (the import or module name is the language's choice: `fred`
+  in Python). Go modules live under `github.com/fred-format/`.
+- `fred-py/` is a port of CPython's pure Python `json` module (recursive
+  descent decoder, scanner and encoder), with no dependencies. Its import
+  name is `fred` and its API mirrors `json`. Where `json` has a behavior
+  (a number too large for a float becomes `inf`, a repeated key keeps the
+  last value, lone surrogates are kept), `fred-py` keeps it; for the
+  values JSON lacks, it follows the default configuration of `fred-ref`
+  (lossy conversions are errors).
+- `rust/` becomes `fred-rs/` once the work in progress on it allows.
+
+Both Python packages can be installed together, so `fred-py` tests itself
+against `fred-ref` on generated documents.
+
+## Consequences
+
+- Every implementation runs the shared suites in `test-suite/` and, where
+  it can, compares its output with `fred-ref`.
+- An implementation derived from a JSON library keeps that library's
+  license notice (`fred-py/LICENSE-PSF.txt`).
+- The repository itself has no license yet; one is needed before the
+  first release.

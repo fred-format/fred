@@ -17,8 +17,10 @@ Each implementation is its own project; run its commands from its folder.
 - `spec/` (from the repository root): `uv run --no-project --with lark
   --with pytest pytest spec`. Checks that the grammar is LALR without
   conflicts and runs it against the shared suites.
-- `python/`: `uv run pytest`. Runs the shared suites (JSON and FRED)
+- `fred-ref/`: `uv run pytest`. Runs the shared suites (JSON and FRED)
   and the tests of the reference implementation.
+- `fred-py/`: `uv run pytest`. Runs the shared suites and compares the
+  output with `fred-ref` on generated documents (hypothesis).
 - `rust/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
   sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
   benchmark corpus into `rust/data/` before `cargo bench`.
@@ -29,12 +31,20 @@ Each implementation is its own project; run its commands from its folder.
   `00a71f6`, imported unchanged in `59b5d81`). Every FRED change is
   measured against that import. `tests/jsontestsuite.rs` runs the JSON
   conformance suite.
-- `python/`: the reference implementation (pure Python, Lark). Precision
-  and documented behavior over speed; every behavior with more than one
-  reasonable answer is an option of `fred.Config`. `src/fred/grammar.lark`
-  is a copy of `spec/grammar.lark`, checked by a test. `src/fred/lint.py`
-  is the linter (`fred lint FILE`); `src/fred/checks.py` holds the value
+- `fred-ref/`: the reference implementation (pure Python, Lark; package
+  `fred-ref`, import `fred_ref`). Precision and documented behavior over
+  speed; every behavior with more than one reasonable answer is an option
+  of `fred_ref.Config`. Other implementations are checked against it; it
+  is not for daily use (ADR 0012). `src/fred_ref/grammar.lark` is a copy
+  of `spec/grammar.lark`, checked by a test. `src/fred_ref/lint.py` is the
+  linter (`fred-ref lint FILE`); `src/fred_ref/checks.py` holds the value
   rules (date ranges, base64) shared by the decoder and the linter.
+- `fred-py/`: the everyday Python implementation (package `fred-format`,
+  import `fred`), a port of CPython's pure Python `json` module with the
+  same API and no dependencies. `src/fred/checks.py` copies the value
+  rules of `fred-ref`.
+- `fred-<lang>/`: the pattern for every implementation (ADR 0012): based
+  on the usual JSON library of the language, published as `fred-format`.
 - `spec/`: the language definition. `fred.md` is the specification,
   modeled on RFC 8259; `grammar.lark` is the executable grammar (LALR,
   Lark 1.x); `test_grammar.py` tests it. A change to the language
@@ -61,7 +71,7 @@ Conventions no linter or test checks.
   escapes (`\u202e`, `U+202E`), never raw; only the data files under
   `test-suite/` hold them raw. Write them through a script that builds
   the escape (`chr(92) + "u..."`): the editing tools turn a typed
-  `\uXXXX` into the raw character. `python/tests/test_lint.py` checks
+  `\uXXXX` into the raw character. `fred-ref/tests/test_lint.py` checks
   the sources.
 
 ## Standing orders
