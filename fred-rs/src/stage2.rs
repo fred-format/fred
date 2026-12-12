@@ -76,32 +76,28 @@ const fn identifier_classes() -> [u8; 256] {
     t
 }
 
-static IDENTIFIER_CLASSES: [u8; 256] = identifier_classes();
+const IDENTIFIER_CLASSES: [u8; 256] = identifier_classes();
 
-// Bytes that may not start an identifier although they may continue one:
-// digits, `+ - .` and the reserved sigils (ADR 0003; `@` may start one).
-#[cfg_attr(not(feature = "no-inline"), inline)]
-fn is_identifier_start(b: u8) -> bool {
-    !matches!(
-        b,
-        b'0'..=b'9'
-            | b'+'
-            | b'-'
-            | b'.'
-            | b'#'
-            | b'$'
-            | b'!'
-            | b'?'
-            | b'&'
-            | b'|'
-            | b'<'
-            | b'>'
-            | b'~'
-            | b'%'
-            | b'^'
-    ) && IDENTIFIER_CLASSES[b as usize] != ID_END
-        && IDENTIFIER_CLASSES[b as usize] != ID_BAD
+// Bytes that may continue an identifier but not start one: digits, `+ - .`
+// and the reserved sigils (ADR 0003; `@` may start one). A table, not a
+// `match`, which compiles to a jump table that mispredicts on every key.
+const fn identifier_starts() -> [bool; 256] {
+    let mut t = [false; 256];
+    let mut b = 0;
+    while b < 256 {
+        t[b] = IDENTIFIER_CLASSES[b] != ID_END && IDENTIFIER_CLASSES[b] != ID_BAD;
+        b += 1;
+    }
+    let not_first = b"0123456789+-.#$!?&|<>~%^";
+    let mut i = 0;
+    while i < not_first.len() {
+        t[not_first[i] as usize] = false;
+        i += 1;
+    }
+    t
 }
+
+static IDENTIFIER_STARTS: [bool; 256] = identifier_starts();
 
 // Whether the UTF-8 sequence that starts with `b0` (an `ID_CHECK` byte) is
 // one of the excluded code points. The input is valid UTF-8 (stage 1), so
@@ -130,7 +126,7 @@ fn is_excluded_non_ascii(b0: u8, b1: u8, b2: u8) -> bool {
 #[inline(never)]
 unsafe fn identifier_len(input: InputView, idx: usize) -> std::result::Result<usize, ErrorType> {
     let at = |i: usize| unsafe { input.get_kinda_unchecked(i) };
-    if !is_identifier_start(at(idx)) {
+    if !IDENTIFIER_STARTS[at(idx) as usize] {
         return Err(ErrorType::ExpectedObjectKey);
     }
     let mut end = idx;
