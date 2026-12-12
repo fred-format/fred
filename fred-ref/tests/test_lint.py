@@ -2,14 +2,14 @@
 
 import pytest
 
-import fred
-from fred.__main__ import main
-from fred.lint import BIDI, INVISIBLE
+import fred_ref
+from fred_ref.__main__ import main
+from fred_ref.lint import BIDI, INVISIBLE
 from test_suites import FRED_SUITE, JSON_SUITE, cases, valid_fred_json
 
 
 def codes(doc):
-    return [(d.code, d.line, d.column) for d in fred.lint(doc)]
+    return [(d.code, d.line, d.column) for d in fred_ref.lint(doc)]
 
 
 @pytest.mark.parametrize(
@@ -68,17 +68,17 @@ def test_rules(doc, expected):
 
 @pytest.mark.parametrize("name", cases(FRED_SUITE / "valid", "", ".fred"))
 def test_fred_valid_has_no_syntax_error(name):
-    assert "syntax-error" not in {d.code for d in fred.lint((FRED_SUITE / "valid" / name).read_bytes())}
+    assert "syntax-error" not in {d.code for d in fred_ref.lint((FRED_SUITE / "valid" / name).read_bytes())}
 
 
 @pytest.mark.parametrize("name", cases(FRED_SUITE / "invalid", "", ".fred"))
 def test_fred_invalid_is_a_syntax_error(name):
-    assert [d.code for d in fred.lint((FRED_SUITE / "invalid" / name).read_bytes())] == ["syntax-error"]
+    assert [d.code for d in fred_ref.lint((FRED_SUITE / "invalid" / name).read_bytes())] == ["syntax-error"]
 
 
 @pytest.mark.parametrize("name", cases(JSON_SUITE, "y_", ".json") + cases(JSON_SUITE, "n_", ".json"))
 def test_json_suite(name):
-    found = {d.code for d in fred.lint((JSON_SUITE / name).read_bytes())}
+    found = {d.code for d in fred_ref.lint((JSON_SUITE / name).read_bytes())}
     valid = name.startswith("y_") or name in valid_fred_json()
     assert ("syntax-error" in found) != valid
 
@@ -97,7 +97,7 @@ def test_sources_have_no_invisible_characters():
     """Code and docs write invisible and bidi characters as escapes, so a
     reviewer sees them. Only the suite data under `test-suite/` has them raw."""
     root = FRED_SUITE.parents[1]
-    files = [p for d in ("python/src", "python/tests", "spec", "dev") for p in (root / d).rglob("*") if p.suffix in {".py", ".md", ".lark"}]
+    files = [p for d in ("fred-ref/src", "fred-ref/tests", "fred-py/src", "fred-py/tests", "spec", "dev") for p in (root / d).rglob("*") if p.suffix in {".py", ".md", ".lark"}]
     files += [root / "README.md", root / "AGENTS.md"]
     found = [
         f"{p.relative_to(root)}:{n}"

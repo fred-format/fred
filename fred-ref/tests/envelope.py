@@ -8,7 +8,7 @@ import datetime as dt
 import math
 from decimal import Decimal
 
-import fred
+import fred_ref
 
 
 def from_envelope(v):
@@ -18,12 +18,12 @@ def from_envelope(v):
         return v
     if "$tag" in v:
         meta = {k: from_envelope(x) for k, x in v.get("$meta", {}).items()}
-        return fred.Tag(v["$tag"], from_envelope(v["$value"]), meta)
+        return fred_ref.Tag(v["$tag"], from_envelope(v["$value"]), meta)
     if len(v) == 1:
         (key, text), = v.items()
         if key in ("$date", "$time", "$datetime"):
             # The decoder reads FRED literals; reuse it for the expected text.
-            return fred.loads(text)
+            return fred_ref.loads(text)
         if key == "$bytes":
             return base64.b64decode(text, validate=True)
         if key == "$float":
@@ -42,7 +42,7 @@ def same(a, b) -> bool:
         return len(a) == len(b) and all(map(same, a, b))
     if isinstance(a, dict):
         return list(a) == list(b) and all(same(a[k], b[k]) for k in a)
-    if isinstance(a, fred.Tag):
+    if isinstance(a, fred_ref.Tag):
         return a.name == b.name and same(a.value, b.value) and same(a.meta, b.meta)
     if isinstance(a, dt.datetime):
         return a == b and a.utcoffset() == b.utcoffset()
