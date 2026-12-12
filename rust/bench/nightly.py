@@ -176,7 +176,9 @@ def main():
     ap.add_argument("--only-if-new", action="store_true")
     args = ap.parse_args()
 
-    night = dt.date.today().isoformat()
+    # start time, not just the date: several runs a day must not overwrite
+    # each other's report and results
+    night = dt.datetime.now().strftime("%Y-%m-%d-%H%M")
     commits = commits_to_measure(args.refs)
     measured_file = DATA / "measured.txt"
     measured = set(measured_file.read_text().split()) if measured_file.exists() else set()
