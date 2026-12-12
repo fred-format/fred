@@ -73,6 +73,14 @@ Conventions no linter or test checks.
   the escape (`chr(92) + "u..."`): the editing tools turn a typed
   `\uXXXX` into the raw character. `fred-ref/tests/test_lint.py` checks
   the sources.
+- Every wrong result found while developing an implementation (a bug, a
+  regression, a disagreement with `fred-ref`) becomes a case in
+  `test-suite/fred/`, even when the fix is already in: an input that
+  breaks one implementation often breaks the others. The case starts
+  with a comment that records it: `// Regression (<implementation>,
+  <date>): <what went wrong>`. A bug that no document can show (the
+  encoder, an API option) gets a regression test in the implementation,
+  with the same comment.
 
 ## Standing orders
 

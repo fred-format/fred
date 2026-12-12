@@ -118,3 +118,9 @@ def test_rejected_input(doc):
 def test_deep_nesting_is_an_error():
     with pytest.raises(FredDecodeError, match="depth"):
         fred.loads("[" * 100_000 + "]" * 100_000)
+
+
+def test_sort_keys_keeps_metadata_order():
+    # Regression (fred-py, 2026-12-12): sort_keys also sorted tag metadata,
+    # unlike fred-ref; metadata is not an object.
+    assert fred.dumps(Tag("x", 1, {"b": 1, "a": 2}), sort_keys=True) == 'x ("b"=1, "a"=2) 1'
