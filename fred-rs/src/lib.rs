@@ -242,7 +242,66 @@ pub(crate) struct CommentState {
     expect_slash: bool,
 }
 
-pub(crate) trait Stage1Parse {
+// Slow path of `Stage1Parse::find_comment_mask`: resolve comments one at a
+// time. Each round recomputes the quote mask with the quotes of the comments
+// found so far removed, so the first `/` outside a string is always a real
+// comment start. The cost is a few instructions per comment, not per byte.
+//
+// It takes the raw chunk and the state by value, and returns the comment mask,
+// the new state and the error bits, so nothing of the hot loop (the input
+// vectors, `CommentState`) has to live in memory for this call.
+#[cold]
+#[inline(never)]
+fn resolve_comments<S: Stage1Parse>(
+    chunk: &[u8],
+    slash: u64,
+    quote_bits: u64,
+    prev_iter_inside_quote: u64,
+    mut comments: CommentState,
+) -> (u64, CommentState, u64) {
+    let newline = unsafe { S::new(chunk).cmp_mask_against_input(b'\n') };
+    let mut comment_mask: u64 = 0;
+    let mut errors: u64 = 0;
+
+    if comments.expect_slash {
+        // the previous block ended with the first `/` of a comment
+        comments.expect_slash = false;
+        errors |= !slash & 1;
+    }
+    if comments.inside {
+        // a comment carried over from the previous block
+        if newline == 0 {
+            return (!0, comments, errors);
+        }
+        comment_mask = (1u64 << newline.trailing_zeros()) - 1;
+        comments.inside = false;
+    }
+
+    loop {
+        let qb = quote_bits & !comment_mask;
+        let qm = unsafe { S::compute_quote_mask(qb) } ^ prev_iter_inside_quote;
+        let starts = slash & !qm & !comment_mask;
+        if starts == 0 {
+            return (comment_mask, comments, errors);
+        }
+        let p = starts.trailing_zeros();
+        if p == 63 {
+            comments.expect_slash = true;
+        } else {
+            // a `/` outside a string must be followed by another `/`
+            errors |= (!slash >> (p + 1)) & 1;
+        }
+        let from = !0u64 << p;
+        let ends = newline & from;
+        if ends == 0 {
+            comments.inside = true;
+            return (comment_mask | from, comments, errors);
+        }
+        comment_mask |= ((1u64 << ends.trailing_zeros()) - 1) & from;
+    }
+}
+
+pub(crate) trait Stage1Parse: Sized {
     type Utf8Validator: ChunkedUtf8Validator;
     type SimdRepresentation;
 
@@ -277,6 +336,7 @@ pub(crate) trait Stage1Parse {
         prev_iter_inside_quote: &mut u64,
         quote_bits: &mut u64,
         error_mask: &mut u64,
+        chunk: &[u8],
         slash: u64,
         comments: &mut CommentState,
         comment_mask: &mut u64,
@@ -288,7 +348,8 @@ pub(crate) trait Stage1Parse {
             let mut quote_mask: u64 = Self::compute_quote_mask(*quote_bits);
             quote_mask ^= *prev_iter_inside_quote;
             // FRED: drop quotes that sit inside comments
-            *comment_mask = self.find_comment_mask(
+            *comment_mask = Self::find_comment_mask(
+                chunk,
                 slash,
                 *prev_iter_inside_quote,
                 comments,
@@ -329,7 +390,7 @@ pub(crate) trait Stage1Parse {
     // ignored.
     #[cfg_attr(not(feature = "no-inline"), inline)]
     fn find_comment_mask(
-        &self,
+        chunk: &[u8],
         slash: u64,
         prev_iter_inside_quote: u64,
         comments: &mut CommentState,
@@ -340,71 +401,13 @@ pub(crate) trait Stage1Parse {
         if !comments.inside && (slash & !*quote_mask) == 0 {
             return 0;
         }
-        let comment_mask = self.resolve_comments(
-            slash,
-            *quote_bits,
-            prev_iter_inside_quote,
-            comments,
-            error_mask,
-        );
+        let (comment_mask, state, errors) =
+            resolve_comments::<Self>(chunk, slash, *quote_bits, prev_iter_inside_quote, *comments);
+        *comments = state;
+        *error_mask |= errors;
         *quote_bits &= !comment_mask;
         *quote_mask = unsafe { Self::compute_quote_mask(*quote_bits) } ^ prev_iter_inside_quote;
         comment_mask
-    }
-
-    // Slow path of `find_comment_mask`: resolve comments one at a time. Each
-    // round recomputes the quote mask with the quotes of the comments found so
-    // far removed, so the first `/` outside a string is always a real comment
-    // start. The cost is a few instructions per comment, not per byte.
-    #[cold]
-    #[inline(never)]
-    fn resolve_comments(
-        &self,
-        slash: u64,
-        quote_bits: u64,
-        prev_iter_inside_quote: u64,
-        comments: &mut CommentState,
-        error_mask: &mut u64,
-    ) -> u64 {
-        let newline = unsafe { self.cmp_mask_against_input(b'\n') };
-        let mut comment_mask: u64 = 0;
-
-        if comments.expect_slash {
-            // the previous block ended with the first `/` of a comment
-            comments.expect_slash = false;
-            *error_mask |= !slash & 1;
-        }
-        if comments.inside {
-            // a comment carried over from the previous block
-            if newline == 0 {
-                return !0;
-            }
-            comment_mask = (1u64 << newline.trailing_zeros()) - 1;
-            comments.inside = false;
-        }
-
-        loop {
-            let qb = quote_bits & !comment_mask;
-            let qm = unsafe { Self::compute_quote_mask(qb) } ^ prev_iter_inside_quote;
-            let starts = slash & !qm & !comment_mask;
-            if starts == 0 {
-                return comment_mask;
-            }
-            let p = starts.trailing_zeros();
-            if p == 63 {
-                comments.expect_slash = true;
-            } else {
-                // a `/` outside a string must be followed by another `/`
-                *error_mask |= (!slash >> (p + 1)) & 1;
-            }
-            let from = !0u64 << p;
-            let ends = newline & from;
-            if ends == 0 {
-                comments.inside = true;
-                return comment_mask | from;
-            }
-            comment_mask |= ((1u64 << ends.trailing_zeros()) - 1) & from;
-        }
     }
 
     // return a bitvector indicating where we have characters that end an odd-length
@@ -1235,7 +1238,7 @@ impl<'de> Deserializer<'de> {
     }
 
     #[cfg_attr(not(feature = "no-inline"), inline)]
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, clippy::too_many_lines)]
     pub(crate) unsafe fn _find_structural_bits<S: Stage1Parse>(
         input: &[u8],
         structural_indexes: &mut Vec<u32>,
@@ -1295,9 +1298,9 @@ impl<'de> Deserializer<'de> {
             // detect insides of quote pairs ("quote_mask") and also our quote_bits
             // themselves
             let mut whitespace: u64 = 0;
-            let mut block_structurals: u64 = 0;
+            let mut new_structurals: u64 = 0;
             unsafe {
-                input.find_whitespace_and_structurals(&mut whitespace, &mut block_structurals);
+                input.find_whitespace_and_structurals(&mut whitespace, &mut new_structurals);
             };
             let mut quote_bits: u64 = 0;
             let mut comment_mask: u64 = 0;
@@ -1306,7 +1309,8 @@ impl<'de> Deserializer<'de> {
                 &mut prev_iter_inside_quote,
                 &mut quote_bits,
                 &mut error_mask,
-                whitespace & block_structurals,
+                chunk,
+                whitespace & new_structurals,
                 &mut comments,
                 &mut comment_mask,
             );
@@ -1316,12 +1320,12 @@ impl<'de> Deserializer<'de> {
             unsafe { S::flatten_bits(structural_indexes, idx as u32, structurals) };
 
             // FRED: comment bytes behave as whitespace
-            block_structurals &= !comment_mask;
+            new_structurals &= !comment_mask;
             whitespace |= comment_mask;
 
             // fixup structurals to reflect quotes and add pseudo-structural characters
             structurals = S::finalize_structurals(
-                block_structurals,
+                new_structurals,
                 whitespace,
                 quote_mask,
                 quote_bits,
@@ -1351,9 +1355,9 @@ impl<'de> Deserializer<'de> {
             // detect insides of quote pairs ("quote_mask") and also our quote_bits
             // themselves
             let mut whitespace: u64 = 0;
-            let mut block_structurals: u64 = 0;
+            let mut new_structurals: u64 = 0;
             unsafe {
-                input.find_whitespace_and_structurals(&mut whitespace, &mut block_structurals);
+                input.find_whitespace_and_structurals(&mut whitespace, &mut new_structurals);
             };
             let mut quote_bits: u64 = 0;
             let mut comment_mask: u64 = 0;
@@ -1362,7 +1366,8 @@ impl<'de> Deserializer<'de> {
                 &mut prev_iter_inside_quote,
                 &mut quote_bits,
                 &mut error_mask,
-                whitespace & block_structurals,
+                &tmpbuf,
+                whitespace & new_structurals,
                 &mut comments,
                 &mut comment_mask,
             );
@@ -1372,12 +1377,12 @@ impl<'de> Deserializer<'de> {
             unsafe { S::flatten_bits(structural_indexes, idx as u32, structurals) };
 
             // FRED: comment bytes behave as whitespace
-            block_structurals &= !comment_mask;
+            new_structurals &= !comment_mask;
             whitespace |= comment_mask;
 
             // fixup structurals to reflect quotes and add pseudo-structural characters
             structurals = S::finalize_structurals(
-                block_structurals,
+                new_structurals,
                 whitespace,
                 quote_mask,
                 quote_bits,
