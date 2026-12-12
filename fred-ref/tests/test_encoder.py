@@ -10,9 +10,9 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-import fred
+import fred_ref
 from envelope import same
-from fred import Config, Tag
+from fred_ref import Config, Tag
 
 JSON_DATA = [
     None, True, False, 0, -1, 10**30, 1.5, -0.0, 1e300, "", "a\"b\\c\né\U0001f600",
@@ -25,12 +25,12 @@ JSON_DATA = [
 @pytest.mark.parametrize("ensure_ascii", [True, False])
 def test_default_output_is_json_dumps(value, indent, ensure_ascii):
     config = Config(indent=indent, ensure_ascii=ensure_ascii)
-    assert fred.dumps(value, config=config) == json.dumps(value, indent=indent, ensure_ascii=ensure_ascii)
+    assert fred_ref.dumps(value, config=config) == json.dumps(value, indent=indent, ensure_ascii=ensure_ascii)
 
 
 def test_sort_keys():
     value = {"b": 1, "a": {"d": 2, "c": 3}}
-    assert fred.dumps(value, config=Config(sort_keys=True)) == json.dumps(value, sort_keys=True)
+    assert fred_ref.dumps(value, config=Config(sort_keys=True)) == json.dumps(value, sort_keys=True)
 
 
 def test_fred_types():
@@ -40,7 +40,7 @@ def test_fred_types():
         dt.datetime(2026, 12, 11, 3, tzinfo=dt.timezone(dt.timedelta(hours=-3))),
         b"hi", Tag("None"), Tag("Some", 3), Tag("img", meta={"src": "a.png"}), Tag("a", Tag("b", 1)),
     ]
-    assert fred.dumps(value) == (
+    assert fred_ref.dumps(value) == (
         "[inf, -inf, nan, 1.50, -inf, 1989-10-14, 14:35:54.830000, 1989-10-14T14:35:00, "
         '2026-12-11T03:00:00-03:00, #"aGk=", .None, Some 3, .img ("src"="a.png"), a b 1]'
     )
@@ -48,20 +48,20 @@ def test_fred_types():
 
 def test_bare_keys_and_no_commas():
     value = {"a": 1, "my-key": [1, 2], "1x": 3, "null": 4, "": 5, "x": Tag("t", 1, {"k": 2})}
-    out = fred.dumps(value, config=Config(bare_keys=True, commas=False))
+    out = fred_ref.dumps(value, config=Config(bare_keys=True, commas=False))
     assert out == '{a: 1 my-key: [1 2] "1x": 3 "null": 4 "": 5 x: t (k: 2) 1}'.replace("k: 2", "k=2")
-    assert fred.loads(out) == value
+    assert fred_ref.loads(out) == value
 
 
 def test_indent_without_commas():
-    out = fred.dumps({"a": [1, 2]}, config=Config(indent=2, commas=False, bare_keys=True))
+    out = fred_ref.dumps({"a": [1, 2]}, config=Config(indent=2, commas=False, bare_keys=True))
     assert out == "{\n  a: [\n    1\n    2\n  ]\n}"
 
 
 def test_standard_tags():
-    assert fred.dumps([Tag("@ref", "/a"), Tag("@unset"), Tag("@null", 1)]) == '[@ref "/a", .@unset, @null 1]'
-    assert fred.loads('[@ref "/a", .@unset, @null 1]') == [Tag("@ref", "/a"), Tag("@unset"), Tag("@null", 1)]
-    assert fred.dumps({"@id": 1}, config=Config(bare_keys=True)) == "{@id: 1}"
+    assert fred_ref.dumps([Tag("@ref", "/a"), Tag("@unset"), Tag("@null", 1)]) == '[@ref "/a", .@unset, @null 1]'
+    assert fred_ref.loads('[@ref "/a", .@unset, @null 1]') == [Tag("@ref", "/a"), Tag("@unset"), Tag("@null", 1)]
+    assert fred_ref.dumps({"@id": 1}, config=Config(bare_keys=True)) == "{@id: 1}"
 
 
 @pytest.mark.parametrize("value, error", [
@@ -77,18 +77,18 @@ def test_standard_tags():
 ])
 def test_unencodable(value, error):
     with pytest.raises(error):
-        fred.dumps(value)
+        fred_ref.dumps(value)
 
 
 def test_circular():
     a = []
     a.append(a)
     with pytest.raises(ValueError):
-        fred.dumps(a)
+        fred_ref.dumps(a)
 
 
 def test_default_hook():
-    class Encoder(fred.FredEncoder):
+    class Encoder(fred_ref.FredEncoder):
         def default(self, o):
             if isinstance(o, set):
                 return Tag("set", sorted(o))
@@ -99,7 +99,7 @@ def test_default_hook():
 
 # --- round trips -------------------------------------------------------------
 
-names = st.text(string.ascii_letters + "_", min_size=1, max_size=8).filter(fred.is_name)
+names = st.text(string.ascii_letters + "_", min_size=1, max_size=8).filter(fred_ref.is_name)
 offsets = st.integers(-23 * 60 - 59, 23 * 60 + 59).map(lambda m: dt.timezone(dt.timedelta(minutes=m)))
 scalars = (
     st.none() | st.booleans() | st.integers() | st.floats() | st.text() | st.binary()
@@ -126,13 +126,13 @@ def values(leaves):
     Config(indent=2, commas=False, ensure_ascii=False),
 ])
 def test_round_trip(config, value):
-    assert same(fred.loads(fred.dumps(value, config=config)), value)
+    assert same(fred_ref.loads(fred_ref.dumps(value, config=config)), value)
 
 
 @settings(max_examples=200)
 @given(values(st.decimals().filter(lambda d: not d.is_snan()) | st.integers() | st.text()))
 def test_round_trip_decimal(value):
-    back = fred.loads(fred.dumps(value), config=Config(decimal=True))
+    back = fred_ref.loads(fred_ref.dumps(value), config=Config(decimal=True))
     # A Decimal without fraction or exponent ("12") reads back as int.
     assert same(back, _ints(value))
 

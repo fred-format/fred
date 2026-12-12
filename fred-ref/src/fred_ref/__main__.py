@@ -1,4 +1,4 @@
-"""Command line: `python -m fred lint FILE...` (or `fred lint FILE...`).
+"""Command line: `python -m fred_ref lint FILE...` (or `fred-ref lint FILE...`).
 
 Prints `path:line:column: code: message` for each diagnostic. Exit status:
 0 when there is none, 1 when there are diagnostics, 2 when a file cannot
@@ -12,7 +12,7 @@ from .lint import lint
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="fred", description="FRED reference tools")
+    parser = argparse.ArgumentParser(prog="fred-ref", description="FRED reference tools")
     commands = parser.add_subparsers(dest="command", required=True)
     lint_cmd = commands.add_parser("lint", help="report risky or non-portable FRED")
     lint_cmd.add_argument("files", nargs="+", help="FRED files ('-' reads standard input)")

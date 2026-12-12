@@ -14,8 +14,8 @@ __pycache__/
 .hypothesis/
 .pytest_cache/
 .coverage
-python/stubs/
-python/local/
+fred-ref/stubs/
+fred-ref/local/
 
 # JavaScript
 node_modules/

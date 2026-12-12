@@ -1,19 +1,21 @@
-# fred (Python reference implementation)
+# fred-ref (FRED reference implementation)
 
 Pure Python, built on [Lark](https://github.com/lark-parser/lark) with the
 grammar of `spec/grammar.lark`. It favors precision and documented behavior
 over speed: it is the implementation the language and the shared test
-suite are checked against.
+suite are checked against, and the one other implementations compare
+their output with. It is not meant for everyday use; for that, use
+`fred-py` (`../fred-py/`).
 
 ```python
-import fred
+import fred_ref
 
-fred.loads('{level: .Warn, at: 2026-12-11T03:00:00Z, data: #"aGk="}')
+fred_ref.loads('{level: .Warn, at: 2026-12-11T03:00:00Z, data: #"aGk="}')
 # {'level': Tag(name='Warn', value=None, meta={}),
 #  'at': datetime.datetime(2026, 12, 11, 3, 0, tzinfo=datetime.timezone.utc),
 #  'data': b'hi'}
 
-fred.dumps({"a": [1, 2]}, config=fred.Config(bare_keys=True, commas=False))
+fred_ref.dumps({"a": [1, 2]}, config=fred_ref.Config(bare_keys=True, commas=False))
 # '{a: [1 2]}'
 ```
 
@@ -44,7 +46,7 @@ builds.
 
 `fred.Config` holds every behavior with more than one reasonable answer.
 By default a conversion that would lose information is an error. See the
-docstrings in `src/fred/config.py` for each option:
+docstrings in `src/fred_ref/config.py` for each option:
 
 - decoding: `decimal`, `float_out_of_range`, `duplicate_keys`,
   `lone_surrogates`, `subsecond`, `leap_second`, `tag_hook`;
@@ -59,7 +61,7 @@ FRED but risky or not portable; a document that is not valid FRED gets a
 single `syntax-error`. From the shell:
 
 ```sh
-uv run fred lint config.fred      # or: python -m fred lint config.fred
+uv run fred-ref lint config.fred   # or: python -m fred_ref lint config.fred
 ```
 
 Each line is `path:line:column: code: message`; the exit status is 1 when
@@ -86,5 +88,5 @@ implementation cannot decode (year 0).
 uv run pytest
 ```
 
-`src/fred/grammar.lark` is a copy of `spec/grammar.lark`; a test fails when
+`src/fred_ref/grammar.lark` is a copy of `spec/grammar.lark`; a test fails when
 they differ.

@@ -12,7 +12,7 @@ wheels = [
 ]
 
 [[package]]
-name = "fred-format"
+name = "fred-ref"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
