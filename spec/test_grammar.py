@@ -78,7 +78,10 @@ class ToPython(Transformer):
         return raw_content(str(token)) if token.type == "RAW" else json.loads(token)
 
     def number(self, items):
-        return json.loads(items[0], parse_float=Decimal)
+        text = str(items[0]).replace("_", "")
+        if text[:2] in ("0x", "0o", "0b"):
+            return int(text, 0)
+        return json.loads(text, parse_float=Decimal)
 
     def true(self, _):
         return True

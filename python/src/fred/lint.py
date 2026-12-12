@@ -180,9 +180,9 @@ class _Linter:
 
     def on_number(self, node: Tree) -> None:
         token: Token = node.children[0]
-        text = str(token)
-        if not any(c in text for c in ".eE"):
-            if abs(int(text)) > MAX_SAFE_INTEGER:
+        text = str(token).replace("_", "")
+        if text[:2] in ("0x", "0o", "0b") or not any(c in text for c in ".eE"):
+            if abs(int(text, 0)) > MAX_SAFE_INTEGER:
                 self.report("number-precision", "integer beyond ±(2^53 - 1) loses precision as a binary64 float", token.start_pos)
             return
         value = float(text)

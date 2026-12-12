@@ -140,7 +140,9 @@ class _Builder(Transformer_NonRecursive):
 
     def number(self, items):
         token: Token = items[0]
-        text = str(token)
+        text = str(token).replace("_", "")  # ADR 0011: separators are syntax
+        if text[:2] in ("0x", "0o", "0b"):
+            return int(text, 0)
         if not any(c in text for c in ".eE"):
             try:
                 return int(text)

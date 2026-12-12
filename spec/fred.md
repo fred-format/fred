@@ -211,20 +211,35 @@ optional trailing comma: `[1 2 3]`, `[1, 2, 3,]`. `[,]`, `[1,,2]` and
 ## 6. Numbers
 
 ```abnf
-number        = [ minus ] int [ frac ] [ exp ]
+number        = decimal / hex / octal / binary
+decimal       = [ minus ] int [ frac ] [ exp ]
 decimal-point = %x2E       ; .
 digit1-9      = %x31-39
 e             = %x65 / %x45
-exp           = e [ minus / plus ] 1*DIGIT
-frac          = decimal-point 1*DIGIT
-int           = zero / ( digit1-9 *DIGIT )
+exp           = e [ minus / plus ] digits
+frac          = decimal-point digits
+int           = zero / ( digit1-9 *( [ "_" ] DIGIT ) )
+digits        = DIGIT *( [ "_" ] DIGIT )
 minus         = %x2D
 plus          = %x2B
 zero          = %x30
+
+hex           = "0x" HEXDIG *( [ "_" ] HEXDIG )   ; HEXDIG in either case
+octal         = "0o" %x30-37 *( [ "_" ] %x30-37 )
+binary        = "0b" BIT *( [ "_" ] BIT )
 ```
 
-As in JSON: no leading zeros, no leading `+`, no `.5` or `5.`, no hex,
-and a number ends at a delimiter (section 2.3).
+As in JSON: no leading zeros, no leading `+`, no `.5` or `5.`, and a
+number ends at a delimiter (section 2.3).
+
+- `_` separates digits: `1_000_000`, `3.141_592`, `1e1_0`. It appears
+  only between two digits: `1__0`, `1_`, `1_.5`, `1._5`, `1e_5` and
+  `0_1` are errors.
+- `0x`, `0o` and `0b` write non-negative integers in base 16, 8 and 2:
+  `0xFF`, `0o755`, `0b1010`. The prefix is lowercase; there is no sign,
+  fraction or exponent, and no `_` right after the prefix.
+- Separators and bases are syntax: `0xFF`, `255` and `2_55` are the same
+  number. A number's value is the decimal number it denotes.
 
 The three keywords `inf`, `-inf` and `nan` stand for positive infinity,
 negative infinity and NaN as in IEEE 754. NaN has a single value: no
@@ -465,7 +480,7 @@ metadata (an object, possibly empty) and the value.
 A FRED value is one of:
 
 - `null`, `true` or `false`;
-- a number: a decimal number as written, or `inf`, `-inf` or `nan`;
+- a number: a decimal number, or `inf`, `-inf` or `nan`;
 - a string: a sequence of code points (section 8.2 covers lone
   surrogates);
 - a date, a local time, a local date-time or an offset date-time;
@@ -476,7 +491,7 @@ A FRED value is one of:
 - a tagged value: a name, metadata (an object) and a value.
 
 Syntax choices do not change the data: commas, comments, quoting of keys,
-raw or quoted strings
+raw or quoted strings, digit separators and integer bases
 and the case of `T` and `Z` carry no meaning. `.None` and `None null`
 are the same value, and so are `a () 1` and `a 1`.
 
@@ -561,6 +576,7 @@ FRED files use the extension `.fred`. A media type is not yet assigned.
 | `NaN`, `Infinity` | still invalid; FRED writes `nan`, `inf` |
 | `{'a': 1}` | still invalid |
 | `/* x */ 1` | still invalid |
+| `[0x1]` | valid: integer bases |
 | `[01]`, `[.5]`, `[+1]` | still invalid |
 
 Every case in `test-suite/json/` that JSON rejects but FRED accepts is

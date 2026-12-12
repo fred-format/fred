@@ -28,7 +28,7 @@ and `FredDecodeError` (a `ValueError` with `msg`, `doc`, `pos`, `lineno`,
 |---|---|
 | object, array | `dict`, `list` (tuples encode as arrays) |
 | string, raw string | `str` |
-| integer | `int` |
+| integer (`1_000`, `0xFF`, `0o755`, `0b1010`) | `int` |
 | number with fraction or exponent | `float`, or `Decimal` with `Config(decimal=True)` |
 | `inf`, `-inf`, `nan` | `float` (or `Decimal`) infinities and NaN |
 | `true`, `false`, `null` | `True`, `False`, `None` |

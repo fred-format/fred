@@ -34,6 +34,7 @@ What FRED adds to JSON, each with its decision record in `dev/adr/`:
 | `inf`, `-inf`, `nan` | `[inf -inf nan]` | 0008 |
 | raw strings, multiline | `` `\d+` ``, ```` ```...``` ```` | 0009 |
 | standard tags | `@ref "/a"`, `.@unset` | 0010 |
+| digit separators, integer bases | `1_000`, `0xFF`, `0o755`, `0b1010` | 0011 |
 
 ADR 0001 states the design principles: a LALR grammar, leniency, and no
 cost for plain JSON in a fast parser (at most 2% on the benchmark corpus).

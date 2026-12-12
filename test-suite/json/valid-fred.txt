@@ -8,3 +8,5 @@ n_object_trailing_comma.json               commas
 n_object_trailing_comment_slash_open.json  comments    # ADR 0002
 n_object_unquoted_key.json                 identifiers # ADR 0003
 n_object_repeated_null_null.json           identifiers # keywords are valid keys
+n_number_hex_1_digit.json                  numbers     # ADR 0011
+n_number_hex_2_digits.json                 numbers
