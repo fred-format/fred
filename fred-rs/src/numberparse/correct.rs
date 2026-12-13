@@ -584,9 +584,10 @@ mod test {
 
     #[test]
     fn infinite_literal() {
-        assert!(to_value_from_str("inf").is_err());
+        // FRED (ADR 0008): `inf` and `-inf` are keywords; other spellings stay errors
+        assert!(to_value_from_str("inf").is_ok());
         assert!(to_value_from_str("Inf").is_err());
-        assert!(to_value_from_str("-inf").is_err());
+        assert!(to_value_from_str("-inf").is_ok());
         assert!(to_value_from_str("-Inf").is_err());
         assert!(to_value_from_str("infinity").is_err());
         assert!(to_value_from_str("Infinity").is_err());
@@ -665,7 +666,8 @@ mod test {
     #[test]
     fn nan() {
         assert!(to_value_from_str("NaN").is_err());
-        assert!(to_value_from_str("nan").is_err());
+        // FRED (ADR 0008): `nan` is a keyword
+        assert!(to_value_from_str("nan").is_ok());
     }
 
     #[test]

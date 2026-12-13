@@ -194,6 +194,21 @@ pub fn is_valid_null_atom(loc: &[u8]) -> bool {
     error == 0
 }
 
+/// FRED (ADR 0008): `inf`, `-inf` or `nan` at the start of `loc`, ended
+/// like any scalar. Reached only where plain JSON has already failed.
+#[cold]
+#[inline(never)]
+fn float_keyword(loc: &[u8]) -> Option<f64> {
+    let (value, len) = match loc {
+        [b'n', b'a', b'n', ..] => (f64::NAN, 3),
+        [b'i', b'n', b'f', ..] => (f64::INFINITY, 3),
+        [b'-', b'i', b'n', b'f', ..] => (f64::NEG_INFINITY, 4),
+        _ => return None,
+    };
+    let end = *loc.get(len)?;
+    (is_not_structural_or_whitespace(end) == 0).then_some(value)
+}
+
 #[derive(Debug)]
 enum State {
     ObjectKey,
@@ -473,6 +488,34 @@ impl<'de> Deserializer<'de> {
                 return Err(Error::new_c(idx, c as char, $t));
             };
         }
+        // FRED (ADR 0008): the float keywords, on the error paths of `null`
+        // and of numbers, and for a value starting with `i`.
+        macro_rules! float_or_fail {
+            ($err:expr_2021) => {{
+                match float_keyword(unsafe { input2.tail(idx) }) {
+                    Some(f) => Node::Static(StaticNode::F64(f)),
+                    None => {
+                        fail!($err);
+                    }
+                }
+            }};
+        }
+        macro_rules! negative_number {
+            () => {{
+                match Self::parse_number(idx, unsafe { input2.tail(0) }, true) {
+                    Ok(n) => Node::Static(n),
+                    Err(e) => match float_keyword(unsafe { input2.tail(idx) }) {
+                        Some(f) => Node::Static(StaticNode::F64(f)),
+                        None => {
+                            unsafe {
+                                res.set_len(r_i);
+                            };
+                            return Err(e);
+                        }
+                    },
+                }
+            }};
+        }
         macro_rules! check_depth {
             () => {
                 if unlikely!(depth >= max_depth) {
@@ -557,12 +600,18 @@ impl<'de> Deserializer<'de> {
                 fail!(ErrorType::TrailingData);
             }
             b'n' => {
-                unsafe {
-                    if !is_valid_null_atom(unsafe { input2.tail(idx) }) {
-                        fail!(ErrorType::ExpectedNull);
-                    }
-                };
-                insert_res!(Node::Static(StaticNode::Null));
+                if is_valid_null_atom(unsafe { input2.tail(idx) }) {
+                    insert_res!(Node::Static(StaticNode::Null));
+                } else {
+                    insert_res!(float_or_fail!(ErrorType::ExpectedNull));
+                }
+                if i == structural_indexes.len() {
+                    success!();
+                }
+                fail!(ErrorType::TrailingData);
+            }
+            b'i' => {
+                insert_res!(float_or_fail!(ErrorType::UnexpectedCharacter));
                 if i == structural_indexes.len() {
                     success!();
                 }
@@ -576,11 +625,7 @@ impl<'de> Deserializer<'de> {
                 fail!(ErrorType::TrailingData);
             }
             b'-' => {
-                insert_res!(Node::Static(s2try!(Self::parse_number(
-                    idx,
-                    unsafe { input2.tail(0) },
-                    true
-                ))));
+                insert_res!(negative_number!());
 
                 if i == structural_indexes.len() {
                     success!();
@@ -636,17 +681,17 @@ impl<'de> Deserializer<'de> {
                         b'n' => {
                             insert_res!(Node::Static(StaticNode::Null));
                             if !is_valid_null_atom(unsafe { input2.tail(idx) }) {
-                                fail!(ErrorType::ExpectedNull);
+                                let node = float_or_fail!(ErrorType::ExpectedNull);
+                                unsafe { res_ptr.add(r_i - 1).write(node) };
                             }
                             object_continue!();
                         }
+                        b'i' => {
+                            insert_res!(float_or_fail!(ErrorType::UnexpectedCharacter));
+                            object_continue!();
+                        }
                         b'-' => {
-                            insert_res!(Node::Static(s2try!(Self::parse_number(
-                                idx,
-                                unsafe { input2.tail(0) },
-                                true,
-                            ))));
-
+                            insert_res!(negative_number!());
                             object_continue!();
                         }
                         b'0'..=b'9' => {
@@ -771,17 +816,17 @@ impl<'de> Deserializer<'de> {
                         b'n' => {
                             insert_res!(Node::Static(StaticNode::Null));
                             if !is_valid_null_atom(unsafe { input2.tail(idx) }) {
-                                fail!(ErrorType::ExpectedNull);
+                                let node = float_or_fail!(ErrorType::ExpectedNull);
+                                unsafe { res_ptr.add(r_i - 1).write(node) };
                             }
                             array_continue!();
                         }
+                        b'i' => {
+                            insert_res!(float_or_fail!(ErrorType::UnexpectedCharacter));
+                            array_continue!();
+                        }
                         b'-' => {
-                            insert_res!(Node::Static(s2try!(Self::parse_number(
-                                idx,
-                                unsafe { input2.tail(0) },
-                                true,
-                            ))));
-
+                            insert_res!(negative_number!());
                             array_continue!();
                         }
                         b'0'..=b'9' => {
