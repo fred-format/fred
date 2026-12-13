@@ -1,0 +1,3 @@
+// Regression (fred-rs, 2026-12-12): objects of up to 32 members kept every
+// repeated key, so this read as {"a": 1, "a": 2}.
+{a: 1, a: 2}

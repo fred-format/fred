@@ -424,12 +424,9 @@ impl<'de> BorrowDeserializer<'de> {
         // element so we eat this
         for _ in 0..len {
             if let Node::String(key) = unsafe { self.0.next_() } {
-                // Hash-backed objects (over 32 keys) dedupe, so repeated keys stay linear.
-                if len > 32 {
-                    res.insert(key.into(), self.parse());
-                } else {
-                    unsafe { res.insert_nocheck(key.into(), self.parse()) };
-                }
+                // FRED (spec section 4): the last of repeated keys wins; upstream kept
+                // every repeated key in objects of up to 32 members.
+                res.insert(key.into(), self.parse());
             } else {
                 unreachable!("parse_map: key not a string");
             }
@@ -486,12 +483,9 @@ impl<'tape, 'de> BorrowSliceDeserializer<'tape, 'de> {
         // element so we eat this
         for _ in 0..len {
             if let Node::String(key) = unsafe { self.next_() } {
-                // Hash-backed objects (over 32 keys) dedupe, so repeated keys stay linear.
-                if len > 32 {
-                    res.insert(key.into(), self.parse());
-                } else {
-                    unsafe { res.insert_nocheck(key.into(), self.parse()) };
-                }
+                // FRED (spec section 4): the last of repeated keys wins; upstream kept
+                // every repeated key in objects of up to 32 members.
+                res.insert(key.into(), self.parse());
             } else {
                 unreachable!("parse_map: key needs to be a string");
             }

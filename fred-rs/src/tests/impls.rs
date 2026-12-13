@@ -25,20 +25,20 @@ fn classification_test_cases<S: Stage1Parse>() {
         let is_ws = matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'/');
         let is_st = matches!(b, b'{' | b'}' | b'[' | b']' | b':' | b',' | b'/');
         assert_eq!(whitespace & structurals != 0, b == b'/', "slash {b:#04x}");
-        // the native tables also mark some bytes >= 0x80 (0xbb, ...) as
-        // structural, as upstream does; harmless while they only occur in strings
-        if b.is_ascii() {
-            assert_eq!(
-                whitespace,
-                if is_ws { !0 } else { 0 },
-                "whitespace {b:#04x}"
-            );
-            assert_eq!(
-                structurals,
-                if is_st { !0 } else { 0 },
-                "structural {b:#04x}"
-            );
-        }
+        // Regression (fred-rs, 2026-12-12): the upstream tables marked some
+        // bytes >= 0x80 (0xbb, 0xbc, ...) as structural in the impls that mask
+        // the low nibble (native, neon, simd128), which split non-ASCII
+        // identifiers such as `über`.
+        assert_eq!(
+            whitespace,
+            if is_ws { !0 } else { 0 },
+            "whitespace {b:#04x}"
+        );
+        assert_eq!(
+            structurals,
+            if is_st { !0 } else { 0 },
+            "structural {b:#04x}"
+        );
     }
 }
 

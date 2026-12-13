@@ -14,10 +14,12 @@ use std::{
 use simd_json::OwnedValue;
 
 /// FRED features (ADRs in `dev/adr/`) implemented by this parser.
-const FEATURES: &[&str] = &["comments", "commas"];
+const FEATURES: &[&str] = &["comments", "commas", "identifiers"];
 
 fn suite(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-suite").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../test-suite")
+        .join(rel)
 }
 
 fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {

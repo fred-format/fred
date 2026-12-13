@@ -32,6 +32,115 @@ pub fn is_valid_true_atom(loc: &[u8]) -> bool {
     error == 0
 }
 
+// FRED (ADR 0003): identifiers, defined by exclusion. Byte classes:
+// a byte that may continue an identifier, one that ends it (whitespace,
+// `/` starting a comment, the structurals and `"`, all validated by stage 1),
+// one that is never in an identifier and cannot end it either, and the lead
+// bytes of the excluded non-ASCII code points, checked one by one.
+const ID_CONTINUE: u8 = 0;
+const ID_END: u8 = 1;
+const ID_BAD: u8 = 2;
+const ID_CHECK: u8 = 3;
+
+const fn identifier_classes() -> [u8; 256] {
+    let mut t = [ID_CONTINUE; 256];
+    let mut b = 0;
+    while b < 0x21 {
+        t[b] = ID_BAD; // C0 controls and space
+        b += 1;
+    }
+    t[b' ' as usize] = ID_END;
+    t[b'\t' as usize] = ID_END;
+    t[b'\n' as usize] = ID_END;
+    t[b'\r' as usize] = ID_END;
+    t[0x7f] = ID_BAD;
+    let ends = b"{}[]:,\"/";
+    let mut i = 0;
+    while i < ends.len() {
+        t[ends[i] as usize] = ID_END;
+        i += 1;
+    }
+    let bad = b"'()=;*\\`";
+    let mut i = 0;
+    while i < bad.len() {
+        t[bad[i] as usize] = ID_BAD;
+        i += 1;
+    }
+    // C2: U+0080..U+00A0; E1: U+1680; E2: U+2000..U+200B, U+2028, U+2029,
+    // U+202F, U+205F; E3: U+3000; EF: U+FEFF
+    t[0xc2] = ID_CHECK;
+    t[0xe1] = ID_CHECK;
+    t[0xe2] = ID_CHECK;
+    t[0xe3] = ID_CHECK;
+    t[0xef] = ID_CHECK;
+    t
+}
+
+const IDENTIFIER_CLASSES: [u8; 256] = identifier_classes();
+
+// Bytes that may continue an identifier but not start one: digits, `+ - .`
+// and the reserved sigils (ADR 0003; `@` may start one). A table, not a
+// `match`, which compiles to a jump table that mispredicts on every key.
+const fn identifier_starts() -> [bool; 256] {
+    let mut t = [false; 256];
+    let mut b = 0;
+    while b < 256 {
+        t[b] = IDENTIFIER_CLASSES[b] != ID_END && IDENTIFIER_CLASSES[b] != ID_BAD;
+        b += 1;
+    }
+    let not_first = b"0123456789+-.#$!?&|<>~%^";
+    let mut i = 0;
+    while i < not_first.len() {
+        t[not_first[i] as usize] = false;
+        i += 1;
+    }
+    t
+}
+
+static IDENTIFIER_STARTS: [bool; 256] = identifier_starts();
+
+// Whether the UTF-8 sequence that starts with `b0` (an `ID_CHECK` byte) is
+// one of the excluded code points. The input is valid UTF-8 (stage 1), so
+// the continuation bytes exist.
+#[cfg_attr(not(feature = "no-inline"), inline)]
+fn is_excluded_non_ascii(b0: u8, b1: u8, b2: u8) -> bool {
+    match b0 {
+        0xc2 => b1 <= 0xa0,
+        0xe1 => b1 == 0x9a && b2 == 0x80,
+        0xe2 => {
+            (b1 == 0x80 && (b2 <= 0x8b || matches!(b2, 0xa8 | 0xa9 | 0xaf)))
+                || (b1 == 0x81 && b2 == 0x9f)
+        }
+        0xe3 => b1 == 0x80 && b2 == 0x80,
+        0xef => b1 == 0xbb && b2 == 0xbf,
+        _ => false,
+    }
+}
+
+/// Length of the identifier that starts at `idx` (FRED, ADR 0003).
+///
+/// # Safety
+///
+/// `idx` is a structural index of `input`, which is padded with spaces, so
+/// the scan stops inside the view.
+#[inline(never)]
+unsafe fn identifier_len(input: InputView, idx: usize) -> std::result::Result<usize, ErrorType> {
+    let at = |i: usize| unsafe { input.get_kinda_unchecked(i) };
+    if !IDENTIFIER_STARTS[at(idx) as usize] {
+        return Err(ErrorType::ExpectedObjectKey);
+    }
+    let mut end = idx;
+    loop {
+        let b = at(end);
+        match IDENTIFIER_CLASSES[b as usize] {
+            ID_CONTINUE => end += 1,
+            ID_END => return Ok(end - idx),
+            ID_CHECK if !is_excluded_non_ascii(b, at(end + 1), at(end + 2)) => end += 1,
+            _ => return Err(ErrorType::ExpectedObjectKey),
+        }
+    }
+}
+
 macro_rules! get {
     ($a:expr_2021, $i:expr_2021) => {{ unsafe { $a.get_kinda_unchecked($i) } }};
 }
@@ -212,6 +321,26 @@ impl<'de> Deserializer<'de> {
             }};
         }
 
+        // FRED (ADR 0003): an identifier key is a slice of the input, with
+        // nothing to unescape.
+        macro_rules! insert_identifier {
+            () => {{
+                let len = match unsafe { identifier_len(input2, idx) } {
+                    Ok(len) => len,
+                    Err(e) => {
+                        fail!(e);
+                    }
+                };
+                let s: &'de str = unsafe {
+                    std::str::from_utf8_unchecked(std::slice::from_raw_parts(
+                        input_ptr.add(idx),
+                        len,
+                    ))
+                };
+                insert_res!(Node::String(s));
+            }};
+        }
+
         macro_rules! insert_str {
             () => {{
                 #[cfg(all(
@@ -272,7 +401,8 @@ impl<'de> Deserializer<'de> {
                             cnt -= 1;
                             goto!(ScopeEnd);
                         }
-                        fail!(ErrorType::ExpectedObjectKey);
+                        insert_identifier!();
+                        goto!(ObjectKey);
                     }
                     b'}' => {
                         goto!(ScopeEnd);
@@ -284,7 +414,9 @@ impl<'de> Deserializer<'de> {
                         goto!(ObjectKey);
                     }
                     _ => {
-                        fail!(ErrorType::ExpectedObjectContent);
+                        cnt += 1;
+                        insert_identifier!();
+                        goto!(ObjectKey);
                     }
                 }
             }};
@@ -314,7 +446,8 @@ impl<'de> Deserializer<'de> {
                         goto!(ScopeEnd);
                     }
                     _c => {
-                        fail!(ErrorType::ExpectedObjectContent);
+                        insert_identifier!();
+                        goto!(ObjectKey)
                     }
                 }
             }};
@@ -374,7 +507,8 @@ impl<'de> Deserializer<'de> {
                         state = State::ScopeEnd;
                     }
                     _c => {
-                        fail!(ErrorType::ExpectedObjectContent);
+                        insert_identifier!();
+                        state = State::ObjectKey;
                     }
                 }
             }
