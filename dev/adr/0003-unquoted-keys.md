@@ -84,3 +84,67 @@ branch.
   boundaries in the Rust tests.
 - No regression on the pure-JSON corpus. Cost measured on the corpus with
   every possible key unquoted.
+
+## Results
+
+`perf stat` (user-space cycles, median of 3 interleaved rounds, `to_tape`
+pinned to one core, unpinned machine), throughput change of identifiers
+alone (against `66847ef`, comments and commas). The variant corpus is
+`bench/nokeyquotes.py`: the quotes of every key that is a valid
+identifier become spaces, so files keep their size; it is compared with
+the original corpus parsed by the old commit.
+
+| file | JSON corpus | corpus without key quotes |
+|---|---|---|
+| apache_builds | +1.2% | +11.5% |
+| canada | -1.6% | -0.9% |
+| citm_catalog | +0.5% | -0.4% |
+| event_stacktrace_10kb | +0.7% | +0.9% |
+| github_events | -4.1% | +1.9% |
+| log | +0.2% | +0.3% |
+| twitter | -0.7% | -9.2% |
+
+On the JSON corpus, instructions grow by 0.0 to 0.9%; the cycle changes
+are noise (github_events, at -4.1%, has +0.8% instructions, and another
+run gave +0.4%). Pure JSON never takes the identifier branch.
+
+Without key quotes, the cost is about 60 instructions per key on twitter
+(+18%), with fewer branch misses than the quoted keys. The scalar scan
+costs about 6 instructions per byte, where `parse_str` checks 32 bytes
+with SIMD. An SSE2 fast path (16 bytes, compare and mask) did not help,
+since the keys are short and the compares cost as much as the scan. A
+`match` on the first byte compiled to a jump table; a lookup table
+replaced it.
+
+Nightly benchmark of 2026-12-12 (`.r2/reports/bench-2026-12-12-1721.md`,
+3 rounds, criterion bench profile, no LTO) disagrees on pure JSON.
+Throughput against upstream, and the step from the previous commit
+(`5ac7041`):
+
+| file | JSON, cumulative | JSON, step | without key quotes, cumulative |
+|---|---|---|---|
+| apache_builds | -5.46% | -2.5 | +5.09% |
+| canada | -1.22% | -0.9 | -0.94% |
+| citm_catalog | -3.01% | -1.2 | -4.14% |
+| event_stacktrace_10kb | -3.89% | -1.4 | -3.40% |
+| github_events | -5.09% | -1.7 | -3.50% |
+| log | -5.62% | -2.2 | -3.96% |
+| twitter | -5.00% | -1.4 | -12.15% |
+
+The pinned `perf stat` rerun (5 rounds, LTO) found no slowdown on the same
+files: +0.9% instructions, fewer branch misses, cycles -0.5 to +0.3%. In
+the nightly, `11bbfda`, which does not touch `to_tape`, moved 1.2 to 1.8
+points, so steps of that size there are within the noise of code layout.
+Pure JSON does not run the new code, so nothing was cut from it.
+
+Accepted as is on 2026-12-13; an optimization sweep over the stage 2
+code comes later.
+
+The tests turned up two upstream behaviors, now fixed, each with a case
+in `test-suite/fred/`:
+
+- objects of up to 32 members kept every repeated key, against section
+  4 of the spec (`identifiers-repeated-key-last-wins`);
+- the native, neon and simd128 stage 1 classified some bytes >= 0x80
+  (0xbb and 0xbc, in `û` and `ü`) as structural, which split non-ASCII
+  identifiers (`identifiers-umlaut-and-circumflex`).
