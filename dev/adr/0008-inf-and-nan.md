@@ -63,3 +63,27 @@ All three are error paths in plain JSON: `nan` fails the `null` check,
 - `test-suite/fred/*/floats-*` pass; the JSONTestSuite `NaN`/`Infinity`
   cases stay invalid.
 - No regression on the pure-JSON corpus.
+
+## Results
+
+fred-rs reads the keywords only on those error paths, through a cold
+function. `perf stat` on the JSON corpus (user-space, median of 5
+interleaved rounds, pinned to one core, machine under load), change
+against `b7334bb` (identifiers):
+
+| file | cycles | instructions |
+|---|---|---|
+| apache_builds | +0.07% | -0.86% |
+| canada | -0.23% | +0.87% |
+| citm_catalog | -2.26% | -1.54% |
+| event_stacktrace_10kb | +0.58% | +0.04% |
+| github_events | -0.24% | -0.45% |
+| log | +0.32% | +0.34% |
+| twitter | -1.14% | -1.05% |
+
+All within noise; the instruction changes come from code layout. No
+corpus variant: the corpus has no non-finite floats.
+
+Three cases that also need tags (`floats-tagged`, `floats-in-meta`,
+`floats-prefix-names`) moved to the `tags-` prefix, since tags come
+after floats in the implementation order.

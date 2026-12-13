@@ -11,10 +11,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use simd_json::OwnedValue;
+use simd_json::{OwnedValue, StaticNode};
 
 /// FRED features (ADRs in `dev/adr/`) implemented by this parser.
-const FEATURES: &[&str] = &["comments", "commas", "identifiers"];
+const FEATURES: &[&str] = &["comments", "commas", "identifiers", "floats"];
 
 fn suite(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -39,6 +39,34 @@ fn name(path: &Path) -> String {
 fn parse(path: &Path) -> Result<OwnedValue, simd_json::Error> {
     let mut bytes = fs::read(path).unwrap();
     simd_json::to_owned_value(&mut bytes)
+}
+
+/// Writes the non-finite floats the way the expected JSON of the FRED suite
+/// does (`{"$float": "nan"}`), so NaN compares equal.
+fn as_expected_json(v: OwnedValue) -> OwnedValue {
+    match v {
+        OwnedValue::Static(StaticNode::F64(f)) if !f.is_finite() => {
+            let text = if f.is_nan() {
+                "nan"
+            } else if f > 0.0 {
+                "inf"
+            } else {
+                "-inf"
+            };
+            let mut obj = simd_json::owned::Object::new();
+            obj.insert("$float".into(), OwnedValue::from(text));
+            OwnedValue::from(obj)
+        }
+        OwnedValue::Array(a) => {
+            OwnedValue::Array(Box::new(a.into_iter().map(as_expected_json).collect()))
+        }
+        OwnedValue::Object(o) => OwnedValue::from(
+            o.into_iter()
+                .map(|(k, v)| (k, as_expected_json(v)))
+                .collect::<simd_json::owned::Object>(),
+        ),
+        v => v,
+    }
 }
 
 /// `n_` files that are valid FRED, with the feature that makes them valid.
@@ -96,6 +124,7 @@ fn fred_suite() {
             }
             match (kind, parse(&path)) {
                 ("valid", Ok(got)) => {
+                    let got = as_expected_json(got);
                     let mut want = fs::read(path.with_extension("json")).unwrap();
                     let want = simd_json::to_owned_value(&mut want).unwrap();
                     if got != want {
