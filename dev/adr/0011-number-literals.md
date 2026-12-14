@@ -67,3 +67,33 @@ same change.
 - `test-suite/fred/*/numbers-*` pass; JSONTestSuite `n_number_hex_*`
   become valid and are listed in `test-suite/json/valid-fred.txt`.
 - No regression on the pure-JSON corpus.
+
+## Results
+
+In fred-rs, `parse_number` is an outlined wrapper: the JSON number parser
+inlined, then a cold `fred_number` on its error path. `fred_number` tries
+`-inf` (ADR 0008), the bases, and the separators, which it removes before
+handing the plain number back to `parse_number`, so the node is the one
+JSON gives. Integers above `u64::MAX` written in a base are errors.
+
+`perf stat` on the JSON corpus (user-space, median of 5 interleaved
+rounds, pinned to one core, machine under load), change against
+`3781dc7` (floats):
+
+| file | cycles | instructions |
+|---|---|---|
+| apache_builds | -0.22% | +0.26% |
+| canada | -1.73% | -0.35% |
+| citm_catalog | -0.66% | +0.68% |
+| event_stacktrace_10kb | -1.31% | +0.07% |
+| github_events | -0.95% | +0.38% |
+| log | -0.93% | +0.31% |
+| twitter | -0.04% | +0.47% |
+
+The placement matters. A `match` around the call in `build_tape` cost
+1.2-1.9% instructions and up to 3% branches on every file. Calling the
+inlined JSON parser from `fred_number` too made LLVM outline
+`f64_from_parts`, +6.8% instructions on canada.
+
+No corpus variant: the corpus has no separators or bases, and they only
+run on a cold path.
