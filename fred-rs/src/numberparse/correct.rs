@@ -51,6 +51,7 @@ fn multiply_as_u128(a: u64, b: u64) -> (u64, u64) {
 }
 
 impl Deserializer<'_> {
+    /// The JSON number grammar; `parse_number` (stage 2) adds the FRED forms.
     #[cfg_attr(not(feature = "no-inline"), inline)]
     #[allow(
         unused_unsafe,
@@ -58,7 +59,7 @@ impl Deserializer<'_> {
         clippy::cast_possible_truncation,
         clippy::too_many_lines
     )]
-    pub(crate) fn parse_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
+    pub(crate) fn parse_json_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
         let start_idx = idx;
         let mut idx = idx;
         if negative {

@@ -291,6 +291,17 @@ impl<'de> Deserializer<'de> {
         plain.resize(plain.len() + crate::SIMDJSON_PADDING, b' ');
         Self::parse_number(0, &plain, negative).ok()
     }
+
+    /// A number: the JSON grammar, then the FRED forms (`fred_number`) on
+    /// its error path, so stage 2 keeps the single call and the single
+    /// error check of plain JSON.
+    #[inline(never)]
+    pub(crate) fn parse_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
+        match Self::parse_json_number(idx, buf, negative) {
+            Ok(n) => Ok(n),
+            Err(e) => Self::fred_number(idx, buf, negative).ok_or(e),
+        }
+    }
     #[cfg_attr(not(feature = "no-inline"), inline)]
     #[allow(
         clippy::cognitive_complexity,
@@ -569,20 +580,13 @@ impl<'de> Deserializer<'de> {
             }};
         }
         macro_rules! number {
-            ($negative:expr_2021) => {{
-                match Self::parse_number(idx, unsafe { input2.tail(0) }, $negative) {
-                    Ok(n) => Node::Static(n),
-                    Err(e) => match Self::fred_number(idx, unsafe { input2.tail(0) }, $negative) {
-                        Some(n) => Node::Static(n),
-                        None => {
-                            unsafe {
-                                res.set_len(r_i);
-                            };
-                            return Err(e);
-                        }
-                    },
-                }
-            }};
+            ($negative:expr_2021) => {
+                Node::Static(s2try!(Self::parse_number(
+                    idx,
+                    unsafe { input2.tail(0) },
+                    $negative
+                )))
+            };
         }
         macro_rules! check_depth {
             () => {

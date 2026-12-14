@@ -352,6 +352,7 @@ impl Deserializer<'_> {
 
     // parse the number at buf + offset
     // define JSON_TEST_NUMBERS for unit testing
+    /// The JSON number grammar; `parse_number` (stage 2) adds the FRED forms.
     #[cfg_attr(not(feature = "no-inline"), inline)]
     #[allow(
         clippy::cast_possible_truncation,
@@ -360,7 +361,7 @@ impl Deserializer<'_> {
         clippy::cast_possible_wrap,
         clippy::too_many_lines
     )]
-    pub(crate) fn parse_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
+    pub(crate) fn parse_json_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
         let buf = unsafe { buf.get_kinda_unchecked(idx..) };
         let mut byte_count = usize::from(negative);
         let mut ignore_count: u8 = 0;
