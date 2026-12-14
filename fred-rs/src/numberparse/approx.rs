@@ -352,6 +352,7 @@ impl Deserializer<'_> {
 
     // parse the number at buf + offset
     // define JSON_TEST_NUMBERS for unit testing
+    /// The JSON number grammar; `parse_number` (stage 2) adds the FRED forms.
     #[cfg_attr(not(feature = "no-inline"), inline)]
     #[allow(
         clippy::cast_possible_truncation,
@@ -360,7 +361,7 @@ impl Deserializer<'_> {
         clippy::cast_possible_wrap,
         clippy::too_many_lines
     )]
-    pub(crate) fn parse_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
+    pub(crate) fn parse_json_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
         let buf = unsafe { buf.get_kinda_unchecked(idx..) };
         let mut byte_count = usize::from(negative);
         let mut ignore_count: u8 = 0;
@@ -692,8 +693,9 @@ mod test {
         assert!(to_value_from_str("1a").is_err());
         assert!(to_value_from_str("[123a]").is_err());
         assert!(to_value_from_str("[1a]").is_err());
-        // digit separators (e.g. Rust's `1_000`) are not valid JSON
-        assert!(to_value_from_str("1_000").is_err());
+        // FRED (ADR 0011): digit separators go between two digits
+        assert!(to_value_from_str("1_000").is_ok());
+        assert!(to_value_from_str("1_").is_err());
     }
 
     #[test]
@@ -712,12 +714,13 @@ mod test {
 
     #[test]
     fn int_zero_prefix() {
-        // A `0` followed by a base prefix (hex/binary/octal) is not valid JSON.
-        assert!(to_value_from_str("0x1").is_err());
+        // FRED (ADR 0011): lowercase base prefixes write integers
+        assert!(to_value_from_str("0x1").is_ok());
         assert!(to_value_from_str("0X1").is_err());
-        assert!(to_value_from_str("0b1").is_err());
-        assert!(to_value_from_str("0o1").is_err());
-        assert!(to_value_from_str("[0x1]").is_err());
+        assert!(to_value_from_str("0b1").is_ok());
+        assert!(to_value_from_str("0o1").is_ok());
+        assert!(to_value_from_str("[0x1]").is_ok());
+        assert!(to_value_from_str("-0x1").is_err());
     }
 
     #[test]

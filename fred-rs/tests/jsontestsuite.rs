@@ -14,7 +14,7 @@ use std::{
 use simd_json::{OwnedValue, StaticNode};
 
 /// FRED features (ADRs in `dev/adr/`) implemented by this parser.
-const FEATURES: &[&str] = &["comments", "commas", "identifiers", "floats"];
+const FEATURES: &[&str] = &["comments", "commas", "identifiers", "floats", "numbers"];
 
 fn suite(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
