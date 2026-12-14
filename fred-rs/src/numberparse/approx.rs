@@ -692,8 +692,9 @@ mod test {
         assert!(to_value_from_str("1a").is_err());
         assert!(to_value_from_str("[123a]").is_err());
         assert!(to_value_from_str("[1a]").is_err());
-        // digit separators (e.g. Rust's `1_000`) are not valid JSON
-        assert!(to_value_from_str("1_000").is_err());
+        // FRED (ADR 0011): digit separators go between two digits
+        assert!(to_value_from_str("1_000").is_ok());
+        assert!(to_value_from_str("1_").is_err());
     }
 
     #[test]
@@ -712,12 +713,13 @@ mod test {
 
     #[test]
     fn int_zero_prefix() {
-        // A `0` followed by a base prefix (hex/binary/octal) is not valid JSON.
-        assert!(to_value_from_str("0x1").is_err());
+        // FRED (ADR 0011): lowercase base prefixes write integers
+        assert!(to_value_from_str("0x1").is_ok());
         assert!(to_value_from_str("0X1").is_err());
-        assert!(to_value_from_str("0b1").is_err());
-        assert!(to_value_from_str("0o1").is_err());
-        assert!(to_value_from_str("[0x1]").is_err());
+        assert!(to_value_from_str("0b1").is_ok());
+        assert!(to_value_from_str("0o1").is_ok());
+        assert!(to_value_from_str("[0x1]").is_ok());
+        assert!(to_value_from_str("-0x1").is_err());
     }
 
     #[test]

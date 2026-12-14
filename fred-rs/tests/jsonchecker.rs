@@ -94,7 +94,7 @@ fail!(fail10);
 fail!(fail11);
 fail!(fail12);
 fail!(fail13);
-fail!(fail14);
+valid_fred!(fail14); // FRED: hex number (ADR 0011)
 fail!(fail15);
 fail!(fail16);
 fail!(fail17);

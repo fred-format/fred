@@ -209,6 +209,30 @@ fn float_keyword(loc: &[u8]) -> Option<f64> {
     (is_not_structural_or_whitespace(end) == 0).then_some(value)
 }
 
+/// FRED (ADR 0011): digits of an integer in `radix`, with `_` allowed
+/// between two digits. `None` when there is no digit, a misplaced `_`, a
+/// digit out of the base or a value above `u64::MAX`.
+fn radix_integer(digits: &[u8], radix: u32) -> Option<u64> {
+    let is_digit = |b: u8| char::from(b).is_digit(radix);
+    let mut value: u64 = 0;
+    let mut after_digit = false;
+    for (i, &b) in digits.iter().enumerate() {
+        if b == b'_' {
+            if !after_digit || !digits.get(i + 1).is_some_and(|&d| is_digit(d)) {
+                return None;
+            }
+            after_digit = false;
+            continue;
+        }
+        let d = char::from(b).to_digit(radix)?;
+        value = value
+            .checked_mul(u64::from(radix))?
+            .checked_add(u64::from(d))?;
+        after_digit = true;
+    }
+    after_digit.then_some(value)
+}
+
 #[derive(Debug)]
 enum State {
     ObjectKey,
@@ -223,6 +247,50 @@ pub(crate) enum StackState {
 }
 
 impl<'de> Deserializer<'de> {
+    /// FRED: a number token that the JSON number parser rejected. Tries the
+    /// float keyword `-inf` (ADR 0008), the `0x`, `0o` and `0b` integers and
+    /// digit separators (ADR 0011). Separators are removed and the plain
+    /// number goes back to `parse_number`, so the node is the one JSON gives.
+    #[cold]
+    #[inline(never)]
+    fn fred_number(idx: usize, buf: &[u8], negative: bool) -> Option<StaticNode> {
+        let tail = buf.get(idx..)?;
+        if negative && let Some(f) = float_keyword(tail) {
+            return Some(StaticNode::F64(f));
+        }
+        let len = tail
+            .iter()
+            .position(|&b| is_not_structural_or_whitespace(b) == 0)?;
+        let token = &tail[..len];
+        if !negative {
+            let radix = match token {
+                [b'0', b'x', ..] => 16,
+                [b'0', b'o', ..] => 8,
+                [b'0', b'b', ..] => 2,
+                _ => 0,
+            };
+            if radix != 0 {
+                return radix_integer(&token[2..], radix).map(StaticNode::U64);
+            }
+        }
+        let mut plain = Vec::with_capacity(len + crate::SIMDJSON_PADDING);
+        for (i, &b) in token.iter().enumerate() {
+            if b == b'_' {
+                let digit_before = i > 0 && token[i - 1].is_ascii_digit();
+                let digit_after = token.get(i + 1).is_some_and(u8::is_ascii_digit);
+                if !(digit_before && digit_after) {
+                    return None;
+                }
+            } else {
+                plain.push(b);
+            }
+        }
+        if plain.len() == len {
+            return None; // no separator: the JSON error stands
+        }
+        plain.resize(plain.len() + crate::SIMDJSON_PADDING, b' ');
+        Self::parse_number(0, &plain, negative).ok()
+    }
     #[cfg_attr(not(feature = "no-inline"), inline)]
     #[allow(
         clippy::cognitive_complexity,
@@ -500,12 +568,12 @@ impl<'de> Deserializer<'de> {
                 }
             }};
         }
-        macro_rules! negative_number {
-            () => {{
-                match Self::parse_number(idx, unsafe { input2.tail(0) }, true) {
+        macro_rules! number {
+            ($negative:expr_2021) => {{
+                match Self::parse_number(idx, unsafe { input2.tail(0) }, $negative) {
                     Ok(n) => Node::Static(n),
-                    Err(e) => match float_keyword(unsafe { input2.tail(idx) }) {
-                        Some(f) => Node::Static(StaticNode::F64(f)),
+                    Err(e) => match Self::fred_number(idx, unsafe { input2.tail(0) }, $negative) {
+                        Some(n) => Node::Static(n),
                         None => {
                             unsafe {
                                 res.set_len(r_i);
@@ -625,7 +693,7 @@ impl<'de> Deserializer<'de> {
                 fail!(ErrorType::TrailingData);
             }
             b'-' => {
-                insert_res!(negative_number!());
+                insert_res!(number!(true));
 
                 if i == structural_indexes.len() {
                     success!();
@@ -633,11 +701,7 @@ impl<'de> Deserializer<'de> {
                 fail!(ErrorType::TrailingData);
             }
             b'0'..=b'9' => {
-                insert_res!(Node::Static(s2try!(Self::parse_number(
-                    idx,
-                    unsafe { input2.tail(0) },
-                    false
-                ))));
+                insert_res!(number!(false));
 
                 if i == structural_indexes.len() {
                     success!();
@@ -691,15 +755,11 @@ impl<'de> Deserializer<'de> {
                             object_continue!();
                         }
                         b'-' => {
-                            insert_res!(negative_number!());
+                            insert_res!(number!(true));
                             object_continue!();
                         }
                         b'0'..=b'9' => {
-                            insert_res!(Node::Static(s2try!(Self::parse_number(
-                                idx,
-                                unsafe { input2.tail(0) },
-                                false,
-                            ))));
+                            insert_res!(number!(false));
 
                             object_continue!();
                         }
@@ -826,15 +886,11 @@ impl<'de> Deserializer<'de> {
                             array_continue!();
                         }
                         b'-' => {
-                            insert_res!(negative_number!());
+                            insert_res!(number!(true));
                             array_continue!();
                         }
                         b'0'..=b'9' => {
-                            insert_res!(Node::Static(s2try!(Self::parse_number(
-                                idx,
-                                unsafe { input2.tail(0) },
-                                false,
-                            ))));
+                            insert_res!(number!(false));
 
                             array_continue!();
                         }
