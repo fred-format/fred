@@ -423,3 +423,27 @@ fn randomized_equivalence_with_fill_tape() {
         }
     }
 }
+
+/// FRED (ADR 0007): bytes decode in place over their own text, which the
+/// padded entry point shares with the next row.
+#[test]
+fn bytes_match_fill_tape() {
+    let docs: &[&[u8]] = &[
+        br#"#"aGVsbG8=""#,
+        br#"#"YQ""#,
+        b"#\"aGVs\n bG8=\"",
+        br#"[#"YQ==" #"YWI=" "s"]"#,
+        br#"{a: #"YWJj"}"#,
+        br#"#"YQ==" 1"#,
+    ];
+    assert_matches_fill_tape(docs);
+    let got = parse_rows(docs);
+    for (doc, got) in docs.iter().zip(got) {
+        assert_eq!(
+            got,
+            parse_reference(doc),
+            "{}",
+            String::from_utf8_lossy(doc)
+        );
+    }
+}

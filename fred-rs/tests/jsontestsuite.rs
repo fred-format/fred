@@ -21,6 +21,7 @@ const FEATURES: &[&str] = &[
     "floats",
     "numbers",
     "dates",
+    "bytes",
 ];
 
 fn suite(rel: &str) -> PathBuf {
@@ -48,9 +49,7 @@ fn parse(path: &Path) -> Result<OwnedValue, simd_json::Error> {
     simd_json::to_owned_value(&mut bytes)
 }
 
-/// Writes the non-finite floats the way the expected JSON of the FRED suite
-/// does (`{"$float": "nan"}`), so NaN compares equal.
-/// Turns the date envelopes of an expected JSON (`{"$date": "..."}`) into
+/// Turns the date and bytes envelopes of an expected JSON (`{"$date": "..."}`) into
 /// values, parsing the text with the parser under test. The text keeps the
 /// form it was written in (`14:35:54.830`), so comparing values, not text,
 /// ignores the spelling.
@@ -60,6 +59,10 @@ fn from_expected_json(v: OwnedValue) -> OwnedValue {
             let (key, value) = o.iter().next().unwrap();
             if let ("$date" | "$time" | "$datetime", Some(text)) = (key.as_str(), value.as_str()) {
                 let mut bytes: Vec<u8> = text.as_bytes().to_vec();
+                return simd_json::to_owned_value(&mut bytes).unwrap();
+            }
+            if let ("$bytes", Some(text)) = (key.as_str(), value.as_str()) {
+                let mut bytes: Vec<u8> = format!("#\"{text}\"").into_bytes();
                 return simd_json::to_owned_value(&mut bytes).unwrap();
             }
             OwnedValue::Object(Box::new(
@@ -80,6 +83,8 @@ fn from_expected_json(v: OwnedValue) -> OwnedValue {
     }
 }
 
+/// Writes the non-finite floats the way the expected JSON of the FRED suite
+/// does (`{"$float": "nan"}`), so NaN compares equal.
 fn as_expected_json(v: OwnedValue) -> OwnedValue {
     match v {
         OwnedValue::Static(StaticNode::F64(f)) if !f.is_finite() => {

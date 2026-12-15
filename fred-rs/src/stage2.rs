@@ -292,6 +292,65 @@ impl<'de> Deserializer<'de> {
         Self::parse_number(0, &plain, negative).ok()
     }
 
+    /// FRED (ADR 0007): the bytes literal `#"..."` at `idx`, decoded in
+    /// place over its own text, and the index of the first structural
+    /// character after it (stage 1 marks the opening quote).
+    #[cold]
+    #[inline(never)]
+    unsafe fn bytes(
+        input: *mut u8,
+        input2: InputView,
+        idx: usize,
+        structural_indexes: &[u32],
+        i: usize,
+    ) -> Result<(Node<'de>, usize)> {
+        let error = || Err(Error::new_c(idx, '#', ErrorType::Syntax));
+        let text = unsafe { input2.tail(idx + 1) };
+        if text.first() != Some(&b'"')
+            || structural_indexes.get(i).map(|&s| s as usize) != Some(idx + 1)
+        {
+            return error();
+        }
+        // Stage 1 checked the string is closed; base64 has no escapes.
+        let Some(len) = text[1..].iter().position(|&c| c == b'"') else {
+            return error();
+        };
+        let Some(n) =
+            (unsafe { crate::fred::base64_decode(text.as_ptr().add(1), len, input.add(idx)) })
+        else {
+            return error();
+        };
+        let decoded = unsafe { std::slice::from_raw_parts(input.add(idx), n) };
+        Ok((Node::Bytes(decoded), i + 1))
+    }
+
+    /// FRED (ADR 0007): when `build_tape` failed with `error`, a document
+    /// that is a single bytes literal; otherwise `error` itself.
+    #[cold]
+    #[inline(never)]
+    pub(crate) unsafe fn root_bytes(
+        error: Error,
+        input: *mut u8,
+        input2: InputView,
+        structural_indexes: &[u32],
+        res: &mut Vec<Node<'de>>,
+    ) -> Result<()> {
+        let Some(&idx) = structural_indexes.first() else {
+            return Err(error);
+        };
+        let idx = idx as usize;
+        if unsafe { input2.get_kinda_unchecked(idx) } != b'#' {
+            return Err(error);
+        }
+        let (node, i) = unsafe { Self::bytes(input, input2, idx, structural_indexes, 1) }?;
+        if i != structural_indexes.len() {
+            return Err(Error::new_c(idx, '#', ErrorType::TrailingData));
+        }
+        res.clear();
+        res.push(node);
+        Ok(())
+    }
+
     /// FRED (ADR 0007): the temporal literal at `idx`, and the index of the
     /// first structural character after it (stage 1 marks the `:` and the
     /// digits after it as structural). When it is not a temporal literal,
@@ -456,6 +515,14 @@ impl<'de> Deserializer<'de> {
         // FRED (ADR 0007): the temporal literal at `idx`, skipping the
         // structural characters inside it. On failure, report the number
         // error if it is not a number either.
+        macro_rules! bytes {
+            () => {{
+                let (node, next) =
+                    s2try!(unsafe { Self::bytes(input_ptr, input2, idx, structural_indexes, i) });
+                insert_res!(node);
+                i = next;
+            }};
+        }
         macro_rules! temporal {
             () => {{
                 let (node, next) = s2try!(Self::temporal(input2, idx, structural_indexes, i));
@@ -820,6 +887,10 @@ impl<'de> Deserializer<'de> {
                 }
                 fail!(ErrorType::TrailingData);
             }
+            // FRED (ADR 0007): bytes
+            // FRED (ADR 0007): a bytes literal at the root is handled by
+            // `root_bytes`, on the error path of the callers: any code here
+            // moved the branches of the whole function by up to 3%.
             _ => {
                 fail!();
             }
@@ -905,7 +976,12 @@ impl<'de> Deserializer<'de> {
                             cnt = 1;
                             array_begin!();
                         }
+                        // FRED (ADR 0007): bytes
                         _c => {
+                            if c == b'#' {
+                                bytes!();
+                                object_continue!();
+                            }
                             fail!();
                         }
                     }
@@ -1051,7 +1127,12 @@ impl<'de> Deserializer<'de> {
                             time!();
                             array_continue!();
                         }
+                        // FRED (ADR 0007): bytes
                         _c => {
+                            if c == b'#' {
+                                bytes!();
+                                array_continue!();
+                            }
                             fail!();
                         }
                     }

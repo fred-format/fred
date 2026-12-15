@@ -303,6 +303,120 @@ pub(crate) fn parse_temporal(s: &[u8]) -> Option<(crate::Node<'static>, usize)> 
     }
 }
 
+/// The value of a base64 character (RFC 4648 standard alphabet), or one of
+/// the markers below.
+const B64_SPACE: u8 = 64;
+const B64_PAD: u8 = 65;
+const B64_BAD: u8 = 66;
+#[allow(clippy::cast_possible_truncation)] // i < 64
+const BASE64_VALUES: [u8; 256] = {
+    let mut t = [B64_BAD; 256];
+    let mut i = 0;
+    while i < 64 {
+        t[BASE64[i] as usize] = i as u8;
+        i += 1;
+    }
+    t[b' ' as usize] = B64_SPACE;
+    t[b'\t' as usize] = B64_SPACE;
+    t[b'\n' as usize] = B64_SPACE;
+    t[b'\r' as usize] = B64_SPACE;
+    t[b'=' as usize] = B64_PAD;
+    t
+};
+
+/// Decodes the base64 text of `len` bytes at `src` into `dst` (ADR 0007):
+/// JSON whitespace is ignored, padding is optional but must complete the
+/// last group when present, and unused low bits are ignored. Returns the
+/// number of bytes written.
+///
+/// # Safety
+///
+/// `src` must be valid for `len` reads and `dst` for `len` writes. They may
+/// overlap if `dst <= src`: each byte is written after the input bytes it
+/// comes from were read.
+#[allow(clippy::cast_possible_truncation)] // takes the low byte on purpose
+pub(crate) unsafe fn base64_decode(src: *const u8, len: usize, dst: *mut u8) -> Option<usize> {
+    let mut out = 0;
+    let mut acc: u32 = 0;
+    let mut chars = 0usize;
+    let mut padding = 0usize;
+    for r in 0..len {
+        match BASE64_VALUES[unsafe { src.add(r).read() } as usize] {
+            B64_SPACE => {}
+            B64_PAD => padding += 1,
+            B64_BAD => return None,
+            v => {
+                if padding > 0 {
+                    return None;
+                }
+                acc = (acc << 6) | u32::from(v);
+                chars += 1;
+                if chars.is_multiple_of(4) {
+                    unsafe {
+                        dst.add(out).write((acc >> 16) as u8);
+                        dst.add(out + 1).write((acc >> 8) as u8);
+                        dst.add(out + 2).write(acc as u8);
+                    }
+                    out += 3;
+                    acc = 0;
+                }
+            }
+        }
+    }
+    match (chars % 4, padding) {
+        (0, 0) => {}
+        (2, 0 | 2) => {
+            unsafe { dst.add(out).write((acc >> 4) as u8) };
+            out += 1;
+        }
+        (3, 0 | 1) => {
+            unsafe {
+                dst.add(out).write((acc >> 10) as u8);
+                dst.add(out + 1).write((acc >> 2) as u8);
+            }
+            out += 2;
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
+/// Whether every control character inside a string of `input` is JSON
+/// whitespace inside a bytes literal (`#"..."`, ADR 0007). Stage 1 rejects
+/// any control character inside a string; this scalar pass runs only then.
+#[cold]
+#[inline(never)]
+pub(crate) fn control_chars_only_in_bytes(input: &[u8]) -> bool {
+    let mut i = 0;
+    while i < input.len() {
+        match input[i] {
+            b'"' => {
+                let bytes = i > 0 && input[i - 1] == b'#';
+                i += 1;
+                while i < input.len() && input[i] != b'"' {
+                    match input[i] {
+                        b'\\' => i += 1,
+                        b'\t' | b'\n' | b'\r' if bytes => {}
+                        0..=0x1f => return false,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+            }
+            b'/' if input.get(i + 1) == Some(&b'/') => {
+                while i < input.len() && input[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            // a lone `/`: stage 1 reports it with the same error
+            b'/' => return false,
+            _ => {}
+        }
+        i += 1;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

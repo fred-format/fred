@@ -1155,15 +1155,18 @@ impl<'de> Deserializer<'de> {
         // SAFETY: the pointer spans the caller's exclusive borrow of `input`, which is
         // not used again; reads go through `input_buffer`, a disjoint padded copy.
         unsafe {
+            let ptr = input.as_mut_ptr();
+            let input2 = InputView::from_slice(input_buffer);
             Self::build_tape(
-                input.as_mut_ptr(),
-                InputView::from_slice(input_buffer),
+                ptr,
+                input2,
                 buffer.string_buffer.spare_capacity_mut(),
                 &buffer.structural_indexes,
                 &mut buffer.stage2_stack,
                 buffer.max_depth,
                 tape,
             )
+            .or_else(|e| Self::root_bytes(e, ptr, input2, &buffer.structural_indexes, tape))
         }
     }
 
@@ -1213,6 +1216,7 @@ impl<'de> Deserializer<'de> {
                 buffer.max_depth,
                 tape,
             )
+            .or_else(|e| Self::root_bytes(e, ptr, input2, &buffer.structural_indexes, tape))
         });
         // SAFETY: `len < input.len()`, and the tape borrows only bytes before `len`.
         unsafe { ptr.add(len).write(terminator) };
@@ -1409,7 +1413,9 @@ impl<'de> Deserializer<'de> {
             return Err(ErrorType::Eof);
         }
 
-        if error_mask != 0 {
+        // FRED (ADR 0007): bytes literals may wrap, so whitespace control
+        // characters are allowed in them; a scalar pass sorts it out.
+        if error_mask != 0 && !crate::fred::control_chars_only_in_bytes(input) {
             return Err(ErrorType::Syntax);
         }
 
