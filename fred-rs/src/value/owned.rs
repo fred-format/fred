@@ -84,7 +84,20 @@ pub enum Value {
     Array(Box<Vec<Value>>),
     /// object type
     Object(Box<Object>),
+    /// FRED: a date
+    Date(crate::fred::Date),
+    /// FRED: a time of day
+    Time(crate::fred::Time),
+    /// FRED: a date-time
+    DateTime(crate::fred::DateTime),
+    /// FRED: a byte string
+    Bytes(Box<[u8]>),
+    /// FRED: a tagged value
+    Tagged(Box<Tagged>),
 }
+
+/// FRED: a tagged value of an owned value
+pub type Tagged = crate::fred::Tagged<String, Object, Value>;
 
 impl Value {
     fn as_static(&self) -> Option<StaticNode> {
@@ -142,6 +155,11 @@ impl TypedValue for Value {
             Self::String(_) => ValueType::String,
             Self::Array(_) => ValueType::Array,
             Self::Object(_) => ValueType::Object,
+            Self::Date(_) => ValueType::Custom("date"),
+            Self::Time(_) => ValueType::Custom("time"),
+            Self::DateTime(_) => ValueType::Custom("datetime"),
+            Self::Bytes(_) => ValueType::Custom("bytes"),
+            Self::Tagged(_) => ValueType::Custom("tagged"),
         }
     }
 }
@@ -254,6 +272,11 @@ impl fmt::Display for Value {
             Self::String(s) => write!(f, "{s}"),
             Self::Array(a) => write!(f, "{a:?}"),
             Self::Object(o) => write!(f, "{o:?}"),
+            Self::Date(d) => write!(f, "{d}"),
+            Self::Time(t) => write!(f, "{t}"),
+            Self::DateTime(d) => write!(f, "{d}"),
+            Self::Bytes(b) => write!(f, "#\"{}\"", crate::fred::base64_encode(b)),
+            Self::Tagged(t) => write!(f, "{} {:?} {}", t.name, t.meta, t.value),
         }
     }
 }
@@ -288,6 +311,32 @@ impl IndexMut<usize> for Value {
     }
 }
 
+impl<'de> crate::fred::FredValue<'de> for Value {
+    fn from_date(date: crate::fred::Date) -> Self {
+        Self::Date(date)
+    }
+    fn from_time(time: crate::fred::Time) -> Self {
+        Self::Time(time)
+    }
+    fn from_datetime(datetime: crate::fred::DateTime) -> Self {
+        Self::DateTime(datetime)
+    }
+    fn from_bytes(bytes: &'de [u8]) -> Self {
+        Self::Bytes(bytes.into())
+    }
+    fn tagged(name: &'de str, meta: Option<Self>, value: Self) -> Self {
+        let meta = match meta {
+            Some(Self::Object(o)) => crate::fred::Meta::from_box(o),
+            _ => crate::fred::Meta::empty(),
+        };
+        Self::Tagged(Box::new(Tagged {
+            name: name.to_owned(),
+            meta,
+            value,
+        }))
+    }
+}
+
 impl Default for Value {
     #[cfg_attr(not(feature = "no-inline"), inline)]
     fn default() -> Self {
@@ -310,7 +359,30 @@ impl<'de> OwnedDeserializer<'de> {
             Node::String(s) => Value::from(s),
             Node::Array { len, count: _ } => self.parse_array(len),
             Node::Object { len, count: _ } => self.parse_map(len),
+            Node::Date(d) => Value::Date(d),
+            Node::Time(t) => Value::Time(t),
+            Node::DateTime(d) => Value::DateTime(d),
+            Node::Bytes(b) => Value::Bytes(b.into()),
+            Node::Tag { name, meta, .. } => self.parse_tagged(name, meta),
         }
+    }
+
+    #[cold]
+    fn parse_tagged(&mut self, name: &'de str, meta: bool) -> Value {
+        let meta = if meta {
+            match self.parse() {
+                Value::Object(o) => crate::fred::Meta::from_box(o),
+                _ => unreachable!("tag metadata is an object"),
+            }
+        } else {
+            crate::fred::Meta::empty()
+        };
+        let value = self.parse();
+        Value::Tagged(Box::new(Tagged {
+            name: name.into(),
+            meta,
+            value,
+        }))
     }
 
     #[cfg_attr(not(feature = "no-inline"), inline)]

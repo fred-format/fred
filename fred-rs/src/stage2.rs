@@ -292,6 +292,33 @@ impl<'de> Deserializer<'de> {
         Self::parse_number(0, &plain, negative).ok()
     }
 
+    /// FRED (ADR 0007): the temporal literal at `idx`, and the index of the
+    /// first structural character after it (stage 1 marks the `:` and the
+    /// digits after it as structural). When it is not a temporal literal,
+    /// the error of the number parser, if it fails, or a syntax error.
+    #[cold]
+    #[inline(never)]
+    fn temporal(
+        input: InputView,
+        idx: usize,
+        structural_indexes: &[u32],
+        mut i: usize,
+    ) -> Result<(Node<'static>, usize)> {
+        let Some((node, len)) = crate::fred::parse_temporal(unsafe { input.tail(idx) }) else {
+            Self::parse_number(idx, unsafe { input.tail(0) }, false)?;
+            let c = unsafe { input.get_kinda_unchecked(idx) };
+            return Err(Error::new_c(idx, c as char, ErrorType::Syntax));
+        };
+        let end = idx + len;
+        while structural_indexes
+            .get(i)
+            .is_some_and(|&s| (s as usize) < end)
+        {
+            i += 1;
+        }
+        Ok((node, i))
+    }
+
     /// A number: the JSON grammar, then the FRED forms (`fred_number`) on
     /// its error path, so stage 2 keeps the single call and the single
     /// error check of plain JSON.
@@ -415,6 +442,28 @@ impl<'de> Deserializer<'de> {
             }};
         }
 
+        // FRED (ADR 0007): a time is a number followed by a `:` that stage 1
+        // marks as structural, so it shows up where a value or a key was
+        // expected. Drop the number and parse the literal from its start.
+        macro_rules! time {
+            () => {{
+                cnt -= 1;
+                r_i -= 1;
+                idx = *get!(structural_indexes, i - 2) as usize;
+                temporal!();
+            }};
+        }
+        // FRED (ADR 0007): the temporal literal at `idx`, skipping the
+        // structural characters inside it. On failure, report the number
+        // error if it is not a number either.
+        macro_rules! temporal {
+            () => {{
+                let (node, next) = s2try!(Self::temporal(input2, idx, structural_indexes, i));
+                insert_res!(node);
+                i = next;
+            }};
+        }
+
         // FRED (ADR 0003): an identifier key is a slice of the input, with
         // nothing to unescape.
         macro_rules! insert_identifier {
@@ -425,6 +474,23 @@ impl<'de> Deserializer<'de> {
                         fail!(e);
                     }
                 };
+                insert_identifier!(len);
+            }};
+            (or_time) => {{
+                let len = match unsafe { identifier_len(input2, idx) } {
+                    Ok(len) => len,
+                    Err(e) => {
+                        if c == b':' {
+                            time!();
+                            object_continue!();
+                        }
+                        fail!(e);
+                    }
+                };
+                insert_identifier!(len);
+            }};
+            ($len:ident) => {{
+                let len = $len;
                 let s: &'de str = unsafe {
                     std::str::from_utf8_unchecked(std::slice::from_raw_parts(
                         input_ptr.add(idx),
@@ -480,6 +546,42 @@ impl<'de> Deserializer<'de> {
         }
 
         macro_rules! object_continue {
+            // FRED (ADR 0007): after a number, a `:` where a key should be
+            // starts a time.
+            (number) => {{
+                update_char!();
+                match c {
+                    b',' => {
+                        cnt += 1;
+                        update_char!();
+                        if c == b'"' {
+                            insert_str!();
+                            goto!(ObjectKey);
+                        }
+                        // FRED (ADR 0004): trailing comma
+                        if c == b'}' {
+                            cnt -= 1;
+                            goto!(ScopeEnd);
+                        }
+                        insert_identifier!();
+                        goto!(ObjectKey);
+                    }
+                    b'}' => {
+                        goto!(ScopeEnd);
+                    }
+                    // FRED (ADR 0004): commas are optional
+                    b'"' => {
+                        cnt += 1;
+                        insert_str!();
+                        goto!(ObjectKey);
+                    }
+                    _ => {
+                        cnt += 1;
+                        insert_identifier!(or_time);
+                        goto!(ObjectKey);
+                    }
+                }
+            }};
             () => {{
                 update_char!();
                 match c {
@@ -705,8 +807,14 @@ impl<'de> Deserializer<'de> {
                 fail!(ErrorType::TrailingData);
             }
             b'0'..=b'9' => {
-                insert_res!(number!(false));
-
+                if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
+                    && i == structural_indexes.len()
+                {
+                    insert_res!(Node::Static(n));
+                    success!();
+                }
+                // FRED (ADR 0007): a date or a time
+                temporal!();
                 if i == structural_indexes.len() {
                     success!();
                 }
@@ -763,8 +871,12 @@ impl<'de> Deserializer<'de> {
                             object_continue!();
                         }
                         b'0'..=b'9' => {
-                            insert_res!(number!(false));
-
+                            if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
+                            {
+                                insert_res!(Node::Static(n));
+                                object_continue!(number);
+                            }
+                            temporal!();
                             object_continue!();
                         }
                         b'{' => {
@@ -894,8 +1006,12 @@ impl<'de> Deserializer<'de> {
                             array_continue!();
                         }
                         b'0'..=b'9' => {
-                            insert_res!(number!(false));
-
+                            if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
+                            {
+                                insert_res!(Node::Static(n));
+                            } else {
+                                temporal!();
+                            }
                             array_continue!();
                         }
                         b'{' => {
@@ -930,6 +1046,10 @@ impl<'de> Deserializer<'de> {
                         b']' => {
                             cnt -= 1;
                             goto!(ScopeEnd);
+                        }
+                        b':' => {
+                            time!();
+                            array_continue!();
                         }
                         _c => {
                             fail!();

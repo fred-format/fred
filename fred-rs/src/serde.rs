@@ -29,12 +29,15 @@ pub enum SerdeConversionError {
     NumberOutOfBounds,
     /// Something horrible went wrong, please open a ticket at <https://simd-json.rs>
     Oops,
+    /// FRED: JSON has no dates, times, bytes or tags
+    FredType,
 }
 impl std::fmt::Display for SerdeConversionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use SerdeConversionError::{NanOrInfinity, NumberOutOfBounds, Oops};
+        use SerdeConversionError::{FredType, NanOrInfinity, NumberOutOfBounds, Oops};
         match self {
             NanOrInfinity => write!(f, "JSON can not represent NAN or Infinity values"),
+            FredType => write!(f, "JSON can not represent dates, times, bytes or tags"),
             NumberOutOfBounds => write!(f, "Serde can not represent 128 bit values"),
             Oops => write!(
                 f,
@@ -421,6 +424,13 @@ impl TryInto<serde_json::Value> for OwnedValue {
                     .map(|(k, v)| Ok((k, v.try_into()?)))
                     .collect::<ConvertResult<serde_json::map::Map<String, Value>>>()?,
             ),
+            Self::Date(_)
+            | Self::Time(_)
+            | Self::DateTime(_)
+            | Self::Bytes(_)
+            | Self::Tagged(_) => {
+                return Err(SerdeConversionError::FredType);
+            }
         })
     }
 }
@@ -488,6 +498,13 @@ impl TryInto<serde_json::Value> for BorrowedValue<'_> {
                     .map(|(k, v)| Ok((k.to_string(), v.try_into()?)))
                     .collect::<ConvertResult<serde_json::map::Map<String, Value>>>()?,
             ),
+            Self::Date(_)
+            | Self::Time(_)
+            | Self::DateTime(_)
+            | Self::Bytes(_)
+            | Self::Tagged(_) => {
+                return Err(SerdeConversionError::FredType);
+            }
         })
     }
 }

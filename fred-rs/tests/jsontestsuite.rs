@@ -11,10 +11,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use simd_json::{OwnedValue, StaticNode};
+use simd_json::{OwnedValue, StaticNode, prelude::ValueAsScalar};
 
 /// FRED features (ADRs in `dev/adr/`) implemented by this parser.
-const FEATURES: &[&str] = &["comments", "commas", "identifiers", "floats", "numbers"];
+const FEATURES: &[&str] = &[
+    "comments",
+    "commas",
+    "identifiers",
+    "floats",
+    "numbers",
+    "dates",
+];
 
 fn suite(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -43,6 +50,36 @@ fn parse(path: &Path) -> Result<OwnedValue, simd_json::Error> {
 
 /// Writes the non-finite floats the way the expected JSON of the FRED suite
 /// does (`{"$float": "nan"}`), so NaN compares equal.
+/// Turns the date envelopes of an expected JSON (`{"$date": "..."}`) into
+/// values, parsing the text with the parser under test. The text keeps the
+/// form it was written in (`14:35:54.830`), so comparing values, not text,
+/// ignores the spelling.
+fn from_expected_json(v: OwnedValue) -> OwnedValue {
+    match v {
+        OwnedValue::Object(o) if o.len() == 1 => {
+            let (key, value) = o.iter().next().unwrap();
+            if let ("$date" | "$time" | "$datetime", Some(text)) = (key.as_str(), value.as_str()) {
+                let mut bytes: Vec<u8> = text.as_bytes().to_vec();
+                return simd_json::to_owned_value(&mut bytes).unwrap();
+            }
+            OwnedValue::Object(Box::new(
+                o.into_iter()
+                    .map(|(k, v)| (k, from_expected_json(v)))
+                    .collect(),
+            ))
+        }
+        OwnedValue::Array(a) => {
+            OwnedValue::Array(Box::new(a.into_iter().map(from_expected_json).collect()))
+        }
+        OwnedValue::Object(o) => OwnedValue::Object(Box::new(
+            o.into_iter()
+                .map(|(k, v)| (k, from_expected_json(v)))
+                .collect(),
+        )),
+        v => v,
+    }
+}
+
 fn as_expected_json(v: OwnedValue) -> OwnedValue {
     match v {
         OwnedValue::Static(StaticNode::F64(f)) if !f.is_finite() => {
@@ -126,7 +163,7 @@ fn fred_suite() {
                 ("valid", Ok(got)) => {
                     let got = as_expected_json(got);
                     let mut want = fs::read(path.with_extension("json")).unwrap();
-                    let want = simd_json::to_owned_value(&mut want).unwrap();
+                    let want = from_expected_json(simd_json::to_owned_value(&mut want).unwrap());
                     if got != want {
                         failures.push(format!("{name}: got {got}, want {want}"));
                     }

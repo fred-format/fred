@@ -41,6 +41,14 @@ impl Serialize for Value {
                 }
                 map.end()
             }
+            // FRED: serde has no date type; RFC 3339 text is the usual form
+            Value::Date(d) => serializer.collect_str(d),
+            Value::Time(t) => serializer.collect_str(t),
+            Value::DateTime(d) => serializer.collect_str(d),
+            Value::Bytes(b) => serializer.serialize_bytes(b),
+            Value::Tagged(_) => Err(ser::Error::custom(
+                "FRED tagged values have no serde representation",
+            )),
         }
     }
 }

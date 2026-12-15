@@ -97,6 +97,26 @@ pub enum Node<'input> {
     /// A static value that is interned into the tape, it can
     /// be directly taken and isn't nested.
     Static(StaticNode),
+    /// FRED: a date
+    Date(crate::fred::Date),
+    /// FRED: a time of day
+    Time(crate::fred::Time),
+    /// FRED: a date-time
+    DateTime(crate::fred::DateTime),
+    /// FRED: a byte string, decoded inside the input slice
+    Bytes(&'input [u8]),
+    /// FRED: a tag. The next nodes are the metadata object, when `meta`
+    /// is set, and the tagged value.
+    Tag {
+        /// The tag name
+        name: &'input str,
+        /// The number of nodes after this one that belong to the tag (the
+        /// metadata object and the value). `u32`, as inputs are limited to
+        /// `u32::MAX` bytes, keeps `Node` at 24 bytes.
+        count: u32,
+        /// Whether a metadata object follows
+        meta: bool,
+    },
 }
 
 impl<'input> Node<'input> {
@@ -115,6 +135,11 @@ impl<'input> Node<'input> {
             Node::Object { .. } => ValueType::Object,
             Node::Array { .. } => ValueType::Array,
             Node::Static(v) => v.value_type(),
+            Node::Date(_) => ValueType::Custom("date"),
+            Node::Time(_) => ValueType::Custom("time"),
+            Node::DateTime(_) => ValueType::Custom("datetime"),
+            Node::Bytes(_) => ValueType::Custom("bytes"),
+            Node::Tag { .. } => ValueType::Custom("tagged"),
         }
     }
 
@@ -171,6 +196,7 @@ impl<'input> Node<'input> {
         match self {
             // We add 1 as we need to include the header itself
             Node::Object { count, .. } | Node::Array { count, .. } => *count + 1,
+            Node::Tag { count, .. } => *count as usize + 1,
             _ => 1,
         }
     }

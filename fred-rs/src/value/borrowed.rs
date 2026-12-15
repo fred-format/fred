@@ -87,7 +87,20 @@ pub enum Value<'value> {
     Array(Box<Vec<Value<'value>>>),
     /// object type
     Object(Box<Object<'value>>),
+    /// FRED: a date
+    Date(crate::fred::Date),
+    /// FRED: a time of day
+    Time(crate::fred::Time),
+    /// FRED: a date-time
+    DateTime(crate::fred::DateTime),
+    /// FRED: a byte string
+    Bytes(Box<Cow<'value, [u8]>>),
+    /// FRED: a tagged value
+    Tagged(Box<Tagged<'value>>),
 }
+
+/// FRED: a tagged value of a borrowed value
+pub type Tagged<'value> = crate::fred::Tagged<Cow<'value, str>, Object<'value>, Value<'value>>;
 
 impl<'value> Value<'value> {
     fn as_static(&self) -> Option<StaticNode> {
@@ -125,6 +138,22 @@ impl<'value> Value<'value> {
 
             // Static nodes are always static
             Value::Static(s) => Value::Static(s),
+            Value::Date(d) => Value::Date(d),
+            Value::Time(t) => Value::Time(t),
+            Value::DateTime(d) => Value::DateTime(d),
+            Value::Bytes(b) => Value::Bytes(Box::new(Cow::from((*b).into_owned()))),
+            Value::Tagged(t) => {
+                let t = *t;
+                Value::Tagged(Box::new(Tagged {
+                    name: Cow::from(t.name.into_owned()),
+                    meta: t.meta.map(|o| {
+                        o.into_iter()
+                            .map(|(k, v)| (Cow::from(k.into_owned()), v.into_static()))
+                            .collect()
+                    }),
+                    value: t.value.into_static(),
+                }))
+            }
         }
     }
 
@@ -155,7 +184,38 @@ impl<'value> Value<'value> {
 
             // Static nodes are always static
             Value::Static(s) => Value::Static(*s),
+            Value::Date(_)
+            | Value::Time(_)
+            | Value::DateTime(_)
+            | Value::Bytes(_)
+            | Value::Tagged(_) => self.clone().into_static(),
         }
+    }
+}
+
+impl<'de> crate::fred::FredValue<'de> for Value<'de> {
+    fn from_date(date: crate::fred::Date) -> Self {
+        Self::Date(date)
+    }
+    fn from_time(time: crate::fred::Time) -> Self {
+        Self::Time(time)
+    }
+    fn from_datetime(datetime: crate::fred::DateTime) -> Self {
+        Self::DateTime(datetime)
+    }
+    fn from_bytes(bytes: &'de [u8]) -> Self {
+        Self::Bytes(Box::new(Cow::from(bytes)))
+    }
+    fn tagged(name: &'de str, meta: Option<Self>, value: Self) -> Self {
+        let meta = match meta {
+            Some(Self::Object(o)) => crate::fred::Meta::from_box(o),
+            _ => crate::fred::Meta::empty(),
+        };
+        Self::Tagged(Box::new(Tagged {
+            name: Cow::from(name),
+            meta,
+            value,
+        }))
     }
 }
 
@@ -224,6 +284,11 @@ impl TypedValue for Value<'_> {
             Self::String(_) => ValueType::String,
             Self::Array(_) => ValueType::Array,
             Self::Object(_) => ValueType::Object,
+            Self::Date(_) => ValueType::Custom("date"),
+            Self::Time(_) => ValueType::Custom("time"),
+            Self::DateTime(_) => ValueType::Custom("datetime"),
+            Self::Bytes(_) => ValueType::Custom("bytes"),
+            Self::Tagged(_) => ValueType::Custom("tagged"),
         }
     }
 }
@@ -342,6 +407,11 @@ impl fmt::Display for Value<'_> {
             Self::String(s) => write!(f, "{s}"),
             Self::Array(a) => write!(f, "{a:?}"),
             Self::Object(o) => write!(f, "{o:?}"),
+            Self::Date(d) => write!(f, "{d}"),
+            Self::Time(t) => write!(f, "{t}"),
+            Self::DateTime(d) => write!(f, "{d}"),
+            Self::Bytes(b) => write!(f, "#\"{}\"", crate::fred::base64_encode(b)),
+            Self::Tagged(t) => write!(f, "{} {:?} {}", t.name, t.meta, t.value),
         }
     }
 }
@@ -397,7 +467,30 @@ impl<'de> BorrowDeserializer<'de> {
             Node::String(s) => Value::from(s),
             Node::Array { len, count: _ } => self.parse_array(len),
             Node::Object { len, count: _ } => self.parse_map(len),
+            Node::Date(d) => Value::Date(d),
+            Node::Time(t) => Value::Time(t),
+            Node::DateTime(d) => Value::DateTime(d),
+            Node::Bytes(b) => Value::Bytes(Box::new(Cow::from(b))),
+            Node::Tag { name, meta, .. } => self.parse_tagged(name, meta),
         }
+    }
+
+    #[cold]
+    fn parse_tagged(&mut self, name: &'de str, meta: bool) -> Value<'de> {
+        let meta = if meta {
+            match self.parse() {
+                Value::Object(o) => crate::fred::Meta::from_box(o),
+                _ => unreachable!("tag metadata is an object"),
+            }
+        } else {
+            crate::fred::Meta::empty()
+        };
+        let value = self.parse();
+        Value::Tagged(Box::new(Tagged {
+            name: name.into(),
+            meta,
+            value,
+        }))
     }
 
     #[cfg_attr(not(feature = "no-inline"), inline)]
@@ -456,7 +549,30 @@ impl<'tape, 'de> BorrowSliceDeserializer<'tape, 'de> {
             Node::String(s) => Value::from(s),
             Node::Array { len, count: _ } => self.parse_array(len),
             Node::Object { len, count: _ } => self.parse_map(len),
+            Node::Date(d) => Value::Date(d),
+            Node::Time(t) => Value::Time(t),
+            Node::DateTime(d) => Value::DateTime(d),
+            Node::Bytes(b) => Value::Bytes(Box::new(Cow::from(b))),
+            Node::Tag { name, meta, .. } => self.parse_tagged(name, meta),
         }
+    }
+
+    #[cold]
+    fn parse_tagged(&mut self, name: &'de str, meta: bool) -> Value<'de> {
+        let meta = if meta {
+            match self.parse() {
+                Value::Object(o) => crate::fred::Meta::from_box(o),
+                _ => unreachable!("tag metadata is an object"),
+            }
+        } else {
+            crate::fred::Meta::empty()
+        };
+        let value = self.parse();
+        Value::Tagged(Box::new(Tagged {
+            name: name.into(),
+            meta,
+            value,
+        }))
     }
 
     #[cfg_attr(not(feature = "no-inline"), inline)]

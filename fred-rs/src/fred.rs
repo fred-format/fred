@@ -1,0 +1,374 @@
+//! FRED types that JSON lacks: dates and times (ADR 0007), bytes (ADR 0007)
+//! and the metadata of tagged values (ADR 0005). The tape and the value
+//! types hold them as their own variants, never as JSON objects.
+
+/// A calendar date, proleptic Gregorian, `0000-01-01` to `9999-12-31`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Date {
+    /// 0 to 9999
+    pub year: u16,
+    /// 1 to 12
+    pub month: u8,
+    /// 1 to the last day of the month
+    pub day: u8,
+}
+
+/// A time of day without offset. Fractions beyond nanoseconds are truncated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Time {
+    /// 0 to 23
+    pub hour: u8,
+    /// 0 to 59
+    pub minute: u8,
+    /// 0 to 60 (60 is a leap second)
+    pub second: u8,
+    /// 0 to 999 999 999
+    pub nanosecond: u32,
+}
+
+/// A date and a time, local or with an offset from UTC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DateTime {
+    /// The date
+    pub date: Date,
+    /// The time of day
+    pub time: Time,
+    /// Offset in minutes; `None` for a local date-time. `Z` and `-00:00`
+    /// are `Some(0)`.
+    pub offset: Option<i16>,
+}
+
+/// The metadata of a tagged value: an object that is usually absent, so it
+/// takes one pointer and allocates nothing when empty.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Meta<O>(Option<Box<O>>);
+
+impl<O> Meta<O> {
+    /// No metadata.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self(None)
+    }
+    /// Metadata from an object; an empty object gives no metadata.
+    #[must_use]
+    pub fn new(object: O) -> Self
+    where
+        O: MetaObject,
+    {
+        if object.is_empty_object() {
+            Self(None)
+        } else {
+            Self(Some(Box::new(object)))
+        }
+    }
+    /// Whether there is no metadata.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+    /// The metadata object, if any.
+    #[must_use]
+    pub fn as_object(&self) -> Option<&O> {
+        self.0.as_deref()
+    }
+}
+
+/// An object that can be the metadata of a tag.
+pub trait MetaObject {
+    /// Whether the object has no members.
+    fn is_empty_object(&self) -> bool;
+}
+
+/// A tagged value: a name, metadata and a value (ADR 0005).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tagged<S, O, V> {
+    /// The tag name
+    pub name: S,
+    /// The metadata
+    pub meta: Meta<O>,
+    /// The tagged value
+    pub value: V,
+}
+
+impl<K, V, S> MetaObject for halfbrown::HashMap<K, V, S> {
+    fn is_empty_object(&self) -> bool {
+        self.is_empty()
+    }
+}
+
+impl std::fmt::Display for Date {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+impl std::fmt::Display for Time {
+    /// RFC 3339, with the fraction only when it is not zero and without
+    /// trailing zeros.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:02}:{:02}:{:02}", self.hour, self.minute, self.second)?;
+        if self.nanosecond != 0 {
+            let digits = format!("{:09}", self.nanosecond);
+            write!(f, ".{}", digits.trim_end_matches('0'))?;
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Display for DateTime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}T{}", self.date, self.time)?;
+        match self.offset {
+            None => Ok(()),
+            Some(0) => write!(f, "Z"),
+            Some(minutes) => {
+                let sign = if minutes < 0 { '-' } else { '+' };
+                let minutes = minutes.unsigned_abs();
+                write!(f, "{sign}{:02}:{:02}", minutes / 60, minutes % 60)
+            }
+        }
+    }
+}
+
+const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Base64 (RFC 4648, standard alphabet, with padding) of `bytes`.
+#[must_use]
+pub fn base64_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(BASE64[(n >> (18 - 6 * i)) as usize & 63]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+impl<O> Meta<O> {
+    /// Metadata from a boxed object; an empty object gives no metadata.
+    #[must_use]
+    pub fn from_box(object: Box<O>) -> Self
+    where
+        O: MetaObject,
+    {
+        if object.is_empty_object() {
+            Self(None)
+        } else {
+            Self(Some(object))
+        }
+    }
+}
+
+/// A value type that can hold the FRED types, for the generic
+/// [`crate::value::deserialize`].
+pub trait FredValue<'de>: Sized {
+    /// A date
+    fn from_date(date: Date) -> Self;
+    /// A time of day
+    fn from_time(time: Time) -> Self;
+    /// A date-time
+    fn from_datetime(datetime: DateTime) -> Self;
+    /// A byte string
+    fn from_bytes(bytes: &'de [u8]) -> Self;
+    /// A tagged value; `meta` is an object value, if any
+    fn tagged(name: &'de str, meta: Option<Self>, value: Self) -> Self;
+}
+
+impl<O> Meta<O> {
+    /// Converts the metadata object, keeping its absence.
+    pub fn map<P>(self, f: impl FnOnce(O) -> P) -> Meta<P> {
+        Meta(self.0.map(|o| Box::new(f(*o))))
+    }
+}
+
+/// Two ASCII digits at `s[at..at + 2]`.
+fn two_digits(s: &[u8], at: usize) -> Option<u8> {
+    match s.get(at..at + 2)? {
+        [a @ b'0'..=b'9', b @ b'0'..=b'9'] => Some((a - b'0') * 10 + (b - b'0')),
+        _ => None,
+    }
+}
+
+fn is_leap_year(year: u16) -> bool {
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+}
+
+/// `YYYY-MM-DD`, checked against the calendar.
+fn parse_date(s: &[u8]) -> Option<Date> {
+    let year = u16::from(two_digits(s, 0)?) * 100 + u16::from(two_digits(s, 2)?);
+    if s.get(4) != Some(&b'-') || s.get(7) != Some(&b'-') {
+        return None;
+    }
+    let month = two_digits(s, 5)?;
+    let day = two_digits(s, 8)?;
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => return None,
+    };
+    (1..=days)
+        .contains(&day)
+        .then_some(Date { year, month, day })
+}
+
+/// `HH:MM:SS` with an optional fraction; returns the time and its length.
+/// Fraction digits past the ninth are truncated.
+fn parse_time(s: &[u8]) -> Option<(Time, usize)> {
+    let hour = two_digits(s, 0)?;
+    let minute = two_digits(s, 3)?;
+    let second = two_digits(s, 6)?;
+    if s.get(2) != Some(&b':') || s.get(5) != Some(&b':') {
+        return None;
+    }
+    // Second 60 is a leap second (ADR 0007).
+    if hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    let mut len = 8;
+    let mut nanosecond = 0;
+    if s.get(len) == Some(&b'.') {
+        len += 1;
+        let digits = s[len..].iter().take_while(|c| c.is_ascii_digit()).count();
+        if digits == 0 {
+            return None;
+        }
+        for i in 0..9 {
+            let digit = if i < digits { s[len + i] - b'0' } else { 0 };
+            nanosecond = nanosecond * 10 + u32::from(digit);
+        }
+        len += digits;
+    }
+    let time = Time {
+        hour,
+        minute,
+        second,
+        nanosecond,
+    };
+    Some((time, len))
+}
+
+/// `Z` or `±HH:MM`, in minutes; returns the offset and its length.
+fn parse_offset(s: &[u8]) -> Option<(Option<i16>, usize)> {
+    let sign = match s.first() {
+        Some(b'Z' | b'z') => return Some((Some(0), 1)),
+        Some(b'+') => 1,
+        Some(b'-') => -1,
+        _ => return Some((None, 0)),
+    };
+    let hour = two_digits(s, 1)?;
+    let minute = two_digits(s, 4)?;
+    if s.get(3) != Some(&b':') || hour > 23 || minute > 59 {
+        return None;
+    }
+    Some((Some(sign * (i16::from(hour) * 60 + i16::from(minute))), 6))
+}
+
+/// A FRED temporal literal (ADR 0007) at the start of `s`: a date, a local
+/// time, a local date-time or an offset date-time. Returns the node and the
+/// length of the literal, which must be followed by whitespace, a structural
+/// character, a comment or the end of `s`.
+#[cold]
+#[inline(never)]
+pub(crate) fn parse_temporal(s: &[u8]) -> Option<(crate::Node<'static>, usize)> {
+    use crate::Node;
+    let (node, len) = if s.get(2) == Some(&b':') {
+        let (time, len) = parse_time(s)?;
+        (Node::Time(time), len)
+    } else {
+        let date = parse_date(s)?;
+        if let Some(b'T' | b't') = s.get(10) {
+            let (time, time_len) = parse_time(&s[11..])?;
+            let (offset, offset_len) = parse_offset(&s[11 + time_len..])?;
+            let datetime = DateTime { date, time, offset };
+            (Node::DateTime(datetime), 11 + time_len + offset_len)
+        } else {
+            (Node::Date(date), 10)
+        }
+    };
+    match s.get(len) {
+        Some(&c) if crate::charutils::is_structural_or_whitespace(c) == 0 => None,
+        _ => Some((node, len)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // 128-bit integers make every node and value larger.
+    #[cfg(not(feature = "128bit"))]
+    #[test]
+    fn sizes() {
+        // The FRED variants must not grow the nodes and values.
+        assert_eq!(std::mem::size_of::<crate::Node>(), 24);
+        assert_eq!(std::mem::size_of::<crate::OwnedValue>(), 24);
+        assert_eq!(std::mem::size_of::<crate::BorrowedValue>(), 24);
+        assert_eq!(std::mem::size_of::<Meta<crate::owned::Object>>(), 8);
+    }
+
+    #[test]
+    fn display() {
+        let date = Date {
+            year: 2024,
+            month: 1,
+            day: 5,
+        };
+        let time = Time {
+            hour: 9,
+            minute: 3,
+            second: 7,
+            nanosecond: 120_000_000,
+        };
+        assert_eq!(date.to_string(), "2024-01-05");
+        assert_eq!(time.to_string(), "09:03:07.12");
+        let whole = Time {
+            nanosecond: 0,
+            ..time
+        };
+        assert_eq!(whole.to_string(), "09:03:07");
+        let dt = |offset| {
+            DateTime {
+                date,
+                time: whole,
+                offset,
+            }
+            .to_string()
+        };
+        assert_eq!(dt(None), "2024-01-05T09:03:07");
+        assert_eq!(dt(Some(0)), "2024-01-05T09:03:07Z");
+        assert_eq!(dt(Some(-210)), "2024-01-05T09:03:07-03:30");
+        assert_eq!(dt(Some(330)), "2024-01-05T09:03:07+05:30");
+    }
+
+    #[test]
+    fn base64() {
+        for (bytes, text) in [
+            (&b""[..], ""),
+            (b"f", "Zg=="),
+            (b"fo", "Zm8="),
+            (b"foo", "Zm9v"),
+            (b"foob", "Zm9vYg=="),
+            (b"\xff\xfe", "//4="),
+        ] {
+            assert_eq!(base64_encode(bytes), text);
+        }
+    }
+
+    #[test]
+    fn empty_meta_is_none() {
+        let meta = Meta::new(crate::owned::Object::default());
+        assert!(meta.is_empty());
+    }
+}

@@ -133,6 +133,7 @@ impl TypedValue for Value<'_, '_> {
             Node::String(_) => ValueType::String,
             Node::Array { .. } => ValueType::Array,
             Node::Object { .. } => ValueType::Object,
+            node => node.value_type(),
         }
     }
 }
@@ -778,6 +779,35 @@ trait Generator: BaseGenerator {
                 }
             }
             Node::Object { count, .. } => self.write_object(&Object(&json.0[..=count])),
+            // FRED: the types JSON lacks, in FRED syntax
+            Node::Date(d) => self.write(d.to_string().as_bytes()),
+            Node::Time(t) => self.write(t.to_string().as_bytes()),
+            Node::DateTime(d) => self.write(d.to_string().as_bytes()),
+            Node::Bytes(bytes) => {
+                stry!(self.write(b"#\""));
+                stry!(self.write(crate::fred::base64_encode(bytes).as_bytes()));
+                self.write(b"\"")
+            }
+            Node::Tag { name, meta, .. } => {
+                stry!(self.write(name.as_bytes()));
+                let mut at = 1;
+                if meta {
+                    let span = json.0[at].count();
+                    stry!(self.write(b" ("));
+                    for (i, (key, value)) in Object(&json.0[at..at + span]).iter().enumerate() {
+                        if i > 0 {
+                            stry!(self.write(b" "));
+                        }
+                        stry!(self.write_simple_string(key));
+                        stry!(self.write(b"="));
+                        stry!(self.write_json(&value));
+                    }
+                    stry!(self.write(b")"));
+                    at += span;
+                }
+                stry!(self.write(b" "));
+                self.write_json(&Value(&json.0[at..]))
+            }
         }
     }
 }
@@ -850,6 +880,35 @@ trait FastGenerator: BaseGenerator {
                 }
             }
             Node::Object { count, .. } => self.write_object(&Object(&json.0[..=count])),
+            // FRED: the types JSON lacks, in FRED syntax
+            Node::Date(d) => self.write(d.to_string().as_bytes()),
+            Node::Time(t) => self.write(t.to_string().as_bytes()),
+            Node::DateTime(d) => self.write(d.to_string().as_bytes()),
+            Node::Bytes(bytes) => {
+                stry!(self.write(b"#\""));
+                stry!(self.write(crate::fred::base64_encode(bytes).as_bytes()));
+                self.write(b"\"")
+            }
+            Node::Tag { name, meta, .. } => {
+                stry!(self.write(name.as_bytes()));
+                let mut at = 1;
+                if meta {
+                    let span = json.0[at].count();
+                    stry!(self.write(b" ("));
+                    for (i, (key, value)) in Object(&json.0[at..at + span]).iter().enumerate() {
+                        if i > 0 {
+                            stry!(self.write(b" "));
+                        }
+                        stry!(self.write_simple_string(key));
+                        stry!(self.write(b"="));
+                        stry!(self.write_json(&value));
+                    }
+                    stry!(self.write(b")"));
+                    at += span;
+                }
+                stry!(self.write(b" "));
+                self.write_json(&Value(&json.0[at..]))
+            }
         }
     }
 }
