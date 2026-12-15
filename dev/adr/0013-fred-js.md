@@ -62,14 +62,19 @@ It also lacks types that FRED has: 64-bit integers are not a `number`,
 
 ## Results
 
-Best of 15 runs on Node 22, in MB/s, against the json5 import (`ab9e985`):
+`npm run bench` on Node 22.23.3 with a load of 3 on 12 CPUs, best time, in
+MB/s. "Bare keys" is the same document with its keys unquoted, which
+`JSON.parse` does not read.
 
-| file | json5 | `parse` | FRED parser alone |
-|---|---|---|---|
-| apache_builds | 10 | 453 | 122 |
-| canada | 8 | 162 | 61 |
-| citm_catalog | 11 | 583 | 117 |
-| twitter | 10 | 484 | 103 |
+| document | `JSON.parse` | `parse` | json5 | `parse`, bare keys | json5, bare keys |
+|---|---|---|---|---|---|
+| small config (0.2 KB) | 190 | 177 | 8.1 | 58 | 7.5 |
+| apache_builds | 471 | 472 | 10.2 | 123 | 10.2 |
+| canada | 163 | 164 | 7.3 | 59 | 7.3 |
+| citm_catalog | 593 | 593 | 10.8 | 105 | 10.6 |
+| github_events | 530 | 535 | 10.6 | 130 | 10.4 |
+| twitter | 484 | 486 | 10.2 | 109 | 10.0 |
 
-With unquoted keys (`nokeyquotes`), `parse` runs at the speed of the FRED
-parser: 126, 60, 113 and 103 MB/s.
+JSON documents run at the speed of `JSON.parse`. The FRED parser is 8 to 13
+times as fast as json5, and 3 to 6 times slower than `JSON.parse` on the
+same data.
