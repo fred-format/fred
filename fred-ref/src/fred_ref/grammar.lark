@@ -101,8 +101,8 @@ BYTES: /#"[A-Za-z0-9+\/= \t\n\r]*"/
 // Not at the start: digits, + -, `.` (nullary tags) and the sigils
 // # $ ! ? & | < > ~ % ^ (reserved for future syntax). `@` may start a name
 // (ADR 0010: tags named `@...` are the standard library's, by convention).
-// The keywords lex as keywords (higher priority).
-NAME: /[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\`]*/
+// The keywords are not names: `true"a"` is an error, not the tag `true`.
+NAME: /(?!(?:true|false|null|inf|nan)(?![^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\`]))[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\`]*/
 
 VOID: /\.(?!(?:true|false|null|inf|nan)(?![^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\`]))[^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\0-9+\-.#$!?&|<>~%^`][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff{}\[\]:,"'\/()=;*\\`]*/
 

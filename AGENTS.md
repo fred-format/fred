@@ -21,6 +21,9 @@ Each implementation is its own project; run its commands from its folder.
   and the tests of the reference implementation.
 - `fred-py/`: `uv run pytest`. Runs the shared suites and compares the
   output with `fred-ref` on generated documents (hypothesis).
+- `fred-js/`: `npm ci`, then `npm test` (type check, shared suites and unit
+  tests). `uv run --project ../fred-ref --with hypothesis pytest
+  test/differential.py` compares it with `fred-ref` on generated documents.
 - `fred-rs/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
   sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
   benchmark corpus into `fred-rs/data/` before `cargo bench`.
@@ -43,6 +46,10 @@ Each implementation is its own project; run its commands from its folder.
   import `fred`), a port of CPython's pure Python `json` module with the
   same API and no dependencies. `src/fred/checks.py` copies the value
   rules of `fred-ref`.
+- `fred-js/`: the everyday JavaScript implementation, in TypeScript
+  (package `fred-format`), a fork of json5 2.2.3 imported unchanged in
+  `ab9e985` (ADR 0013). `src/parse.ts` gives JSON documents to
+  `JSON.parse`; `parseFred` is the FRED parser alone.
 - `fred-<lang>/`: the pattern for every implementation (ADR 0012): based
   on the usual JSON library of the language, published as `fred-format`.
 - `spec/`: the language definition. `fred.md` is the specification,

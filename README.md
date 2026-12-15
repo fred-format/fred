@@ -49,6 +49,8 @@ cost for plain JSON in a fast parser (at most 2% on the benchmark corpus).
   checked against it. Includes a linter (`fred-ref lint`).
 - `fred-py/`: FRED for everyday Python (`pip install fred-format`,
   `import fred`), a port of the standard `json` module with the same API.
+- `fred-js/`: FRED for JavaScript and TypeScript, a fork of json5 with the
+  API of `JSON`.
 - `fred-rs/`: the fast parser, a fork of simd-json that adds one feature at a
   time and measures the cost of each (`fred-rs/bench/`).
 - `test-suite/`: the suites every implementation runs. `json/` holds the
@@ -61,5 +63,5 @@ How to run each project is in `AGENTS.md`.
 ## Status
 
 The language is being designed; nothing is released. The grammar, the
-reference implementation and `fred-py` cover every accepted ADR. The Rust parser
+reference implementation, `fred-py` and `fred-js` cover every accepted ADR. The Rust parser
 implements comments and optional commas on branches, pending benchmarks.
