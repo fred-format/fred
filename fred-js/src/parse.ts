@@ -1,24 +1,31 @@
-const util = require('./util')
+import * as util from './util.ts'
 
-let source
-let parseState
-let stack
-let pos
-let line
-let column
-let token
-let key
-let root
+type Reviver = (this: any, key: string, value: any) => any
 
-module.exports = function parse (text, reviver) {
+interface Token {
+    type: string
+    value?: any
+    line: number
+    column: number
+}
+
+let source: string
+let parseState: string
+let stack: any[]
+let pos: number
+let line: number
+let column: number
+let token: Token
+let key: string
+let root: any
+
+export default function parse<T = any> (text: string, reviver?: Reviver | null): T {
     source = String(text)
     parseState = 'start'
     stack = []
     pos = 0
     line = 1
     column = 0
-    token = undefined
-    key = undefined
     root = undefined
 
     do {
@@ -39,7 +46,7 @@ module.exports = function parse (text, reviver) {
     return root
 }
 
-function internalize (holder, name, reviver) {
+function internalize (holder: any, name: string, reviver: Reviver): any {
     const value = holder[name]
     if (value != null && typeof value === 'object') {
         if (Array.isArray(value)) {
@@ -47,7 +54,7 @@ function internalize (holder, name, reviver) {
                 const key = String(i)
                 const replacement = internalize(value, key, reviver)
                 if (replacement === undefined) {
-                    delete value[key]
+                    delete (value as any)[key]
                 } else {
                     Object.defineProperty(value, key, {
                         value: replacement,
@@ -77,13 +84,13 @@ function internalize (holder, name, reviver) {
     return reviver.call(holder, name, value)
 }
 
-let lexState
-let buffer
-let doubleQuote
-let sign
-let c
+let lexState: string
+let buffer: string
+let doubleQuote: boolean
+let sign: number
+let c: string | undefined
 
-function lex () {
+function lex (): Token {
     lexState = 'default'
     buffer = ''
     doubleQuote = false
@@ -104,13 +111,13 @@ function lex () {
     }
 }
 
-function peek () {
+function peek (): string | undefined {
     if (source[pos]) {
-        return String.fromCodePoint(source.codePointAt(pos))
+        return String.fromCodePoint(source.codePointAt(pos)!)
     }
 }
 
-function read () {
+function read (): any {
     const c = peek()
 
     if (c === '\n') {
@@ -129,7 +136,7 @@ function read () {
     return c
 }
 
-const lexStates = {
+const lexStates: Record<string, () => Token | undefined | void> = {
     default () {
         switch (c) {
         case '\t':
@@ -705,7 +712,7 @@ const lexStates = {
     },
 }
 
-function newToken (type, value) {
+function newToken (type: string, value?: any): Token {
     return {
         type,
         value,
@@ -714,7 +721,7 @@ function newToken (type, value) {
     }
 }
 
-function literal (s) {
+function literal (s: string) {
     for (const c of s) {
         const p = peek()
 
@@ -837,7 +844,7 @@ function unicodeEscape () {
     return String.fromCodePoint(parseInt(buffer, 16))
 }
 
-const parseStates = {
+const parseStates: Record<string, () => void> = {
     start () {
         if (token.type === 'eof') {
             throw invalidEOF()
@@ -1047,7 +1054,7 @@ function pop () {
 //     return new Error(`JSON5: invalid lex state '${state}'`)
 // }
 
-function invalidChar (c) {
+function invalidChar (c: string | undefined) {
     if (c === undefined) {
         return syntaxError(`JSON5: invalid end of input at ${line}:${column}`)
     }
@@ -1074,12 +1081,12 @@ function invalidIdentifier () {
     return syntaxError(`JSON5: invalid identifier character at ${line}:${column}`)
 }
 
-function separatorChar (c) {
+function separatorChar (c: string) {
     console.warn(`JSON5: '${formatChar(c)}' in strings is not valid ECMAScript; consider escaping`)
 }
 
-function formatChar (c) {
-    const replacements = {
+function formatChar (c: string) {
+    const replacements: Record<string, string> = {
         "'": "\\'",
         '"': '\\"',
         '\\': '\\\\',
@@ -1106,8 +1113,8 @@ function formatChar (c) {
     return c
 }
 
-function syntaxError (message) {
-    const err = new SyntaxError(message)
+function syntaxError (message: string) {
+    const err = new SyntaxError(message) as SyntaxError & { lineNumber: number, columnNumber: number }
     err.lineNumber = line
     err.columnNumber = column
     return err

@@ -1,12 +1,21 @@
-const util = require('./util')
+import * as util from './util.ts'
 
-module.exports = function stringify (value, replacer, space) {
-    const stack = []
+type Replacer = ((this: any, key: string, value: any) => any) | (string | number)[] | null
+type Space = string | number | null
+
+export interface StringifyOptions {
+    replacer?: Replacer
+    space?: Space
+    quote?: string | null
+}
+
+export default function stringify (value: any, replacer?: Replacer | StringifyOptions, space?: Space): string {
+    const stack: any[] = []
     let indent = ''
-    let propertyList
-    let replacerFunc
+    let propertyList: string[] | undefined
+    let replacerFunc: ((this: any, key: string, value: any) => any) | undefined
     let gap = ''
-    let quote
+    let quote: string | null | undefined
 
     if (
         replacer != null &&
@@ -22,7 +31,7 @@ module.exports = function stringify (value, replacer, space) {
         replacerFunc = replacer
     } else if (Array.isArray(replacer)) {
         propertyList = []
-        for (const v of replacer) {
+        for (const v of replacer as unknown[]) {
             let item
 
             if (typeof v === 'string') {
@@ -41,9 +50,9 @@ module.exports = function stringify (value, replacer, space) {
         }
     }
 
-    if (space instanceof Number) {
+    if ((space as unknown) instanceof Number) {
         space = Number(space)
-    } else if (space instanceof String) {
+    } else if ((space as unknown) instanceof String) {
         space = String(space)
     }
 
@@ -56,9 +65,9 @@ module.exports = function stringify (value, replacer, space) {
         gap = space.substr(0, 10)
     }
 
-    return serializeProperty('', {'': value})
+    return serializeProperty('', {'': value}) as string
 
-    function serializeProperty (key, holder) {
+    function serializeProperty (key: string, holder: any): string | undefined {
         let value = holder[key]
         if (value != null) {
             if (typeof value.toJSON5 === 'function') {
@@ -87,7 +96,7 @@ module.exports = function stringify (value, replacer, space) {
         }
 
         if (typeof value === 'string') {
-            return quoteString(value, false)
+            return quoteString(value)
         }
 
         if (typeof value === 'number') {
@@ -101,13 +110,13 @@ module.exports = function stringify (value, replacer, space) {
         return undefined
     }
 
-    function quoteString (value) {
-        const quotes = {
+    function quoteString (value: string) {
+        const quotes: Record<string, number> = {
             "'": 0.1,
             '"': 0.2,
         }
 
-        const replacements = {
+        const replacements: Record<string, string> = {
             "'": "\\'",
             '"': '\\"',
             '\\': '\\\\',
@@ -161,9 +170,9 @@ module.exports = function stringify (value, replacer, space) {
         return quoteChar + product + quoteChar
     }
 
-    function serializeObject (value) {
+    function serializeObject (value: any) {
         if (stack.indexOf(value) >= 0) {
-            throw TypeError('Converting circular structure to JSON5')
+            throw new TypeError('Converting circular structure to JSON5')
         }
 
         stack.push(value)
@@ -172,7 +181,7 @@ module.exports = function stringify (value, replacer, space) {
         indent = indent + gap
 
         let keys = propertyList || Object.keys(value)
-        let partial = []
+        let partial: string[] = []
         for (const key of keys) {
             const propertyString = serializeProperty(key, value)
             if (propertyString !== undefined) {
@@ -205,28 +214,28 @@ module.exports = function stringify (value, replacer, space) {
         return final
     }
 
-    function serializeKey (key) {
+    function serializeKey (key: string) {
         if (key.length === 0) {
-            return quoteString(key, true)
+            return quoteString(key)
         }
 
-        const firstChar = String.fromCodePoint(key.codePointAt(0))
+        const firstChar = String.fromCodePoint(key.codePointAt(0)!)
         if (!util.isIdStartChar(firstChar)) {
-            return quoteString(key, true)
+            return quoteString(key)
         }
 
         for (let i = firstChar.length; i < key.length; i++) {
-            if (!util.isIdContinueChar(String.fromCodePoint(key.codePointAt(i)))) {
-                return quoteString(key, true)
+            if (!util.isIdContinueChar(String.fromCodePoint(key.codePointAt(i)!))) {
+                return quoteString(key)
             }
         }
 
         return key
     }
 
-    function serializeArray (value) {
+    function serializeArray (value: any[]) {
         if (stack.indexOf(value) >= 0) {
-            throw TypeError('Converting circular structure to JSON5')
+            throw new TypeError('Converting circular structure to JSON5')
         }
 
         stack.push(value)
@@ -234,7 +243,7 @@ module.exports = function stringify (value, replacer, space) {
         let stepback = indent
         indent = indent + gap
 
-        let partial = []
+        let partial: string[] = []
         for (let i = 0; i < value.length; i++) {
             const propertyString = serializeProperty(String(i), value)
             partial.push((propertyString !== undefined) ? propertyString : 'null')
