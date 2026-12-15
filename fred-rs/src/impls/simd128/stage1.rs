@@ -89,7 +89,7 @@ impl Stage1Parse for SimdInput {
         // * horizontal tab 0x09
         // * carriage return 0x0d
         // these go into the next 2 buckets of the comparison (8/16)
-        const LOW_NIBBLE_MASK: v128 = u8x16(80, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12, 1, 2, 9, 0, 32);
+        const LOW_NIBBLE_MASK: v128 = u8x16(80, 0, 0, 0, 0, 0, 0, 0, 2, 10, 12, 1, 2, 13, 0, 32);
         const HIGH_NIBBLE_MASK: v128 = u8x16(8, 0, 50, 4, 0, 1, 64, 1, 0, 0, 0, 0, 0, 0, 0, 0);
 
         let structural_shufti_mask = u8x16_splat(0x67);
