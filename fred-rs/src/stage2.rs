@@ -324,11 +324,55 @@ impl<'de> Deserializer<'de> {
         Ok((Node::Bytes(decoded), i + 1))
     }
 
-    /// FRED (ADR 0007): when `build_tape` failed with `error`, a document
-    /// that is a single bytes literal; otherwise `error` itself.
+    /// FRED (ADR 0009): [`Deserializer::build_tape`] in the instance that
+    /// reads raw string keys only when stage 1 found a raw string. Raw string
+    /// keys sit on the error path of identifier keys, and code there costs
+    /// 1-2% instructions on every document, so plain documents run an
+    /// instance without it.
+    ///
+    /// # Safety
+    ///
+    /// As for [`Deserializer::build_tape`].
+    #[cfg_attr(not(feature = "no-inline"), inline)]
+    pub(crate) unsafe fn stage2(
+        input: *mut u8,
+        input2: InputView,
+        buffer: &mut [MaybeUninit<u8>],
+        structural_indexes: &[u32],
+        stack: &mut Vec<StackState>,
+        max_depth: usize,
+        res: &mut Vec<Node<'de>>,
+    ) -> Result<()> {
+        unsafe {
+            if crate::RAW_STRINGS.replace(false) {
+                Self::build_tape::<true>(
+                    input,
+                    input2,
+                    buffer,
+                    structural_indexes,
+                    stack,
+                    max_depth,
+                    res,
+                )
+            } else {
+                Self::build_tape::<false>(
+                    input,
+                    input2,
+                    buffer,
+                    structural_indexes,
+                    stack,
+                    max_depth,
+                    res,
+                )
+            }
+        }
+    }
+
+    /// FRED: when `build_tape` failed with `error`, a document that is a
+    /// single bytes literal or raw string; otherwise `error` itself.
     #[cold]
     #[inline(never)]
-    pub(crate) unsafe fn root_bytes(
+    pub(crate) unsafe fn root_value(
         error: Error,
         input: *mut u8,
         input2: InputView,
@@ -339,16 +383,107 @@ impl<'de> Deserializer<'de> {
             return Err(error);
         };
         let idx = idx as usize;
-        if unsafe { input2.get_kinda_unchecked(idx) } != b'#' {
+        let c = unsafe { input2.get_kinda_unchecked(idx) };
+        if c != b'#' && c != b'`' {
             return Err(error);
         }
-        let (node, i) = unsafe { Self::bytes(input, input2, idx, structural_indexes, 1) }?;
+        let (node, i) = unsafe { Self::fred_value(input, input2, idx, structural_indexes, 1) }?;
         if i != structural_indexes.len() {
-            return Err(Error::new_c(idx, '#', ErrorType::TrailingData));
+            return Err(Error::new_c(idx, c as char, ErrorType::TrailingData));
         }
         res.clear();
         res.push(node);
         Ok(())
+    }
+
+    /// FRED: the value at `idx` that starts with `#` (bytes, ADR 0007) or a
+    /// backtick (raw string, ADR 0009), and the index of the first
+    /// structural character after it.
+    #[cold]
+    #[inline(never)]
+    unsafe fn fred_value(
+        input: *mut u8,
+        input2: InputView,
+        idx: usize,
+        structural_indexes: &[u32],
+        i: usize,
+    ) -> Result<(Node<'de>, usize)> {
+        match unsafe { input2.get_kinda_unchecked(idx) } {
+            b'#' => unsafe { Self::bytes(input, input2, idx, structural_indexes, i) },
+            b'`' => Ok((Node::String(unsafe { Self::raw(input, input2, idx) }?), i)),
+            c => Err(Error::new_c(idx, c as char, ErrorType::InternalError)),
+        }
+    }
+
+    /// FRED (ADR 0009): the raw string key at `idx`, or the error of the
+    /// identifier parser there.
+    #[cold]
+    #[inline(never)]
+    unsafe fn raw_key(input: *mut u8, input2: InputView, idx: usize) -> Result<&'de str> {
+        let c = unsafe { input2.get_kinda_unchecked(idx) };
+        if c == b'`' {
+            return unsafe { Self::raw(input, input2, idx) };
+        }
+        let error = unsafe { identifier_len(input2, idx) }.err();
+        Err(Error::new_c(
+            idx,
+            c as char,
+            error.unwrap_or(ErrorType::InternalError),
+        ))
+    }
+
+    /// FRED (ADR 0009): the raw string at `idx`. An inline one borrows its
+    /// content; a multiline one is rewritten in place over its own text
+    /// without the indentation and with `\n` newlines.
+    #[cold]
+    #[inline(never)]
+    unsafe fn raw(input: *mut u8, input2: InputView, idx: usize) -> Result<&'de str> {
+        let error = || Err(Error::new_c(idx, '`', ErrorType::Syntax));
+        let text = unsafe { input2.tail(idx) };
+        let fence = text.iter().take_while(|&&c| c == b'`').count();
+        // Stage 1 found the closing fence: the next run of the same length.
+        let mut at = fence;
+        let close = loop {
+            let Some(start) = text[at..].iter().position(|&c| c == b'`') else {
+                return error();
+            };
+            let start = at + start;
+            let run = text[start..].iter().take_while(|&&c| c == b'`').count();
+            if run == fence {
+                break start;
+            }
+            at = start + run;
+        };
+        let content = &text[fence..close];
+        let ([b'\n', body @ ..] | [b'\r', b'\n', body @ ..]) = content else {
+            // inline: tabs are the only control characters
+            if content.iter().any(|&c| c < 0x20 && c != b'\t') {
+                return error();
+            }
+            let start = unsafe { input.add(idx + fence) };
+            return Ok(unsafe {
+                std::str::from_utf8_unchecked(std::slice::from_raw_parts(start, content.len()))
+            });
+        };
+        let body_at = idx + (content.len() - body.len()) + fence;
+        let Some(lines) = crate::fred::dedent_raw(body) else {
+            return error();
+        };
+        // The output is shorter than the text it comes from, so writing it
+        // over the text never overwrites a byte not yet read. No reference
+        // into the input is used from here on: `input` and `input2` may be
+        // the same buffer.
+        let dst = unsafe { input.add(idx) };
+        let mut out = 0;
+        for (n, &(start, len)) in lines.iter().enumerate() {
+            if n > 0 {
+                unsafe { dst.add(out).write(b'\n') };
+                out += 1;
+            }
+            unsafe { std::ptr::copy(input2.ptr.add(body_at + start), dst.add(out), len) };
+            out += len;
+        }
+        Ok(unsafe { std::str::from_utf8_unchecked(std::slice::from_raw_parts(dst, out)) })
     }
 
     /// FRED (ADR 0007): the temporal literal at `idx`, and the index of the
@@ -402,7 +537,7 @@ impl<'de> Deserializer<'de> {
     /// only through `input2`, which either views a disjoint padded copy of the input
     /// ([`Deserializer::fill_tape`]) or aliases `input` itself
     /// ([`Deserializer::fill_tape_padded`]).
-    pub(crate) unsafe fn build_tape(
+    pub(crate) unsafe fn build_tape<const RAW_KEYS: bool>(
         input: *mut u8,
         input2: InputView,
         buffer: &mut [MaybeUninit<u8>],
@@ -515,10 +650,13 @@ impl<'de> Deserializer<'de> {
         // FRED (ADR 0007): the temporal literal at `idx`, skipping the
         // structural characters inside it. On failure, report the number
         // error if it is not a number either.
-        macro_rules! bytes {
+        // FRED: a value that starts with `#` (bytes, ADR 0007) or a backtick
+        // (raw string, ADR 0009); anything else is an error.
+        macro_rules! fred_value {
             () => {{
-                let (node, next) =
-                    s2try!(unsafe { Self::bytes(input_ptr, input2, idx, structural_indexes, i) });
+                let (node, next) = s2try!(unsafe {
+                    Self::fred_value(input_ptr, input2, idx, structural_indexes, i)
+                });
                 insert_res!(node);
                 i = next;
             }};
@@ -533,28 +671,64 @@ impl<'de> Deserializer<'de> {
 
         // FRED (ADR 0003): an identifier key is a slice of the input, with
         // nothing to unescape.
+        // FRED (ADR 0009): a key that is not an identifier may be a raw
+        // string.
+        // FRED (ADR 0009): a key that is not an identifier may be a raw
+        // string, in the instance for documents with raw strings.
         macro_rules! insert_identifier {
             () => {{
-                let len = match unsafe { identifier_len(input2, idx) } {
-                    Ok(len) => len,
-                    Err(e) => {
-                        fail!(e);
-                    }
-                };
-                insert_identifier!(len);
+                if RAW_KEYS {
+                    let s: &'de str = match unsafe { identifier_len(input2, idx) }.ok() {
+                        Some(len) => unsafe {
+                            std::str::from_utf8_unchecked(std::slice::from_raw_parts(
+                                input_ptr.add(idx),
+                                len,
+                            ))
+                        },
+                        None => s2try!(unsafe { Self::raw_key(input_ptr, input2, idx) }),
+                    };
+                    insert_res!(Node::String(s));
+                } else {
+                    let len = match unsafe { identifier_len(input2, idx) } {
+                        Ok(len) => len,
+                        Err(e) => {
+                            fail!(e);
+                        }
+                    };
+                    insert_identifier!(len);
+                }
             }};
             (or_time) => {{
-                let len = match unsafe { identifier_len(input2, idx) } {
-                    Ok(len) => len,
-                    Err(e) => {
-                        if c == b':' {
-                            time!();
-                            object_continue!();
+                if RAW_KEYS {
+                    let s: &'de str = match unsafe { identifier_len(input2, idx) }.ok() {
+                        Some(len) => unsafe {
+                            std::str::from_utf8_unchecked(std::slice::from_raw_parts(
+                                input_ptr.add(idx),
+                                len,
+                            ))
+                        },
+                        None => {
+                            if c == b':' {
+                                time!();
+                                object_continue!();
+                            }
+                            s2try!(unsafe { Self::raw_key(input_ptr, input2, idx) })
                         }
-                        fail!(e);
-                    }
-                };
-                insert_identifier!(len);
+                    };
+                    insert_res!(Node::String(s));
+                } else {
+                    let len = match unsafe { identifier_len(input2, idx) } {
+                        Ok(len) => len,
+                        Err(e) => {
+                            if c == b':' {
+                                time!();
+                                object_continue!();
+                            }
+                            fail!(e);
+                        }
+                    };
+                    insert_identifier!(len);
+                }
             }};
             ($len:ident) => {{
                 let len = $len;
@@ -976,10 +1150,10 @@ impl<'de> Deserializer<'de> {
                             cnt = 1;
                             array_begin!();
                         }
-                        // FRED (ADR 0007): bytes
+                        // FRED: bytes (ADR 0007) and raw strings (ADR 0009)
                         _c => {
-                            if c == b'#' {
-                                bytes!();
+                            if c == b'#' || c == b'`' {
+                                fred_value!();
                                 object_continue!();
                             }
                             fail!();
@@ -1127,10 +1301,10 @@ impl<'de> Deserializer<'de> {
                             time!();
                             array_continue!();
                         }
-                        // FRED (ADR 0007): bytes
+                        // FRED: bytes (ADR 0007) and raw strings (ADR 0009)
                         _c => {
-                            if c == b'#' {
-                                bytes!();
+                            if c == b'#' || c == b'`' {
+                                fred_value!();
                                 array_continue!();
                             }
                             fail!();

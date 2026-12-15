@@ -24,13 +24,13 @@ use arch::{
 
 macro_rules! low_nibble_mask {
     () => {
-        _mm_setr_epi8(16, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12, 1, 2, 9, 0, 32)
+        _mm_setr_epi8(80, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12, 1, 2, 9, 0, 32)
     };
 }
 
 macro_rules! high_nibble_mask {
     () => {
-        _mm_setr_epi8(8, 0, 50, 4, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+        _mm_setr_epi8(8, 0, 50, 4, 0, 1, 64, 1, 0, 0, 0, 0, 0, 0, 0, 0)
     };
 }
 
@@ -152,8 +152,8 @@ impl Stage1Parse for SimdInput {
             let low_nibble_mask: __m128i = low_nibble_mask!();
             let high_nibble_mask: __m128i = high_nibble_mask!();
 
-            let structural_shufti_mask: __m128i = _mm_set1_epi8(0x27);
-            let whitespace_shufti_mask: __m128i = _mm_set1_epi8(0x38);
+            let structural_shufti_mask: __m128i = _mm_set1_epi8(0x67);
+            let whitespace_shufti_mask: __m128i = _mm_set1_epi8(0x78);
 
             let v_v0: __m128i = _mm_and_si128(
                 _mm_shuffle_epi8(low_nibble_mask, self.v0),

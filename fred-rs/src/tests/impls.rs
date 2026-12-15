@@ -13,8 +13,9 @@ fn test_find_structural_bits<S: Stage1Parse>(input_str: &str, expected: &[u32]) 
     assert_eq!(res, expected);
 }
 
-// FRED: the shufti tables classify `/`, and only `/`, as both structural and
-// whitespace, so stage 1 gets the mask of `/` for one `and`.
+// FRED: the shufti tables classify `/` and the backtick, and only them, as
+// both structural and whitespace, so stage 1 gets the mask of comment and raw
+// string starts for one `and`.
 fn classification_test_cases<S: Stage1Parse>() {
     for b in 0..=255u8 {
         let block = [b; 64];
@@ -22,9 +23,13 @@ fn classification_test_cases<S: Stage1Parse>() {
         unsafe {
             S::new(&block).find_whitespace_and_structurals(&mut whitespace, &mut structurals);
         };
-        let is_ws = matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'/');
-        let is_st = matches!(b, b'{' | b'}' | b'[' | b']' | b':' | b',' | b'/');
-        assert_eq!(whitespace & structurals != 0, b == b'/', "slash {b:#04x}");
+        let is_ws = matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'`');
+        let is_st = matches!(b, b'{' | b'}' | b'[' | b']' | b':' | b',' | b'/' | b'`');
+        assert_eq!(
+            whitespace & structurals != 0,
+            matches!(b, b'/' | b'`'),
+            "slash or backtick {b:#04x}"
+        );
         // Regression (fred-rs, 2026-12-12): the upstream tables marked some
         // bytes >= 0x80 (0xbb, 0xbc, ...) as structural in the impls that mask
         // the low nibble (native, neon, simd128), which split non-ASCII

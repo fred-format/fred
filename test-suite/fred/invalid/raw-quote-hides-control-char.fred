@@ -1,0 +1,4 @@
+// Regression (fred-rs, 2026-12-15): a quote inside a raw string made the
+// scalar check of control characters in bytes literals skip a real string.
+[#"Y
+Q==", `"`, "a	b", `"`]

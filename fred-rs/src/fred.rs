@@ -384,6 +384,7 @@ pub(crate) unsafe fn base64_decode(src: *const u8, len: usize, dst: *mut u8) -> 
 /// Whether every control character inside a string of `input` is JSON
 /// whitespace inside a bytes literal (`#"..."`, ADR 0007). Stage 1 rejects
 /// any control character inside a string; this scalar pass runs only then.
+/// It skips comments and raw strings like stage 1 does.
 #[cold]
 #[inline(never)]
 pub(crate) fn control_chars_only_in_bytes(input: &[u8]) -> bool {
@@ -410,11 +411,63 @@ pub(crate) fn control_chars_only_in_bytes(input: &[u8]) -> bool {
             }
             // a lone `/`: stage 1 reports it with the same error
             b'/' => return false,
+            // a raw string (ADR 0009): skip to its closing fence; stage 2
+            // checks its content
+            b'`' => {
+                let fence = input[i..].iter().take_while(|&&c| c == b'`').count();
+                i += fence;
+                loop {
+                    while i < input.len() && input[i] != b'`' {
+                        i += 1;
+                    }
+                    let run = input[i..].iter().take_while(|&&c| c == b'`').count();
+                    i += run;
+                    if run == fence || i >= input.len() {
+                        break;
+                    }
+                }
+                continue;
+            }
             _ => {}
         }
         i += 1;
     }
     true
+}
+
+/// The content lines of a multiline raw string (ADR 0009) whose `body`
+/// follows the newline after the opening fence and ends before the closing
+/// fence: `(start, len)` in `body`, without the indentation (the spaces and
+/// tabs before the closing fence) and without the `\r` of a CRLF. `None`
+/// when the closing fence is not alone on its line, a line does not start
+/// with the indentation, or a line holds a control character other than tab.
+pub(crate) fn dedent_raw(body: &[u8]) -> Option<Vec<(usize, usize)>> {
+    let is_blank = |line: &[u8]| line.iter().all(|&c| c == b' ' || c == b'\t');
+    let (lines, indent) = match body.iter().rposition(|&c| c == b'\n') {
+        None => (None, body),
+        Some(k) => (Some(&body[..k]), &body[k + 1..]),
+    };
+    if !is_blank(indent) {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut start = 0;
+    for line in lines.into_iter().flat_map(|l| l.split(|&c| c == b'\n')) {
+        let at = start;
+        start += line.len() + 1;
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line.iter().any(|&c| c < 0x20 && c != b'\t') {
+            return None;
+        }
+        if line.starts_with(indent) {
+            out.push((at + indent.len(), line.len() - indent.len()));
+        } else if is_blank(line) {
+            out.push((at, 0));
+        } else {
+            return None;
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]
