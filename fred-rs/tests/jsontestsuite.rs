@@ -22,6 +22,7 @@ const FEATURES: &[&str] = &[
     "numbers",
     "dates",
     "bytes",
+    "raw",
 ];
 
 fn suite(rel: &str) -> PathBuf {

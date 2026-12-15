@@ -234,9 +234,9 @@ pub fn fill_tape_padded<'de>(
     Deserializer::fill_tape_padded(s, len, buffers, &mut tape.0)
 }
 
-/// Stage-1 state of FRED line comments carried across 64-byte blocks: a bit
-/// set, zero when nothing carries over, so the hot loop tests it together
-/// with the slash mask in one branch.
+/// Stage-1 state of FRED line comments and raw strings carried across 64-byte
+/// blocks: a bit set, zero when nothing carries over, so the hot loop tests
+/// it together with the mask of comment and raw string starts in one branch.
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct CommentState(u64);
 
@@ -246,31 +246,140 @@ impl CommentState {
     /// The previous block ended with a `/` that starts a comment, so the next
     /// block must start with the second `/`.
     const EXPECT_SLASH: u64 = 2;
+    /// The previous block ended inside the opening fence of a raw string;
+    /// `fence` holds its length so far.
+    const RAW_FENCE: u64 = 4;
+    /// The previous block ended inside a raw string with a fence of length
+    /// `fence`; `run` holds the length of the backtick run it ended with.
+    const RAW_INSIDE: u64 = 8;
+    const FENCE_SHIFT: u32 = 16;
+    const RUN_SHIFT: u32 = 40;
+    const FIELD: u64 = (1 << 24) - 1;
 
     fn has(self, flag: u64) -> bool {
         self.0 & flag != 0
     }
+
+    fn fence(self) -> u64 {
+        (self.0 >> Self::FENCE_SHIFT) & Self::FIELD
+    }
+
+    fn run(self) -> u64 {
+        (self.0 >> Self::RUN_SHIFT) & Self::FIELD
+    }
+
+    fn raw(flag: u64, fence: u64, run: u64) -> Self {
+        Self(
+            flag | (fence.min(Self::FIELD) << Self::FENCE_SHIFT)
+                | (run.min(Self::FIELD) << Self::RUN_SHIFT),
+        )
+    }
+
+    /// Whether the input ended inside a comment start or a raw string.
+    fn unterminated(self) -> bool {
+        self.has(Self::EXPECT_SLASH | Self::RAW_FENCE)
+            || (self.has(Self::RAW_INSIDE) && self.run() != self.fence())
+    }
 }
 
-// Slow path of `Stage1Parse::find_comments`: resolve comments one at a
-// time. Each round recomputes the quote mask with the quotes of the comments
-// found so far removed, so the first `/` outside a string is always a real
-// comment start. The cost is a few instructions per comment, not per byte.
+std::thread_local! {
+    /// FRED (ADR 0009): stage 1 found a raw string. Only the slow path of
+    /// stage 1 sets it, so the hot loop keeps no state for it; stage 2 reads
+    /// and clears it (see `Deserializer::stage2`).
+    static RAW_STRINGS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Bits `from..to` (`from, to <= 64`).
+fn bit_range(from: u32, to: u32) -> u64 {
+    let below_to = if to >= 64 { !0 } else { (1u64 << to) - 1 };
+    below_to & (!0u64).checked_shl(from).unwrap_or(0)
+}
+
+/// Inside a raw string with a fence of length `fence`, the search for its
+/// closing fence from bit `from` on: the end of the closing fence, or
+/// `Err(run)` when the block ends first, with the length of the backtick run
+/// it ends with.
+fn close_raw(tick: u64, fence: u64, mut from: u32) -> std::result::Result<u32, u64> {
+    loop {
+        let runs = if from >= 64 {
+            0
+        } else {
+            tick & (!0u64 << from)
+        };
+        if runs == 0 {
+            return Err(0);
+        }
+        let start = runs.trailing_zeros();
+        let len = (tick >> start).trailing_ones();
+        if start + len == 64 {
+            return Err(u64::from(len));
+        }
+        if u64::from(len) == fence {
+            return Ok(start + len);
+        }
+        from = start + len;
+    }
+}
+
+/// A raw string carried over from the previous block into this one, whose
+/// backticks are `tick`: the mask of its rest, zero when nothing carries
+/// over, or the state to carry on when it does not end in this block.
+fn resume_raw(tick: u64, comments: CommentState) -> std::result::Result<u64, CommentState> {
+    let run = tick.trailing_ones();
+    let (fence, from) = if comments.has(CommentState::RAW_FENCE) {
+        // the opening fence goes on
+        if run == 64 {
+            let fence = comments.fence() + 64;
+            return Err(CommentState::raw(CommentState::RAW_FENCE, fence, 0));
+        }
+        (comments.fence() + u64::from(run), run)
+    } else if comments.has(CommentState::RAW_INSIDE) {
+        let (fence, pending) = (comments.fence(), comments.run());
+        if pending == 0 {
+            (fence, 0)
+        } else if run == 64 {
+            let state = CommentState::raw(CommentState::RAW_INSIDE, fence, pending + 64);
+            return Err(state);
+        } else if pending + u64::from(run) == fence {
+            // the closing fence started in the previous block
+            return Ok(bit_range(0, run));
+        } else {
+            (fence, run)
+        }
+    } else {
+        return Ok(0);
+    };
+    match close_raw(tick, fence, from) {
+        Ok(end) => Ok(bit_range(0, end)),
+        Err(run) => Err(CommentState::raw(CommentState::RAW_INSIDE, fence, run)),
+    }
+}
+
+// Slow path of `Stage1Parse::find_comments`: resolve comments and raw
+// strings one at a time. Each round recomputes the quote mask with the quotes
+// of the spans found so far removed, so the first `/` or backtick outside a
+// string is always a real start. The cost is a few instructions per span,
+// not per byte.
 //
-// It takes the raw chunk and the state by value, and returns the comment mask,
-// the new state and the error bits, so nothing of the hot loop (the input
-// vectors, `CommentState`) has to live in memory for this call.
+// It takes the raw chunk and the state by value, and returns the mask of
+// comments and raw strings, the opening backticks, the new state and the
+// error bits, so nothing of the hot loop (the input vectors, `CommentState`)
+// has to live in memory for this call.
 #[cold]
 #[inline(never)]
 fn resolve_comments<S: Stage1Parse>(
     chunk: &[u8],
-    slash: u64,
+    special: u64,
     quote_bits: u64,
     prev_iter_inside_quote: u64,
     mut comments: CommentState,
-) -> (u64, CommentState, u64) {
-    let newline = unsafe { S::new(chunk).cmp_mask_against_input(b'\n') };
+) -> (u64, u64, CommentState, u64) {
+    let input = unsafe { S::new(chunk) };
+    let newline = unsafe { input.cmp_mask_against_input(b'\n') };
+    let tick = unsafe { input.cmp_mask_against_input(b'`') };
+    let slash = special & !tick;
     let mut comment_mask: u64 = 0;
+    let mut raw_open: u64 = 0;
     let mut errors: u64 = 0;
 
     if comments.has(CommentState::EXPECT_SLASH) {
@@ -280,20 +389,44 @@ fn resolve_comments<S: Stage1Parse>(
     if comments.has(CommentState::INSIDE) {
         // a comment carried over from the previous block
         if newline == 0 {
-            return (!0, CommentState(CommentState::INSIDE), errors);
+            return (!0, 0, CommentState(CommentState::INSIDE), errors);
         }
         comment_mask = (1u64 << newline.trailing_zeros()) - 1;
     }
+    let mut raw_mask = match resume_raw(tick, comments) {
+        Ok(mask) => mask,
+        Err(state) => return (!0, 0, state, errors),
+    };
     comments = CommentState(0);
 
     loop {
-        let qb = quote_bits & !comment_mask;
+        let spans = comment_mask | raw_mask;
+        let qb = quote_bits & !spans;
         let qm = unsafe { S::compute_quote_mask(qb) } ^ prev_iter_inside_quote;
-        let starts = slash & !qm & !comment_mask;
+        let starts = special & !qm & !spans;
         if starts == 0 {
-            return (comment_mask, comments, errors);
+            return (spans, raw_open, comments, errors);
         }
         let p = starts.trailing_zeros();
+        if tick & (1u64 << p) != 0 {
+            // FRED (ADR 0009): a raw string; its fence is the whole run
+            raw_open |= 1u64 << p;
+            RAW_STRINGS.set(true);
+            let fence = (tick >> p).trailing_ones();
+            let rest = bit_range(p, 64);
+            if p + fence == 64 {
+                let state = CommentState::raw(CommentState::RAW_FENCE, u64::from(fence), 0);
+                return (spans | rest, raw_open, state, errors);
+            }
+            match close_raw(tick, u64::from(fence), p + fence) {
+                Ok(end) => raw_mask |= bit_range(p, end),
+                Err(run) => {
+                    let state = CommentState::raw(CommentState::RAW_INSIDE, u64::from(fence), run);
+                    return (spans | rest, raw_open, state, errors);
+                }
+            }
+            continue;
+        }
         if p == 63 {
             comments.0 |= CommentState::EXPECT_SLASH;
         } else {
@@ -304,7 +437,7 @@ fn resolve_comments<S: Stage1Parse>(
         let ends = newline & from;
         if ends == 0 {
             comments.0 |= CommentState::INSIDE;
-            return (comment_mask | from, comments, errors);
+            return (comment_mask | raw_mask | from, raw_open, comments, errors);
         }
         comment_mask |= ((1u64 << ends.trailing_zeros()) - 1) & from;
     }
@@ -382,21 +515,25 @@ pub(crate) trait Stage1Parse: Sized {
         }
     }
 
-    // FRED line comments (`//` up to `\n` or end of input).
+    // FRED line comments (`//` up to `\n` or end of input) and raw strings
+    // (backtick fences, ADR 0009).
     //
-    // `slash` is the mask of `/` bytes. It costs one `and`: the shufti tables
-    // of `find_whitespace_and_structurals` classify `/`, and only `/`, as both
-    // structural and whitespace, so `slash = structurals & whitespace`.
+    // `special` is the mask of `/` and backtick bytes. It costs one `and`: the
+    // shufti tables of `find_whitespace_and_structurals` classify `/` and the
+    // backtick, and only them, as both structural and whitespace, so
+    // `special = structurals & whitespace`.
     //
-    // Fast path: `quote_mask` was computed as if there were no comments, which
-    // is exact up to the first `/` outside a string. When no such `/` exists
-    // (and no comment carries over from the previous block) there is nothing
-    // to do. Pure JSON pays one and, one and-not and one branch per block.
-    // A `/` inside a string stays marked as structural and whitespace, which is
-    // harmless: `finalize_structurals` masks everything inside strings.
+    // Fast path: `quote_mask` was computed as if there were no comments or raw
+    // strings, which is exact up to the first `/` or backtick outside a string.
+    // When there is none (and nothing carries over from the previous block)
+    // there is nothing to do. Pure JSON pays one and, one and-not and one
+    // branch per block. A `/` or backtick inside a string stays marked as
+    // structural and whitespace, which is harmless: `finalize_structurals`
+    // masks everything inside strings.
     //
-    // Updates `quote_bits` and `quote_mask` so that quotes inside comments are
-    // ignored, and turns comment bytes (excluding the closing `\n`) into
+    // Updates `quote_bits` and `quote_mask` so that quotes inside comments and
+    // raw strings are ignored, and turns comment bytes (excluding the closing
+    // `\n`) and raw string bytes (excluding the opening backtick) into
     // whitespace. All of it happens in the branch, so the fast path keeps no
     // comment mask alive (measured: a zero mask merged after the branch cost
     // stack spills in the stage 1 loop).
@@ -412,18 +549,26 @@ pub(crate) trait Stage1Parse: Sized {
         whitespace: &mut u64,
         structurals: &mut u64,
     ) {
-        let slash = *whitespace & *structurals;
-        if ((slash & !*quote_mask) | comments.0) == 0 {
+        // `/` and the backtick
+        let special = *whitespace & *structurals;
+        if ((special & !*quote_mask) | comments.0) == 0 {
             return;
         }
-        let (comment_mask, state, errors) =
-            resolve_comments::<Self>(chunk, slash, *quote_bits, prev_iter_inside_quote, *comments);
+        let (spans, raw_open, state, errors) = resolve_comments::<Self>(
+            chunk,
+            special,
+            *quote_bits,
+            prev_iter_inside_quote,
+            *comments,
+        );
         *comments = state;
         *error_mask |= errors;
-        *quote_bits &= !comment_mask;
+        // FRED (ADR 0009): a raw string reads as whitespace, like a comment,
+        // except for its first backtick, a structural that stage 2 sees.
+        *quote_bits &= !spans;
         *quote_mask = unsafe { Self::compute_quote_mask(*quote_bits) } ^ prev_iter_inside_quote;
-        *structurals &= !comment_mask;
-        *whitespace |= comment_mask;
+        *structurals = (*structurals & !spans) | raw_open;
+        *whitespace |= spans;
     }
 
     // return a bitvector indicating where we have characters that end an odd-length
@@ -1157,7 +1302,7 @@ impl<'de> Deserializer<'de> {
         unsafe {
             let ptr = input.as_mut_ptr();
             let input2 = InputView::from_slice(input_buffer);
-            Self::build_tape(
+            Self::stage2(
                 ptr,
                 input2,
                 buffer.string_buffer.spare_capacity_mut(),
@@ -1166,7 +1311,7 @@ impl<'de> Deserializer<'de> {
                 buffer.max_depth,
                 tape,
             )
-            .or_else(|e| Self::root_bytes(e, ptr, input2, &buffer.structural_indexes, tape))
+            .or_else(|e| Self::root_value(e, ptr, input2, &buffer.structural_indexes, tape))
         }
     }
 
@@ -1207,7 +1352,7 @@ impl<'de> Deserializer<'de> {
             Self::find_structural_bits(head, &mut buffer.structural_indexes)
         };
         let res = stage1.map_err(Error::generic).and_then(|()| unsafe {
-            Self::build_tape(
+            Self::stage2(
                 ptr,
                 input2,
                 buffer.string_buffer.spare_capacity_mut(),
@@ -1216,7 +1361,7 @@ impl<'de> Deserializer<'de> {
                 buffer.max_depth,
                 tape,
             )
-            .or_else(|e| Self::root_bytes(e, ptr, input2, &buffer.structural_indexes, tape))
+            .or_else(|e| Self::root_value(e, ptr, input2, &buffer.structural_indexes, tape))
         });
         // SAFETY: `len < input.len()`, and the tape borrows only bytes before `len`.
         unsafe { ptr.add(len).write(terminator) };
@@ -1401,7 +1546,7 @@ impl<'de> Deserializer<'de> {
             idx += SIMDINPUT_LENGTH;
         }
         // This test isn't in upstream, for some reason the error mask is et for then.
-        if prev_iter_inside_quote != 0 || comments.has(CommentState::EXPECT_SLASH) {
+        if prev_iter_inside_quote != 0 || comments.unterminated() {
             return Err(ErrorType::Syntax);
         }
         // finally, flatten out the remaining structurals from the last iteration

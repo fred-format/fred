@@ -19,7 +19,7 @@ use arch::{
 macro_rules! low_nibble_mask {
     () => {
         _mm256_setr_epi8(
-            16, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12, 1, 2, 9, 0, 32, 16, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12,
+            80, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12, 1, 2, 9, 0, 32, 80, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12,
             1, 2, 9, 0, 32,
         )
     };
@@ -28,7 +28,7 @@ macro_rules! low_nibble_mask {
 macro_rules! high_nibble_mask {
     () => {
         _mm256_setr_epi8(
-            8, 0, 50, 4, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 50, 4, 0, 1, 0, 1, 0, 0, 0, 0,
+            8, 0, 50, 4, 0, 1, 64, 1, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 50, 4, 0, 1, 64, 1, 0, 0, 0, 0,
             0, 0, 0, 0,
         )
     };
@@ -135,15 +135,16 @@ impl Stage1Parse for SimdInput {
             // * carriage return 0x0d
             // these go into the next 2 buckets of the comparison (8/16)
 
-            // FRED: `/` 0x2f goes into bucket 32, which counts as both
-            // structural and whitespace, so `structurals & whitespace` is
-            // the mask of `/` (see `find_comments`)
+            // FRED: `/` 0x2f goes into bucket 32 and the backtick 0x60 into
+            // bucket 64, which count as both structural and whitespace, so
+            // `structurals & whitespace` is the mask of `/` and backticks
+            // (see `find_comments`). The other impls use the same tables.
 
             let low_nibble_mask: __m256i = low_nibble_mask!();
             let high_nibble_mask: __m256i = high_nibble_mask!();
 
-            let structural_shufti_mask: __m256i = _mm256_set1_epi8(0x27);
-            let whitespace_shufti_mask: __m256i = _mm256_set1_epi8(0x38);
+            let structural_shufti_mask: __m256i = _mm256_set1_epi8(0x67);
+            let whitespace_shufti_mask: __m256i = _mm256_set1_epi8(0x78);
 
             let v_lo: __m256i = _mm256_and_si256(
                 _mm256_shuffle_epi8(low_nibble_mask, self.v0),
