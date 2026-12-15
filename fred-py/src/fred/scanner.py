@@ -138,7 +138,7 @@ def make_scanner(context):
                 return parse_constant(m.group()), m.end()
 
         m = match_name(string, idx)
-        if m is not None:
+        if m is not None and m.group() not in KEYWORDS:
             return _tag(string, m.group(), m.end())
         raise StopIteration(idx)
 

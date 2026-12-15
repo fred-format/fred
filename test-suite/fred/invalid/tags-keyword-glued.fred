@@ -1,0 +1,3 @@
+// Regression (fred-js, 2026-12-15): fred-ref and fred-py read this as the
+// tag `true` applied to a string; a keyword must end at a delimiter.
+[true"a"]
