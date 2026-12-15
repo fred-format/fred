@@ -76,6 +76,7 @@ with a `reviver`.
 npm ci
 npm test        # type check, shared suites and unit tests (Node 22.18+)
 npm run build   # dist/
+npm run bench   # against JSON.parse and json5; needs ../fred-rs/fetch-corpus.sh
 uv run --project ../fred-ref --with hypothesis pytest test/differential.py
 ```
 
