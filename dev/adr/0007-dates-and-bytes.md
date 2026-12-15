@@ -138,3 +138,31 @@ machine (continue after a temporal value in an array or an object) cost
 +0.8% instructions and up to +4% branches on every file, as it changed
 the code of the whole function. Everything past the first check now lives
 in the outlined function.
+
+### fred-rs: bytes
+
+`Node::Bytes` borrows the input: stage 2 decodes the base64 in place over
+the literal's own text, as strings are unescaped. The `#` reaches the
+`fail!()` arms of `build_tape`, which now call a cold, outlined
+`Deserializer::bytes`. A document that is only a bytes literal is handled
+by `root_bytes` on the error path of the callers of `build_tape`, not in
+its root arm: code there moved the branch count of the whole function by
+up to 3% (instructions stayed flat).
+
+Stage 1 rejects any control character inside a string, and a wrapped blob
+has newlines inside its quotes. When stage 1 finds one, a scalar pass
+over the document (`control_chars_only_in_bytes`) accepts it if every
+such character is a tab, CR or LF inside a bytes literal. Pure JSON pays
+nothing; a document with wrapped blobs pays one scalar pass.
+
+`perf stat` on the JSON corpus, change against `ac6b6be` (dates):
+
+| file | tape instructions | tape branches | owned instructions |
+|---|---|---|---|
+| apache_builds | -0.22% | -1.92% | -0.06% |
+| canada | +0.22% | 0.00% | +0.10% |
+| citm_catalog | +0.14% | +1.56% | +0.06% |
+| event_stacktrace_10kb | -0.78% | -0.55% | -0.61% |
+| github_events | -0.46% | -1.67% | -0.24% |
+| log | -0.53% | -2.10% | +0.14% |
+| twitter | -0.35% | -1.10% | -0.11% |
