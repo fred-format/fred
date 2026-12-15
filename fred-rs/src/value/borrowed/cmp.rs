@@ -11,6 +11,11 @@ impl PartialEq for Value<'_> {
             (Self::String(v1), Self::String(v2)) => v1.eq(v2),
             (Self::Array(v1), Self::Array(v2)) => v1.eq(v2),
             (Self::Object(v1), Self::Object(v2)) => v1.eq(v2),
+            (Self::Date(v1), Self::Date(v2)) => v1 == v2,
+            (Self::Time(v1), Self::Time(v2)) => v1 == v2,
+            (Self::DateTime(v1), Self::DateTime(v2)) => v1 == v2,
+            (Self::Bytes(v1), Self::Bytes(v2)) => v1 == v2,
+            (Self::Tagged(v1), Self::Tagged(v2)) => v1 == v2,
             _ => false,
         }
     }

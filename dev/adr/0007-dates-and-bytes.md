@@ -92,3 +92,49 @@ paths today and plain JSON pays nothing:
 - `spec/grammar.lark` stays LALR without conflicts.
 - `test-suite/fred/*/dates-*` and `bytes-*` pass.
 - No regression on the pure-JSON corpus.
+
+## Results
+
+### fred-rs: dates and times
+
+The tape and the value types hold the temporal values as their own
+variants (`Node::Date`, `Value::Time`, ...; `fred-rs/src/fred.rs`), with
+the parsed fields and no text. Fraction digits past the ninth are
+truncated. `Z`, `z` and `-00:00` read as offset 0.
+
+Both forms take error paths, as planned:
+
+- a date fails the number parser at `-`, so the digit arms of `build_tape`
+  try the temporal parser when the number fails;
+- a time parses as a number up to its first `:`, which then shows up where
+  a value (array) or a key (object, only right after a number) was
+  expected. Stage 2 drops the number and parses the literal from its
+  start.
+
+In both cases a cold, outlined `Deserializer::temporal` parses the literal
+and skips the structural characters stage 1 marked inside it (`:` and the
+digits after it). Stage 1 is unchanged.
+
+`perf stat` instructions on the JSON corpus (user-space; deterministic,
+unlike cycles, which the machine load made useless), change against
+`897a5ef` (numbers), with the ADT extension (dates, bytes, tags) and the
+date parsing:
+
+| file | tape | owned value | borrowed value |
+|---|---|---|---|
+| apache_builds | -0.43% | +0.12% | +1.47% |
+| canada | +1.00% | +1.32% | +1.19% |
+| citm_catalog | +0.99% | +0.71% | +1.77% |
+| event_stacktrace_10kb | -0.12% | -0.20% | +0.25% |
+| github_events | -0.22% | -0.22% | +1.14% |
+| log | -0.71% | -0.07% | +0.39% |
+| twitter | +0.01% | -0.17% | +1.15% |
+
+Cycles are left to the nightly benchmark.
+
+The placement mattered again. Two new states in the `build_tape` state
+machine (continue after a temporal value in an array or an object) cost
++2.3% instructions. Parsing in the root arm, outside the loop, still cost
++0.8% instructions and up to +4% branches on every file, as it changed
+the code of the whole function. Everything past the first check now lives
+in the outlined function.

@@ -16,6 +16,24 @@ impl PartialEq<BorrowedValue<'_>> for Value {
                 v1.iter()
                     .all(|(key, value)| v2.get(key.as_str()).is_some_and(|v| value == v))
             }
+            (Self::Date(v1), BorrowedValue::Date(v2)) => v1 == v2,
+            (Self::Time(v1), BorrowedValue::Time(v2)) => v1 == v2,
+            (Self::DateTime(v1), BorrowedValue::DateTime(v2)) => v1 == v2,
+            (Self::Bytes(v1), BorrowedValue::Bytes(v2)) => v1.as_ref() == v2.as_ref().as_ref(),
+            (Self::Tagged(v1), BorrowedValue::Tagged(v2)) => {
+                v1.name == v2.name
+                    && v1.value == v2.value
+                    && match (v1.meta.as_object(), v2.meta.as_object()) {
+                        (None, None) => true,
+                        (Some(m1), Some(m2)) => {
+                            m1.len() == m2.len()
+                                && m1.iter().all(|(key, value)| {
+                                    m2.get(key.as_str()).is_some_and(|v| value == v)
+                                })
+                        }
+                        _ => false,
+                    }
+            }
             _ => false,
         }
     }
@@ -30,6 +48,11 @@ impl PartialEq for Value {
             (Self::String(v1), Self::String(v2)) => v1.eq(v2),
             (Self::Array(v1), Self::Array(v2)) => v1.eq(v2),
             (Self::Object(v1), Self::Object(v2)) => v1.eq(v2),
+            (Self::Date(v1), Self::Date(v2)) => v1 == v2,
+            (Self::Time(v1), Self::Time(v2)) => v1 == v2,
+            (Self::DateTime(v1), Self::DateTime(v2)) => v1 == v2,
+            (Self::Bytes(v1), Self::Bytes(v2)) => v1 == v2,
+            (Self::Tagged(v1), Self::Tagged(v2)) => v1 == v2,
             _ => false,
         }
     }

@@ -191,6 +191,118 @@ impl<O> Meta<O> {
     }
 }
 
+/// Two ASCII digits at `s[at..at + 2]`.
+fn two_digits(s: &[u8], at: usize) -> Option<u8> {
+    match s.get(at..at + 2)? {
+        [a @ b'0'..=b'9', b @ b'0'..=b'9'] => Some((a - b'0') * 10 + (b - b'0')),
+        _ => None,
+    }
+}
+
+fn is_leap_year(year: u16) -> bool {
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+}
+
+/// `YYYY-MM-DD`, checked against the calendar.
+fn parse_date(s: &[u8]) -> Option<Date> {
+    let year = u16::from(two_digits(s, 0)?) * 100 + u16::from(two_digits(s, 2)?);
+    if s.get(4) != Some(&b'-') || s.get(7) != Some(&b'-') {
+        return None;
+    }
+    let month = two_digits(s, 5)?;
+    let day = two_digits(s, 8)?;
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => return None,
+    };
+    (1..=days)
+        .contains(&day)
+        .then_some(Date { year, month, day })
+}
+
+/// `HH:MM:SS` with an optional fraction; returns the time and its length.
+/// Fraction digits past the ninth are truncated.
+fn parse_time(s: &[u8]) -> Option<(Time, usize)> {
+    let hour = two_digits(s, 0)?;
+    let minute = two_digits(s, 3)?;
+    let second = two_digits(s, 6)?;
+    if s.get(2) != Some(&b':') || s.get(5) != Some(&b':') {
+        return None;
+    }
+    // Second 60 is a leap second (ADR 0007).
+    if hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    let mut len = 8;
+    let mut nanosecond = 0;
+    if s.get(len) == Some(&b'.') {
+        len += 1;
+        let digits = s[len..].iter().take_while(|c| c.is_ascii_digit()).count();
+        if digits == 0 {
+            return None;
+        }
+        for i in 0..9 {
+            let digit = if i < digits { s[len + i] - b'0' } else { 0 };
+            nanosecond = nanosecond * 10 + u32::from(digit);
+        }
+        len += digits;
+    }
+    let time = Time {
+        hour,
+        minute,
+        second,
+        nanosecond,
+    };
+    Some((time, len))
+}
+
+/// `Z` or `±HH:MM`, in minutes; returns the offset and its length.
+fn parse_offset(s: &[u8]) -> Option<(Option<i16>, usize)> {
+    let sign = match s.first() {
+        Some(b'Z' | b'z') => return Some((Some(0), 1)),
+        Some(b'+') => 1,
+        Some(b'-') => -1,
+        _ => return Some((None, 0)),
+    };
+    let hour = two_digits(s, 1)?;
+    let minute = two_digits(s, 4)?;
+    if s.get(3) != Some(&b':') || hour > 23 || minute > 59 {
+        return None;
+    }
+    Some((Some(sign * (i16::from(hour) * 60 + i16::from(minute))), 6))
+}
+
+/// A FRED temporal literal (ADR 0007) at the start of `s`: a date, a local
+/// time, a local date-time or an offset date-time. Returns the node and the
+/// length of the literal, which must be followed by whitespace, a structural
+/// character, a comment or the end of `s`.
+#[cold]
+#[inline(never)]
+pub(crate) fn parse_temporal(s: &[u8]) -> Option<(crate::Node<'static>, usize)> {
+    use crate::Node;
+    let (node, len) = if s.get(2) == Some(&b':') {
+        let (time, len) = parse_time(s)?;
+        (Node::Time(time), len)
+    } else {
+        let date = parse_date(s)?;
+        if let Some(b'T' | b't') = s.get(10) {
+            let (time, time_len) = parse_time(&s[11..])?;
+            let (offset, offset_len) = parse_offset(&s[11 + time_len..])?;
+            let datetime = DateTime { date, time, offset };
+            (Node::DateTime(datetime), 11 + time_len + offset_len)
+        } else {
+            (Node::Date(date), 10)
+        }
+    };
+    match s.get(len) {
+        Some(&c) if crate::charutils::is_structural_or_whitespace(c) == 0 => None,
+        _ => Some((node, len)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
