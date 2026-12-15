@@ -1,272 +1,110 @@
 import assert from 'node:assert/strict'
-import { describe, it, mock } from 'node:test'
-import JSON5 from '../src/index.ts'
+import { describe, it } from 'node:test'
+import FRED, { LocalDate, LocalDateTime, LocalTime, OffsetDateTime, parse, Tag } from '../src/index.ts'
+import { parseFred } from '../src/parse.ts'
 
-describe('parse(text)', () => {
-    describe('objects', () => {
-        it('parses empty objects', () => assert.deepStrictEqual(
-            JSON5.parse('{}'),
-            {}
-        ))
-
-        it('parses double string property names', () => assert.deepStrictEqual(
-            JSON5.parse('{"a":1}'),
-            {a: 1}
-        ))
-
-        it('parses single string property names', () => assert.deepStrictEqual(
-            JSON5.parse("{'a':1}"),
-            {a: 1}
-        ))
-
-        it('parses unquoted property names', () => assert.deepStrictEqual(
-            JSON5.parse('{a:1}'),
-            {a: 1}
-        ))
-
-        it('parses special character property names', () => assert.deepStrictEqual(
-            JSON5.parse('{$_:1,_$:2,a\u200C:3}'),
-            {$_: 1, _$: 2, 'a\u200C': 3}
-        ))
-
-        it('parses unicode property names', () => assert.deepStrictEqual(
-            JSON5.parse('{ùńîċõďë:9}'),
-            {'ùńîċõďë': 9}
-        ))
-
-        it('parses escaped property names', () => assert.deepStrictEqual(
-            JSON5.parse('{\\u0061\\u0062:1,\\u0024\\u005F:2,\\u005F\\u0024:3}'),
-            {ab: 1, $_: 2, _$: 3}
-        ))
-
-        it('preserves __proto__ property names', () => assert.deepStrictEqual(
-            // eslint-disable-next-line no-proto
-            JSON5.parse('{"__proto__":1}').__proto__,
-            1
-        ))
-
-        it('parses multiple properties', () => assert.deepStrictEqual(
-            JSON5.parse('{abc:1,def:2}'),
-            {abc: 1, def: 2}
-        ))
-
-        it('parses nested objects', () => assert.deepStrictEqual(
-            JSON5.parse('{a:{b:2}}'),
-            {a: {b: 2}}
-        ))
-    })
-
-    describe('arrays', () => {
-        it('parses empty arrays', () => assert.deepStrictEqual(
-            JSON5.parse('[]'),
-            []
-        ))
-
-        it('parses array values', () => assert.deepStrictEqual(
-            JSON5.parse('[1]'),
-            [1]
-        ))
-
-        it('parses multiple array values', () => assert.deepStrictEqual(
-            JSON5.parse('[1,2]'),
-            [1, 2]
-        ))
-
-        it('parses nested arrays', () => assert.deepStrictEqual(
-            JSON5.parse('[1,[2,3]]'),
-            [1, [2, 3]]
-        ))
-    })
-
-    describe('nulls', () => {
-        it('parses nulls', () => assert.strictEqual(
-            JSON5.parse('null'),
-            null
-        ))
-    })
-
-    describe('Booleans', () => {
-        it('parses true', () => assert.strictEqual(
-            JSON5.parse('true'),
-            true
-        ))
-
-        it('parses false', () => assert.strictEqual(
-            JSON5.parse('false'),
-            false
-        ))
-    })
-
-    describe('numbers', () => {
-        it('parses leading zeroes', () => assert.deepStrictEqual(
-            JSON5.parse('[0,0.,0e0]'),
-            [0, 0, 0]
-        ))
-
-        it('parses integers', () => assert.deepStrictEqual(
-            JSON5.parse('[1,23,456,7890]'),
-            [1, 23, 456, 7890]
-        ))
-
-        it('parses signed numbers', () => assert.deepStrictEqual(
-            JSON5.parse('[-1,+2,-.1,-0]'),
-            [-1, +2, -0.1, -0]
-        ))
-
-        it('parses leading decimal points', () => assert.deepStrictEqual(
-            JSON5.parse('[.1,.23]'),
-            [0.1, 0.23]
-        ))
-
-        it('parses fractional numbers', () => assert.deepStrictEqual(
-            JSON5.parse('[1.0,1.23]'),
-            [1, 1.23]
-        ))
-
-        it('parses exponents', () => assert.deepStrictEqual(
-            JSON5.parse('[1e0,1e1,1e01,1.e0,1.1e0,1e-1,1e+1]'),
-            [1, 10, 10, 1, 1.1, 0.1, 10]
-        ))
-
-        it('parses hexadecimal numbers', () => assert.deepStrictEqual(
-            JSON5.parse('[0x1,0x10,0xff,0xFF]'),
-            [1, 16, 255, 255]
-        ))
-
-        it('parses signed and unsigned Infinity', () => assert.deepStrictEqual(
-            JSON5.parse('[Infinity,-Infinity]'),
-            [Infinity, -Infinity]
-        ))
-
-        it('parses NaN', () => assert.ok(
-            isNaN(JSON5.parse('NaN'))
-        ))
-
-        it('parses signed NaN', () => assert.ok(
-            isNaN(JSON5.parse('-NaN'))
-        ))
-
-        it('parses 1', () => assert.deepStrictEqual(
-            JSON5.parse('1'),
-            1
-        ))
-
-        it('parses +1.23e100', () => assert.deepStrictEqual(
-            JSON5.parse('+1.23e100'),
-            1.23e100
-        ))
-
-        it('parses bare hexadecimal number', () => assert.deepStrictEqual(
-            JSON5.parse('0x1'),
-            0x1
-        ))
-
-        it('parses bare long hexadecimal number', () => assert.deepStrictEqual(
-            JSON5.parse('-0x0123456789abcdefABCDEF'),
-            -0x0123456789abcdefABCDEF
-        ))
-    })
-
-    describe('strings', () => {
-        it('parses double quoted strings', () => assert.strictEqual(
-            JSON5.parse('"abc"'),
-            'abc'
-        ))
-
-        it('parses single quoted strings', () => assert.strictEqual(
-            JSON5.parse("'abc'"),
-            'abc'
-        ))
-
-        it('parses quotes in strings', () => assert.deepStrictEqual(
-            JSON5.parse(`['"',"'"]`),
-            ['"', "'"]
-        ))
-
-        it('parses escaped characters', () => assert.strictEqual(
-            JSON5.parse(`'\\b\\f\\n\\r\\t\\v\\0\\x0f\\u01fF\\\n\\\r\n\\\r\\\u2028\\\u2029\\a\\'\\"'`),
-            `\b\f\n\r\t\v\0\x0f\u01FF\a'"`, // eslint-disable-line no-useless-escape
-
-        ))
-
-        it('parses line and paragraph separators with a warning', () => {
-            const warn = mock.method(console, 'warn', () => {})
-
-            assert.deepStrictEqual(
-                JSON5.parse("'\u2028\u2029'"),
-                '\u2028\u2029'
-            )
-
-            assert.equal(warn.mock.callCount(), 2)
-            assert.match(String(warn.mock.calls[0].arguments[0]), /not valid ECMAScript/)
-            warn.mock.restore()
+describe('parse', () => {
+    it('reads every FRED type', () => {
+        assert.deepStrictEqual(parse('{level: .Warn, at: 2026-12-11T03:00:00Z, data: #"aGk=" n: [1_000 0xFF inf]} * z: `a\\b`'), {
+            level: new Tag('Warn'),
+            at: new OffsetDateTime(new LocalDate(2026, 12, 11), new LocalTime(3, 0, 0), 'Z'),
+            data: new Uint8Array([104, 105]),
+            n: [1000, 255, Infinity],
+            z: 'a\\b',
         })
+        assert.deepStrictEqual(parse('1989-10-14T14:35:54.830'),
+            new LocalDateTime(new LocalDate(1989, 10, 14), new LocalTime(14, 35, 54, '830')))
+        assert.equal(FRED.parse, parse)
     })
 
-    describe('comments', () => {
-        it('parses single-line comments', () => assert.deepStrictEqual(
-            JSON5.parse('{//comment\n}'),
-            {}
-        ))
-
-        it('parses single-line comments at end of input', () => assert.deepStrictEqual(
-            JSON5.parse('{}//comment'),
-            {}
-        ))
-
-        it('parses multi-line comments', () => assert.deepStrictEqual(
-            JSON5.parse('{/*comment\n** */}'),
-            {}
-        ))
+    it('reads tags with metadata and nested tags', () => {
+        assert.deepStrictEqual(parse('[a (k=1 l=[2]) b () 3, .c (m=.d) {}]'), [
+            new Tag('a', new Tag('b', 3), { k: 1, l: [2] }),
+            new Tag('c', null, { m: new Tag('d') }),
+            {},
+        ])
     })
 
-    describe('whitespace', () => {
-        it('parses whitespace', () => assert.deepStrictEqual(
-            JSON5.parse('{\t\v\f \u00A0\uFEFF\n\r\u2028\u2029\u2003}'),
-            {}
-        ))
+    it('behaves as JSON.parse for JSON documents, with either parser', () => {
+        for (const text of ['[1e400, -1e400, 1e-400, -0]', '{"a": 1, "b": 2, "a": 3}', '"\\ud800"', '12345678901234567890',
+            '{"__proto__": {"x": 1}, "2": 0, "1": 0}']) {
+            assert.deepStrictEqual(parse(text), JSON.parse(text))
+            assert.deepStrictEqual(parseFred(text), JSON.parse(text))
+        }
+        const value = parse('{__proto__: {x: 1}}')
+        assert.equal(Object.getPrototypeOf(value), Object.prototype)
+        assert.deepStrictEqual(Object.keys(value), ['__proto__'])
+    })
+
+    it('reads integers as bigint on request', () => {
+        const integers = 'bigint'
+        assert.deepStrictEqual(parse('[1, -0, 0xFFFF_FFFF_FFFF_FFFF, 12345678901234567890, 1.0, 1e3, inf]', { integers }),
+            [1n, 0n, 0xFFFFFFFFFFFFFFFFn, 12345678901234567890n, 1, 1000, Infinity])
+        assert.equal(parse('9007199254740993'), 9007199254740992)
+        assert.throws(() => parse('1', { integers: 'int' as any }), TypeError)
+    })
+
+    it('is not limited by the call stack', () => {
+        for (const [open, close] of ['[]', '{}'].map(s => [s[0] === '{' ? '{a:' : '[', s[1]])) {
+            parse(open.repeat(100_000) + '.x' + close.repeat(100_000))
+        }
+        parse('a '.repeat(100_000) + '1')
     })
 })
 
-describe('parse(text, reviver)', () => {
-    it('modifies property values', () => assert.deepStrictEqual(
-        JSON5.parse('{a:1,b:2}', (k, v) => (k === 'a') ? 'revived' : v),
-        {a: 'revived', b: 2}
-    ))
+describe('parse reviver', () => {
+    it('is called as in JSON.parse', () => {
+        const calls: any[] = []
+        const value = parse('{a: [1 2], b: 3}', function (key, value) {
+            calls.push([key, Array.isArray(this)])
+            return key === 'b' || value === 1 ? undefined : value
+        })
+        assert.deepStrictEqual(calls, [['0', true], ['1', true], ['a', false], ['b', false], ['', false]])
+        // eslint-disable-next-line no-sparse-arrays
+        assert.deepStrictEqual(value, { a: [, 2] })
+    })
 
-    it('modifies nested object property values', () => assert.deepStrictEqual(
-        JSON5.parse('{a:{b:2}}', (k, v) => (k === 'b') ? 'revived' : v),
-        {a: {b: 'revived'}}
-    ))
+    it('replaces tags, innermost first', () => {
+        const reviver = (_: string, value: any) => value instanceof Tag ? [value.name, value.meta, value.value] : value
+        assert.deepStrictEqual(parse('Some (k=.None) Some 3', reviver), ['Some', { k: ['None', {}, null] }, ['Some', {}, 3]])
+        assert.deepStrictEqual(parse('.None', { reviver, integers: 'bigint' }), ['None', {}, null])
+    })
 
-    it('deletes property values', () => assert.deepStrictEqual(
-        JSON5.parse('{a:1,b:2}', (k, v) => (k === 'a') ? undefined : v),
-        {b: 2}
-    ))
+    it('does not enter dates and bytes', () => {
+        const keys: string[] = []
+        parse('[1989-10-14, 14:35:54, #"aGk="]', (key, value) => { keys.push(key); return value })
+        assert.deepStrictEqual(keys, ['0', '1', '2', ''])
+    })
+})
 
-    it('modifies array values', () => assert.deepStrictEqual(
-        JSON5.parse('[0,1,2]', (k, v) => (k === '1') ? 'revived' : v),
-        [0, 'revived', 2]
-    ))
-
-    it('modifies nested array values', () => assert.deepStrictEqual(
-        JSON5.parse('[0,[1,2,3]]', (k, v) => (k === '2') ? 'revived' : v),
-        [0, [1, 2, 'revived']]
-    ))
-
-    it('deletes array values', () => assert.deepStrictEqual(
-        JSON5.parse('[0,1,2]', (k, v) => (k === '1') ? undefined : v),
-        [0, , 2], // eslint-disable-line no-sparse-arrays
-
-    ))
-
-    it('modifies the root value', () => assert.strictEqual(
-        JSON5.parse('1', (k, v) => (k === '') ? 'revived' : v),
-        'revived'
-    ))
-
-    it('sets `this` to the parent value', () => assert.deepStrictEqual(
-        JSON5.parse('{a:{b:2}}', function (k, v) { return (k === 'b' && this.b) ? 'revived' : v }),
-        {a: {b: 'revived'}}
-    ))
+describe('parse errors', () => {
+    const cases: [string, string, number, number][] = [
+        ['', 'invalid end of input', 1, 1],
+        ['// a', 'invalid end of input', 1, 5],
+        ['{\n  a: 1,\n  b: ;\n}', "invalid character ';'", 3, 6],
+        ['[1,,2]', "invalid character ','", 1, 4],
+        ['[None]', "invalid character ']'", 1, 6],
+        ['"a\nb"', "invalid character '\\u000a'", 1, 3],
+        ['"\\x"', "invalid character 'x'", 1, 3],
+        ["['a']", "invalid character '\\''", 1, 2],
+        ['﻿{}', "invalid character '\\ufeff'", 1, 1],
+        ['{a: .true}', "invalid character 't'", 1, 6],
+        ['[1] 2', "invalid character '2'", 1, 5],
+        ['1 * 2', "invalid character '*'", 1, 3],
+        ['[2023-02-29]', 'invalid date or time: day out of range', 1, 2],
+        ['[24:00:00]', 'invalid date or time: hour out of range', 1, 2],
+        ['2023-02-28T00:00:00+24:00', 'invalid date or time: offset out of range', 1, 1],
+        ['[#"YQ="]', 'invalid base64 padding', 1, 2],
+        ['#"Y"', 'invalid base64 length', 1, 1],
+        ['`a', 'invalid end of input', 1, 3],
+        ['```\n  a\n b\n  ```', 'raw string line not indented like the closing fence', 1, 1],
+    ]
+    for (const [text, message, lineNumber, columnNumber] of cases) {
+        it(JSON.stringify(text), () => assert.throws(() => parse(text), {
+            name: 'SyntaxError',
+            message: `FRED: ${message} at ${lineNumber}:${columnNumber}`,
+            lineNumber,
+            columnNumber,
+        }))
+    }
 })
