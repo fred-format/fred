@@ -134,7 +134,6 @@ fn invalid_literals() {
     invalid("`\n  a\n b\n  `");
     invalid("`\n  a\n  b`");
     invalid("[1`a`]");
-    invalid("[a`b`]");
     invalid("{a`b`: 1}");
     invalid("`a` `b`");
     invalid("`a` 1");

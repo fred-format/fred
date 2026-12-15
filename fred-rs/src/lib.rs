@@ -282,13 +282,6 @@ impl CommentState {
     }
 }
 
-std::thread_local! {
-    /// FRED (ADR 0009): stage 1 found a raw string. Only the slow path of
-    /// stage 1 sets it, so the hot loop keeps no state for it; stage 2 reads
-    /// and clears it (see `Deserializer::stage2`).
-    static RAW_STRINGS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
 /// Bits `from..to` (`from, to <= 64`).
 fn bit_range(from: u32, to: u32) -> u64 {
     let below_to = if to >= 64 { !0 } else { (1u64 << to) - 1 };
@@ -411,7 +404,6 @@ fn resolve_comments<S: Stage1Parse>(
         if tick & (1u64 << p) != 0 {
             // FRED (ADR 0009): a raw string; its fence is the whole run
             raw_open |= 1u64 << p;
-            RAW_STRINGS.set(true);
             let fence = (tick >> p).trailing_ones();
             let rest = bit_range(p, 64);
             if p + fence == 64 {
@@ -1311,7 +1303,6 @@ impl<'de> Deserializer<'de> {
                 buffer.max_depth,
                 tape,
             )
-            .or_else(|e| Self::root_value(e, ptr, input2, &buffer.structural_indexes, tape))
         }
     }
 
@@ -1361,7 +1352,6 @@ impl<'de> Deserializer<'de> {
                 buffer.max_depth,
                 tape,
             )
-            .or_else(|e| Self::root_value(e, ptr, input2, &buffer.structural_indexes, tape))
         });
         // SAFETY: `len < input.len()`, and the tape borrows only bytes before `len`.
         unsafe { ptr.add(len).write(terminator) };

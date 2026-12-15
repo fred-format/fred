@@ -24,7 +24,10 @@ fn classification_test_cases<S: Stage1Parse>() {
             S::new(&block).find_whitespace_and_structurals(&mut whitespace, &mut structurals);
         };
         let is_ws = matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'`');
-        let is_st = matches!(b, b'{' | b'}' | b'[' | b']' | b':' | b',' | b'/' | b'`');
+        let is_st = matches!(
+            b,
+            b'{' | b'}' | b'[' | b']' | b':' | b',' | b'/' | b'`' | b'(' | b')' | b'='
+        );
         assert_eq!(
             whitespace & structurals != 0,
             matches!(b, b'/' | b'`'),

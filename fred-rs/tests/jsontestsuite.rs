@@ -23,6 +23,7 @@ const FEATURES: &[&str] = &[
     "dates",
     "bytes",
     "raw",
+    "tags",
 ];
 
 fn suite(rel: &str) -> PathBuf {
@@ -84,10 +85,23 @@ fn from_expected_json(v: OwnedValue) -> OwnedValue {
     }
 }
 
-/// Writes the non-finite floats the way the expected JSON of the FRED suite
-/// does (`{"$float": "nan"}`), so NaN compares equal.
+/// Writes the non-finite floats and the tags the way the expected JSON of
+/// the FRED suite does (`{"$float": "nan"}`, `{"$tag": ..., "$value": ...}`),
+/// so NaN compares equal.
 fn as_expected_json(v: OwnedValue) -> OwnedValue {
     match v {
+        OwnedValue::Tagged(t) => {
+            let mut obj = simd_json::owned::Object::new();
+            obj.insert("$tag".into(), OwnedValue::from(t.name.as_str()));
+            if let Some(meta) = t.meta.as_object() {
+                obj.insert(
+                    "$meta".into(),
+                    as_expected_json(OwnedValue::from(meta.clone())),
+                );
+            }
+            obj.insert("$value".into(), as_expected_json(t.value));
+            OwnedValue::from(obj)
+        }
         OwnedValue::Static(StaticNode::F64(f)) if !f.is_finite() => {
             let text = if f.is_nan() {
                 "nan"

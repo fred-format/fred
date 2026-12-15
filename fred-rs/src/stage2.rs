@@ -54,13 +54,15 @@ const fn identifier_classes() -> [u8; 256] {
     t[b'\n' as usize] = ID_END;
     t[b'\r' as usize] = ID_END;
     t[0x7f] = ID_BAD;
-    let ends = b"{}[]:,\"/";
+    // FRED: `(`, `)` and `=` (tags, ADR 0005) and the backtick (raw
+    // strings, ADR 0009) are structural, so they end a name.
+    let ends = b"{}[]:,\"/()=`";
     let mut i = 0;
     while i < ends.len() {
         t[ends[i] as usize] = ID_END;
         i += 1;
     }
-    let bad = b"'()=;*\\`";
+    let bad = b"';*\\";
     let mut i = 0;
     while i < bad.len() {
         t[bad[i] as usize] = ID_BAD;
@@ -239,12 +241,66 @@ enum State {
     ScopeEnd,
     MainArraySwitch,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) enum StackState {
     Start,
-    Object { last_start: usize, cnt: usize },
-    Array { last_start: usize, cnt: usize },
+    Object {
+        last_start: usize,
+        cnt: usize,
+    },
+    Array {
+        last_start: usize,
+        cnt: usize,
+    },
+    /// FRED (ADR 0005): a tag whose value is not complete yet. `start` is
+    /// the position of its node; `parent` tells what follows the tag.
+    Tag {
+        start: usize,
+        parent: Parent,
+        nullary: bool,
+    },
+    /// FRED (ADR 0005): the metadata of a tag, read like an object; holds
+    /// the state of the enclosing container, as `Object` and `Array` do.
+    Meta {
+        last_start: usize,
+        cnt: usize,
+    },
 }
+
+/// FRED (ADR 0005): where a tag sits, which decides what follows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Parent {
+    Array,
+    Object,
+    Start,
+}
+
+/// FRED: the state where the JSON instance of `build_tape` stopped, at the
+/// first tag or raw string key, for the FRED instance to go on.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Resume {
+    kind: u8,
+    i: usize,
+    depth: usize,
+    last_start: usize,
+    cnt: usize,
+    r_i: usize,
+}
+
+impl Resume {
+    /// Nothing to resume.
+    const NONE: u8 = 0;
+    /// A value in an array, the structural before `i`.
+    const ARRAY_VALUE: u8 = 1;
+    /// A value in an object, the structural before `i`.
+    const OBJECT_VALUE: u8 = 2;
+    /// An object key, the structural before `i`.
+    const KEY: u8 = 3;
+}
+
+/// FRED (ADR 0005): the placeholder `count` of the node of tag metadata
+/// until its `)`, so the object machinery knows it reads metadata.
+const META: usize = usize::MAX;
 
 impl<'de> Deserializer<'de> {
     /// FRED: a number token that the JSON number parser rejected. Tries the
@@ -324,11 +380,13 @@ impl<'de> Deserializer<'de> {
         Ok((Node::Bytes(decoded), i + 1))
     }
 
-    /// FRED (ADR 0009): [`Deserializer::build_tape`] in the instance that
-    /// reads raw string keys only when stage 1 found a raw string. Raw string
-    /// keys sit on the error path of identifier keys, and code there costs
-    /// 1-2% instructions on every document, so plain documents run an
-    /// instance without it.
+    /// [`Deserializer::build_tape`] in its JSON instance, which reads JSON
+    /// and the FRED forms that fit in one structural (identifier keys,
+    /// numbers, dates, bytes, raw string values), and leaves tags, raw
+    /// string keys and a non-JSON root to the FRED instance (`fred_tape`).
+    /// Code for FRED forms on the error paths of the JSON machine costs
+    /// 1-2% instructions on every document, even when it never runs, so
+    /// the JSON instance only bails out there.
     ///
     /// # Safety
     ///
@@ -343,9 +401,21 @@ impl<'de> Deserializer<'de> {
         max_depth: usize,
         res: &mut Vec<Node<'de>>,
     ) -> Result<()> {
+        let mut resume = Resume::default();
         unsafe {
-            if crate::RAW_STRINGS.replace(false) {
-                Self::build_tape::<true>(
+            Self::build_tape::<false>(
+                input,
+                input2,
+                buffer,
+                structural_indexes,
+                stack,
+                max_depth,
+                res,
+                &mut resume,
+            )
+            .or_else(|e| {
+                Self::fred_tape(
+                    e,
                     input,
                     input2,
                     buffer,
@@ -353,47 +423,50 @@ impl<'de> Deserializer<'de> {
                     stack,
                     max_depth,
                     res,
+                    &mut resume,
                 )
-            } else {
-                Self::build_tape::<false>(
-                    input,
-                    input2,
-                    buffer,
-                    structural_indexes,
-                    stack,
-                    max_depth,
-                    res,
-                )
-            }
+            })
         }
     }
 
-    /// FRED: when `build_tape` failed with `error`, a document that is a
-    /// single bytes literal or raw string; otherwise `error` itself.
+    /// FRED: the FRED instance of [`Deserializer::build_tape`], after the
+    /// JSON instance failed with `error`: from where it bailed out, or from
+    /// the start when the root value is not JSON (it fails before writing
+    /// anything then). Otherwise `error` stands.
     #[cold]
     #[inline(never)]
-    pub(crate) unsafe fn root_value(
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn fred_tape(
         error: Error,
         input: *mut u8,
         input2: InputView,
+        buffer: &mut [MaybeUninit<u8>],
         structural_indexes: &[u32],
+        stack: &mut Vec<StackState>,
+        max_depth: usize,
         res: &mut Vec<Node<'de>>,
+        resume: &mut Resume,
     ) -> Result<()> {
-        let Some(&idx) = structural_indexes.first() else {
-            return Err(error);
-        };
-        let idx = idx as usize;
-        let c = unsafe { input2.get_kinda_unchecked(idx) };
-        if c != b'#' && c != b'`' {
-            return Err(error);
+        if resume.kind == Resume::NONE {
+            let Some(&idx) = structural_indexes.first() else {
+                return Err(error);
+            };
+            if !Self::fred_root(input2, idx as usize) {
+                return Err(error);
+            }
         }
-        let (node, i) = unsafe { Self::fred_value(input, input2, idx, structural_indexes, 1) }?;
-        if i != structural_indexes.len() {
-            return Err(Error::new_c(idx, c as char, ErrorType::TrailingData));
+        unsafe {
+            Self::build_tape::<true>(
+                input,
+                input2,
+                buffer,
+                structural_indexes,
+                stack,
+                max_depth,
+                res,
+                resume,
+            )
         }
-        res.clear();
-        res.push(node);
-        Ok(())
     }
 
     /// FRED: the value at `idx` that starts with `#` (bytes, ADR 0007) or a
@@ -413,6 +486,42 @@ impl<'de> Deserializer<'de> {
             b'`' => Ok((Node::String(unsafe { Self::raw(input, input2, idx) }?), i)),
             c => Err(Error::new_c(idx, c as char, ErrorType::InternalError)),
         }
+    }
+
+    /// FRED: whether the root value at `idx` is not JSON: bytes, a raw
+    /// string or a tag (a name that is not a valid keyword).
+    #[cold]
+    #[inline(never)]
+    fn fred_root(input2: InputView, idx: usize) -> bool {
+        let tail = unsafe { input2.tail(idx) };
+        match tail[0] {
+            b'#' | b'`' | b'.' => true,
+            b't' => !is_valid_true_atom(tail),
+            b'f' => !is_valid_false_atom(tail),
+            b'n' => !is_valid_null_atom(tail) && float_keyword(tail).is_none(),
+            b'i' => float_keyword(tail).is_none(),
+            c => IDENTIFIER_STARTS[c as usize],
+        }
+    }
+
+    /// FRED (ADR 0005): the name of the tag at `idx` and whether it is
+    /// nullary (`.None`). `None` when it is not a name or is a keyword.
+    #[cold]
+    #[inline(never)]
+    unsafe fn tag_name(input: *mut u8, input2: InputView, idx: usize) -> Option<(&'de str, bool)> {
+        let nullary = unsafe { input2.get_kinda_unchecked(idx) } == b'.';
+        let start = idx + usize::from(nullary);
+        let len = unsafe { identifier_len(input2, start) }.ok()?;
+        let name = unsafe { std::slice::from_raw_parts(input2.ptr.add(start), len) };
+        if matches!(name, b"true" | b"false" | b"null" | b"inf" | b"nan") {
+            return None;
+        }
+        Some((
+            unsafe {
+                std::str::from_utf8_unchecked(std::slice::from_raw_parts(input.add(start), len))
+            },
+            nullary,
+        ))
     }
 
     /// FRED (ADR 0009): the raw string key at `idx`, or the error of the
@@ -537,7 +646,8 @@ impl<'de> Deserializer<'de> {
     /// only through `input2`, which either views a disjoint padded copy of the input
     /// ([`Deserializer::fill_tape`]) or aliases `input` itself
     /// ([`Deserializer::fill_tape_padded`]).
-    pub(crate) unsafe fn build_tape<const RAW_KEYS: bool>(
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) unsafe fn build_tape<const FRED: bool>(
         input: *mut u8,
         input2: InputView,
         buffer: &mut [MaybeUninit<u8>],
@@ -545,15 +655,21 @@ impl<'de> Deserializer<'de> {
         stack: &mut Vec<StackState>,
         max_depth: usize,
         res: &mut Vec<Node<'de>>,
+        resume: &mut Resume,
     ) -> Result<()> {
-        res.clear();
-        res.reserve(structural_indexes.len());
-        // While a valid json can have at max len/2 (`[[[]]]`)elements that are relevant
-        // a invalid json might exceed this `[[[[[[` and we need to protect against that.
-        //
-        // Use the minimul of the length and `max_depth` to avoid under-reserving.
-        stack.clear();
-        stack.reserve(structural_indexes.len().min(max_depth));
+        if !FRED || resume.kind == Resume::NONE {
+            res.clear();
+            // While a valid json can have at max len/2 (`[[[]]]`)elements that are relevant
+            // a invalid json might exceed this `[[[[[[` and we need to protect against that.
+            //
+            // Use the minimul of the length and `max_depth` to avoid under-reserving.
+            stack.clear();
+            stack.reserve(structural_indexes.len().min(max_depth));
+        }
+        // FRED: a nullary tag (`.None`) is one structural and two nodes. On a
+        // resume `res` holds the nodes so far and `stack` the open scopes,
+        // written past its length, so it must not move.
+        res.reserve(structural_indexes.len() * (1 + usize::from(FRED)));
 
         // Safety: Must NOT advance input pointer as part of logic, since we only get the pointer once.
         // Use idx in order to advance through the input.
@@ -569,8 +685,8 @@ impl<'de> Deserializer<'de> {
         let stack_ptr = stack.as_mut_ptr();
 
         let mut depth: usize = 0;
-        let mut last_start;
-        let mut cnt: usize;
+        let mut last_start: usize = 0;
+        let mut cnt: usize = 0;
         let mut r_i = 0;
 
         // let mut i: usize = 0; // index of the structural character (0,1,2,3...)
@@ -674,10 +790,10 @@ impl<'de> Deserializer<'de> {
         // FRED (ADR 0009): a key that is not an identifier may be a raw
         // string.
         // FRED (ADR 0009): a key that is not an identifier may be a raw
-        // string, in the instance for documents with raw strings.
+        // string; the JSON instance leaves it to the FRED instance.
         macro_rules! insert_identifier {
             () => {{
-                if RAW_KEYS {
+                if FRED {
                     let s: &'de str = match unsafe { identifier_len(input2, idx) }.ok() {
                         Some(len) => unsafe {
                             std::str::from_utf8_unchecked(std::slice::from_raw_parts(
@@ -689,17 +805,14 @@ impl<'de> Deserializer<'de> {
                     };
                     insert_res!(Node::String(s));
                 } else {
-                    let len = match unsafe { identifier_len(input2, idx) } {
-                        Ok(len) => len,
-                        Err(e) => {
-                            fail!(e);
-                        }
+                    let Some(len) = (unsafe { identifier_len(input2, idx) }).ok() else {
+                        bail!(Resume::KEY, 0);
                     };
                     insert_identifier!(len);
                 }
             }};
             (or_time) => {{
-                if RAW_KEYS {
+                if FRED {
                     let s: &'de str = match unsafe { identifier_len(input2, idx) }.ok() {
                         Some(len) => unsafe {
                             std::str::from_utf8_unchecked(std::slice::from_raw_parts(
@@ -717,15 +830,12 @@ impl<'de> Deserializer<'de> {
                     };
                     insert_res!(Node::String(s));
                 } else {
-                    let len = match unsafe { identifier_len(input2, idx) } {
-                        Ok(len) => len,
-                        Err(e) => {
-                            if c == b':' {
-                                time!();
-                                object_continue!();
-                            }
-                            fail!(e);
+                    let Some(len) = (unsafe { identifier_len(input2, idx) }).ok() else {
+                        if c == b':' {
+                            time!();
+                            object_continue!();
                         }
+                        bail!(Resume::KEY, 0);
                     };
                     insert_identifier!(len);
                 }
@@ -763,8 +873,183 @@ impl<'de> Deserializer<'de> {
         // The continue cases are the most frequently called onces it's
         // worth pulling them out into a macro (aka inlining them)
         // Since we don't have a 'gogo' in rust.
+        // FRED (ADR 0005): whether the current object is tag metadata.
+        macro_rules! in_meta {
+            () => {
+                matches!(
+                    unsafe { *res_ptr.add(last_start) },
+                    Node::Object { count: META, .. }
+                )
+            };
+        }
+        // FRED (ADR 0005): in the FRED instance, `}` closes an object and
+        // `)` tag metadata; `$cnt` is what a trailing comma added to `cnt`.
+        macro_rules! closer {
+            ($cnt:expr_2021) => {
+                if FRED && (c == b'}' || c == b')') {
+                    if c == if in_meta!() { b')' } else { b'}' } {
+                        cnt -= $cnt;
+                        goto!(ScopeEnd);
+                    }
+                    fail!();
+                }
+            };
+        }
+        // FRED: hands the document to the FRED instance at a value or key
+        // that is not JSON, dropping the `$drop` nodes written for it. It
+        // only leaves, like `fail!`: code that comes back into the loop on
+        // these paths costs 1-2% instructions on every document.
+        macro_rules! bail {
+            ($kind:expr_2021, $drop:expr_2021) => {{
+                r_i -= $drop;
+                *resume = Resume {
+                    kind: $kind,
+                    i,
+                    depth,
+                    last_start,
+                    cnt,
+                    r_i,
+                };
+                unsafe {
+                    res.set_len(r_i);
+                };
+                return Err(Error::new_c(idx, c as char, ErrorType::InternalError));
+            }};
+        }
+        // FRED: a value that is not JSON. The FRED instance reads a tag
+        // (after dropping the `$drop` nodes written for the value), and
+        // fails with `$err` when it is none; the JSON instance bails.
+        macro_rules! not_value {
+            ($kind:expr_2021, $parent:expr_2021, $drop:expr_2021, $err:expr_2021) => {{
+                if FRED {
+                    r_i -= $drop;
+                    tag!($parent, $err);
+                }
+                bail!($kind, $drop);
+            }};
+        }
+        // FRED (ADR 0005): what follows a value read by `MainArraySwitch`:
+        // the array, or the end of the document for a root value.
+        macro_rules! array_parent {
+            () => {
+                if depth == 0 {
+                    Parent::Start
+                } else {
+                    Parent::Array
+                }
+            };
+        }
+        // FRED (ADR 0005): the tag at `idx`, in a place given by `$parent`.
+        // Its frame stays on the stack until its value is complete, when
+        // `close_tags!` sets its node count. The value goes through
+        // `MainArraySwitch`, so `array_continue!` follows it everywhere.
+        macro_rules! tag {
+            ($parent:expr_2021, $err:expr_2021) => {{
+                let Some((name, nullary)) = (unsafe { Self::tag_name(input_ptr, input2, idx) })
+                else {
+                    fail!($err);
+                };
+                let next = if i < structural_indexes.len() {
+                    unsafe { input2.get_kinda_unchecked(*get!(structural_indexes, i) as usize) }
+                } else {
+                    0
+                };
+                if !nullary && matches!(next, 0 | b']' | b',' | b'}' | b')' | b'=' | b':') {
+                    fail!($err);
+                }
+                check_depth!();
+                unsafe {
+                    stack_ptr.add(depth).write(StackState::Tag {
+                        start: r_i,
+                        parent: $parent,
+                        nullary,
+                    });
+                }
+                depth += 1;
+                insert_res!(Node::Tag {
+                    name,
+                    count: 0,
+                    meta: false
+                });
+                if next == b'(' {
+                    update_char!();
+                    meta_begin!();
+                }
+                if nullary {
+                    insert_res!(Node::Static(StaticNode::Null));
+                    array_continue!();
+                }
+                tag_value!();
+            }};
+        }
+        // FRED (ADR 0005): the value of a tag, after its name or metadata.
+        macro_rules! tag_value {
+            () => {{
+                update_char!();
+                if matches!(c, b']' | b',' | b'}' | b')' | b'=' | b':' | b'(') {
+                    fail!(ErrorType::Syntax);
+                }
+                goto!(MainArraySwitch);
+            }};
+        }
+        // FRED (ADR 0005): tag metadata, read as an object closed by `)`
+        // with `=` between keys and values.
+        macro_rules! meta_begin {
+            () => {{
+                check_depth!();
+                unsafe {
+                    stack_ptr
+                        .add(depth)
+                        .write(StackState::Meta { last_start, cnt });
+                }
+                last_start = r_i;
+                insert_res!(Node::Object {
+                    len: 0,
+                    count: META
+                });
+                depth += 1;
+                cnt = 1;
+                object_begin!();
+            }};
+        }
+        // FRED (ADR 0005): after a value, closes the tags it completes and
+        // goes on where the outermost of them sits.
+        macro_rules! close_tags {
+            () => {{
+                let mut parent = array_parent!();
+                while depth > 0 {
+                    let StackState::Tag {
+                        start, parent: p, ..
+                    } = (unsafe { *stack_ptr.add(depth - 1) })
+                    else {
+                        break;
+                    };
+                    depth -= 1;
+                    if let Node::Tag { name, meta, .. } = unsafe { *res_ptr.add(start) } {
+                        // A tag spans fewer nodes than input bytes, and inputs
+                        // are below `u32::MAX` bytes.
+                        #[allow(clippy::cast_possible_truncation)]
+                        let count = (r_i - start - 1) as u32;
+                        unsafe { res_ptr.add(start).write(Node::Tag { name, count, meta }) };
+                    }
+                    parent = p;
+                }
+                if parent == Parent::Object {
+                    object_continue!();
+                }
+                if parent == Parent::Start {
+                    if i == structural_indexes.len() {
+                        success!();
+                    }
+                    fail!(ErrorType::TrailingData);
+                }
+            }};
+        }
         macro_rules! array_continue {
             () => {{
+                if FRED {
+                    close_tags!();
+                }
                 update_char!();
                 match c {
                     b',' => {
@@ -791,10 +1076,12 @@ impl<'de> Deserializer<'de> {
             // starts a time.
             (number) => {{
                 update_char!();
+                closer!(0);
                 match c {
                     b',' => {
                         cnt += 1;
                         update_char!();
+                        closer!(1);
                         if c == b'"' {
                             insert_str!();
                             goto!(ObjectKey);
@@ -825,10 +1112,12 @@ impl<'de> Deserializer<'de> {
             }};
             () => {{
                 update_char!();
+                closer!(0);
                 match c {
                     b',' => {
                         cnt += 1;
                         update_char!();
+                        closer!(1);
                         if c == b'"' {
                             insert_str!();
                             goto!(ObjectKey);
@@ -873,6 +1162,13 @@ impl<'de> Deserializer<'de> {
         macro_rules! object_begin {
             () => {{
                 update_char!();
+                if FRED && (c == b'}' || c == b')') {
+                    if c == if in_meta!() { b')' } else { b'}' } {
+                        cnt = 0;
+                        goto!(ScopeEnd);
+                    }
+                    fail!();
+                }
                 match c {
                     b'"' => {
                         insert_str!();
@@ -938,135 +1234,165 @@ impl<'de> Deserializer<'de> {
                 }
             };
         }
-        // State start, we pull this outside of the
-        // loop to reduce the number of required checks
-        update_char!();
-        match c {
-            b'{' => {
-                check_depth!();
-                unsafe {
-                    stack_ptr.add(depth).write(StackState::Start);
-                }
-
-                last_start = r_i;
-                insert_res!(Node::Object { len: 0, count: 0 });
-
-                depth += 1;
-                cnt = 1;
-
+        if FRED && resume.kind != Resume::NONE {
+            // FRED: go on where the JSON instance stopped.
+            let r = *resume;
+            i = r.i;
+            depth = r.depth;
+            last_start = r.last_start;
+            cnt = r.cnt;
+            r_i = r.r_i;
+            if r.kind == Resume::OBJECT_VALUE {
+                // back to the `:` before the value
+                i -= 2;
+                state = State::ObjectKey;
+            } else {
+                i -= 1;
                 update_char!();
-                match c {
-                    b'"' => {
-                        insert_str!();
-                        state = State::ObjectKey;
-                    }
-                    b'}' => {
-                        cnt = 0;
-                        state = State::ScopeEnd;
-                    }
-                    _c => {
-                        insert_identifier!();
-                        state = State::ObjectKey;
-                    }
-                }
-            }
-            b'[' => {
-                check_depth!();
-                unsafe {
-                    stack_ptr.add(depth).write(StackState::Start);
-                }
-
-                last_start = r_i;
-                insert_res!(Node::Array { len: 0, count: 0 });
-
-                depth += 1;
-                cnt = 1;
-
-                update_char!();
-                if c == b']' {
-                    cnt = 0;
-                    state = State::ScopeEnd;
+                if r.kind == Resume::KEY {
+                    insert_identifier!();
+                    state = State::ObjectKey;
                 } else {
                     state = State::MainArraySwitch;
                 }
             }
-            b't' => {
-                unsafe {
-                    if !is_valid_true_atom(unsafe { input2.tail(idx) }) {
-                        fail!(ErrorType::ExpectedTrue);
-                    }
-                };
-                insert_res!(Node::Static(StaticNode::Bool(true)));
-                if i == structural_indexes.len() {
-                    success!();
-                }
-                fail!(ErrorType::TrailingData);
-            }
-            b'f' => {
-                unsafe {
-                    if !is_valid_false_atom(unsafe { input2.tail(idx) }) {
-                        fail!(ErrorType::ExpectedFalse);
-                    }
-                };
-                insert_res!(Node::Static(StaticNode::Bool(false)));
-                if i == structural_indexes.len() {
-                    success!();
-                }
-                fail!(ErrorType::TrailingData);
-            }
-            b'n' => {
-                if is_valid_null_atom(unsafe { input2.tail(idx) }) {
-                    insert_res!(Node::Static(StaticNode::Null));
-                } else {
-                    insert_res!(float_or_fail!(ErrorType::ExpectedNull));
-                }
-                if i == structural_indexes.len() {
-                    success!();
-                }
-                fail!(ErrorType::TrailingData);
-            }
-            b'i' => {
-                insert_res!(float_or_fail!(ErrorType::UnexpectedCharacter));
-                if i == structural_indexes.len() {
-                    success!();
-                }
-                fail!(ErrorType::TrailingData);
-            }
-            b'"' => {
-                insert_str!();
-                if i == structural_indexes.len() {
-                    success!();
-                }
-                fail!(ErrorType::TrailingData);
-            }
-            b'-' => {
-                insert_res!(number!(true));
+        } else {
+            // State start, we pull this outside of the
+            // loop to reduce the number of required checks
+            update_char!();
+            if FRED && Self::fred_root(input2, idx) {
+                // FRED: a root value that is not JSON goes through
+                // `MainArraySwitch`, where `depth == 0` tells it is the root.
+                state = State::MainArraySwitch;
+            } else {
+                match c {
+                    b'{' => {
+                        check_depth!();
+                        unsafe {
+                            stack_ptr.add(depth).write(StackState::Start);
+                        }
 
-                if i == structural_indexes.len() {
-                    success!();
+                        last_start = r_i;
+                        insert_res!(Node::Object { len: 0, count: 0 });
+
+                        depth += 1;
+                        cnt = 1;
+
+                        update_char!();
+                        match c {
+                            b'"' => {
+                                insert_str!();
+                                state = State::ObjectKey;
+                            }
+                            b'}' => {
+                                cnt = 0;
+                                state = State::ScopeEnd;
+                            }
+                            _c => {
+                                insert_identifier!();
+                                state = State::ObjectKey;
+                            }
+                        }
+                    }
+                    b'[' => {
+                        check_depth!();
+                        unsafe {
+                            stack_ptr.add(depth).write(StackState::Start);
+                        }
+
+                        last_start = r_i;
+                        insert_res!(Node::Array { len: 0, count: 0 });
+
+                        depth += 1;
+                        cnt = 1;
+
+                        update_char!();
+                        if c == b']' {
+                            cnt = 0;
+                            state = State::ScopeEnd;
+                        } else {
+                            state = State::MainArraySwitch;
+                        }
+                    }
+                    b't' => {
+                        unsafe {
+                            if !is_valid_true_atom(unsafe { input2.tail(idx) }) {
+                                fail!(ErrorType::ExpectedTrue);
+                            }
+                        };
+                        insert_res!(Node::Static(StaticNode::Bool(true)));
+                        if i == structural_indexes.len() {
+                            success!();
+                        }
+                        fail!(ErrorType::TrailingData);
+                    }
+                    b'f' => {
+                        unsafe {
+                            if !is_valid_false_atom(unsafe { input2.tail(idx) }) {
+                                fail!(ErrorType::ExpectedFalse);
+                            }
+                        };
+                        insert_res!(Node::Static(StaticNode::Bool(false)));
+                        if i == structural_indexes.len() {
+                            success!();
+                        }
+                        fail!(ErrorType::TrailingData);
+                    }
+                    b'n' => {
+                        if is_valid_null_atom(unsafe { input2.tail(idx) }) {
+                            insert_res!(Node::Static(StaticNode::Null));
+                        } else {
+                            insert_res!(float_or_fail!(ErrorType::ExpectedNull));
+                        }
+                        if i == structural_indexes.len() {
+                            success!();
+                        }
+                        fail!(ErrorType::TrailingData);
+                    }
+                    b'i' => {
+                        insert_res!(float_or_fail!(ErrorType::UnexpectedCharacter));
+                        if i == structural_indexes.len() {
+                            success!();
+                        }
+                        fail!(ErrorType::TrailingData);
+                    }
+                    b'"' => {
+                        insert_str!();
+                        if i == structural_indexes.len() {
+                            success!();
+                        }
+                        fail!(ErrorType::TrailingData);
+                    }
+                    b'-' => {
+                        insert_res!(number!(true));
+
+                        if i == structural_indexes.len() {
+                            success!();
+                        }
+                        fail!(ErrorType::TrailingData);
+                    }
+                    b'0'..=b'9' => {
+                        if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
+                            && i == structural_indexes.len()
+                        {
+                            insert_res!(Node::Static(n));
+                            success!();
+                        }
+                        // FRED (ADR 0007): a date or a time
+                        temporal!();
+                        if i == structural_indexes.len() {
+                            success!();
+                        }
+                        fail!(ErrorType::TrailingData);
+                    }
+                    // FRED: a root value that is not JSON fails here in the JSON
+                    // instance, and `fred_tape` runs the FRED instance from the
+                    // start (nothing was written yet). Code here in the JSON
+                    // instance moved the branches of the whole function by up to 3%.
+                    _ => {
+                        fail!();
+                    }
                 }
-                fail!(ErrorType::TrailingData);
-            }
-            b'0'..=b'9' => {
-                if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
-                    && i == structural_indexes.len()
-                {
-                    insert_res!(Node::Static(n));
-                    success!();
-                }
-                // FRED (ADR 0007): a date or a time
-                temporal!();
-                if i == structural_indexes.len() {
-                    success!();
-                }
-                fail!(ErrorType::TrailingData);
-            }
-            // FRED (ADR 0007): bytes
-            // FRED (ADR 0007): a bytes literal at the root is handled by
-            // `root_bytes`, on the error path of the callers: any code here
-            // moved the branches of the whole function by up to 3%.
-            _ => {
-                fail!();
             }
         }
 
@@ -1076,7 +1402,12 @@ impl<'de> Deserializer<'de> {
                 ////////////////////////////// OBJECT STATES /////////////////////////////
                 ObjectKey => {
                     update_char!();
-                    if unlikely!(c != b':') {
+                    if FRED {
+                        // FRED (ADR 0005): `=` in tag metadata
+                        if c != if in_meta!() { b'=' } else { b':' } {
+                            fail!(ErrorType::ExpectedObjectColon);
+                        }
+                    } else if unlikely!(c != b':') {
                         fail!(ErrorType::ExpectedObjectColon);
                     }
                     update_char!();
@@ -1088,27 +1419,58 @@ impl<'de> Deserializer<'de> {
                         b't' => {
                             insert_res!(Node::Static(StaticNode::Bool(true)));
                             if !is_valid_true_atom(unsafe { input2.tail(idx) }) {
-                                fail!(ErrorType::ExpectedTrue);
+                                not_value!(
+                                    Resume::OBJECT_VALUE,
+                                    Parent::Object,
+                                    1,
+                                    ErrorType::ExpectedTrue
+                                );
                             }
                             object_continue!();
                         }
                         b'f' => {
                             insert_res!(Node::Static(StaticNode::Bool(false)));
                             if !is_valid_false_atom(unsafe { input2.tail(idx) }) {
-                                fail!(ErrorType::ExpectedFalse);
+                                not_value!(
+                                    Resume::OBJECT_VALUE,
+                                    Parent::Object,
+                                    1,
+                                    ErrorType::ExpectedFalse
+                                );
                             }
                             object_continue!();
                         }
                         b'n' => {
                             insert_res!(Node::Static(StaticNode::Null));
                             if !is_valid_null_atom(unsafe { input2.tail(idx) }) {
-                                let node = float_or_fail!(ErrorType::ExpectedNull);
+                                let node = match float_keyword(unsafe { input2.tail(idx) }) {
+                                    Some(f) => Node::Static(StaticNode::F64(f)),
+                                    None => {
+                                        not_value!(
+                                            Resume::OBJECT_VALUE,
+                                            Parent::Object,
+                                            1,
+                                            ErrorType::ExpectedNull
+                                        );
+                                    }
+                                };
                                 unsafe { res_ptr.add(r_i - 1).write(node) };
                             }
                             object_continue!();
                         }
                         b'i' => {
-                            insert_res!(float_or_fail!(ErrorType::UnexpectedCharacter));
+                            let node = match float_keyword(unsafe { input2.tail(idx) }) {
+                                Some(f) => Node::Static(StaticNode::F64(f)),
+                                None => {
+                                    not_value!(
+                                        Resume::OBJECT_VALUE,
+                                        Parent::Object,
+                                        0,
+                                        ErrorType::UnexpectedCharacter
+                                    );
+                                }
+                            };
+                            insert_res!(node);
                             object_continue!();
                         }
                         b'-' => {
@@ -1150,13 +1512,19 @@ impl<'de> Deserializer<'de> {
                             cnt = 1;
                             array_begin!();
                         }
-                        // FRED: bytes (ADR 0007) and raw strings (ADR 0009)
+                        // FRED: bytes (ADR 0007), raw strings (ADR 0009) and,
+                        // in the FRED instance, tags (ADR 0005)
                         _c => {
                             if c == b'#' || c == b'`' {
                                 fred_value!();
                                 object_continue!();
                             }
-                            fail!();
+                            not_value!(
+                                Resume::OBJECT_VALUE,
+                                Parent::Object,
+                                0,
+                                ErrorType::InternalError
+                            );
                         }
                     }
                 }
@@ -1180,7 +1548,7 @@ impl<'de> Deserializer<'de> {
                         ),
                         "scope end needs to be an array or object matching `c`"
                     );
-                    let node = if c == b'}' {
+                    let node = if c == b'}' || (FRED && c == b')') {
                         Node::Object { len, count }
                     } else {
                         Node::Array { len, count }
@@ -1212,6 +1580,43 @@ impl<'de> Deserializer<'de> {
                                 }
                                 fail!();
                             }
+                            // FRED (ADR 0005): after tag metadata, the value
+                            StackState::Meta {
+                                last_start: l,
+                                cnt: n,
+                            } => {
+                                if FRED {
+                                    // the tag node is right before its metadata
+                                    let tag = last_start - 1;
+                                    if let Node::Tag { name, count, .. } = *res_ptr.add(tag) {
+                                        res_ptr.add(tag).write(Node::Tag {
+                                            name,
+                                            count,
+                                            meta: true,
+                                        });
+                                    }
+                                    let nullary = matches!(
+                                        *stack_ptr.add(depth - 1),
+                                        StackState::Tag { nullary: true, .. }
+                                    );
+                                    last_start = l;
+                                    cnt = n;
+                                    if nullary {
+                                        insert_res!(Node::Static(StaticNode::Null));
+                                        array_continue!();
+                                    }
+                                    tag_value!();
+                                }
+                                // only the FRED instance pushes these frames
+                                std::hint::unreachable_unchecked();
+                            }
+                            // tags close in `array_continue!`, never here
+                            StackState::Tag { .. } => {
+                                if FRED {
+                                    fail!();
+                                }
+                                std::hint::unreachable_unchecked();
+                            }
                         };
                     }
                 }
@@ -1228,27 +1633,58 @@ impl<'de> Deserializer<'de> {
                         b't' => {
                             insert_res!(Node::Static(StaticNode::Bool(true)));
                             if !is_valid_true_atom(unsafe { input2.tail(idx) }) {
-                                fail!(ErrorType::ExpectedTrue);
+                                not_value!(
+                                    Resume::ARRAY_VALUE,
+                                    array_parent!(),
+                                    1,
+                                    ErrorType::ExpectedTrue
+                                );
                             }
                             array_continue!();
                         }
                         b'f' => {
                             insert_res!(Node::Static(StaticNode::Bool(false)));
                             if !is_valid_false_atom(unsafe { input2.tail(idx) }) {
-                                fail!(ErrorType::ExpectedFalse);
+                                not_value!(
+                                    Resume::ARRAY_VALUE,
+                                    array_parent!(),
+                                    1,
+                                    ErrorType::ExpectedFalse
+                                );
                             }
                             array_continue!();
                         }
                         b'n' => {
                             insert_res!(Node::Static(StaticNode::Null));
                             if !is_valid_null_atom(unsafe { input2.tail(idx) }) {
-                                let node = float_or_fail!(ErrorType::ExpectedNull);
+                                let node = match float_keyword(unsafe { input2.tail(idx) }) {
+                                    Some(f) => Node::Static(StaticNode::F64(f)),
+                                    None => {
+                                        not_value!(
+                                            Resume::ARRAY_VALUE,
+                                            array_parent!(),
+                                            1,
+                                            ErrorType::ExpectedNull
+                                        );
+                                    }
+                                };
                                 unsafe { res_ptr.add(r_i - 1).write(node) };
                             }
                             array_continue!();
                         }
                         b'i' => {
-                            insert_res!(float_or_fail!(ErrorType::UnexpectedCharacter));
+                            let node = match float_keyword(unsafe { input2.tail(idx) }) {
+                                Some(f) => Node::Static(StaticNode::F64(f)),
+                                None => {
+                                    not_value!(
+                                        Resume::ARRAY_VALUE,
+                                        array_parent!(),
+                                        0,
+                                        ErrorType::UnexpectedCharacter
+                                    );
+                                }
+                            };
+                            insert_res!(node);
                             array_continue!();
                         }
                         b'-' => {
@@ -1256,6 +1692,18 @@ impl<'de> Deserializer<'de> {
                             array_continue!();
                         }
                         b'0'..=b'9' => {
+                            // FRED: a time, read whole here, as the value of a
+                            // tag closes before the `:` arm could see it
+                            if FRED
+                                && i < structural_indexes.len()
+                                && unsafe {
+                                    input2
+                                        .get_kinda_unchecked(*get!(structural_indexes, i) as usize)
+                                } == b':'
+                            {
+                                temporal!();
+                                array_continue!();
+                            }
                             if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
                             {
                                 insert_res!(Node::Static(n));
@@ -1301,13 +1749,19 @@ impl<'de> Deserializer<'de> {
                             time!();
                             array_continue!();
                         }
-                        // FRED: bytes (ADR 0007) and raw strings (ADR 0009)
+                        // FRED: bytes (ADR 0007), raw strings (ADR 0009) and,
+                        // in the FRED instance, tags (ADR 0005)
                         _c => {
                             if c == b'#' || c == b'`' {
                                 fred_value!();
                                 array_continue!();
                             }
-                            fail!();
+                            not_value!(
+                                Resume::ARRAY_VALUE,
+                                array_parent!(),
+                                0,
+                                ErrorType::InternalError
+                            );
                         }
                     }
                 }

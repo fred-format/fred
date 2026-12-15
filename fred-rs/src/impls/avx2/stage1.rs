@@ -19,8 +19,8 @@ use arch::{
 macro_rules! low_nibble_mask {
     () => {
         _mm256_setr_epi8(
-            80, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12, 1, 2, 9, 0, 32, 80, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12,
-            1, 2, 9, 0, 32,
+            80, 0, 0, 0, 0, 0, 0, 0, 2, 10, 12, 1, 2, 13, 0, 32, 80, 0, 0, 0, 0, 0, 0, 0, 2, 10,
+            12, 1, 2, 13, 0, 32,
         )
     };
 }
@@ -138,7 +138,9 @@ impl Stage1Parse for SimdInput {
             // FRED: `/` 0x2f goes into bucket 32 and the backtick 0x60 into
             // bucket 64, which count as both structural and whitespace, so
             // `structurals & whitespace` is the mask of `/` and backticks
-            // (see `find_comments`). The other impls use the same tables.
+            // (see `find_comments`). `(` 0x28 and `)` 0x29 share bucket 2
+            // with `,`, and `=` 0x3d bucket 4 with `:` (tags, ADR 0005). The
+            // other impls use the same tables.
 
             let low_nibble_mask: __m256i = low_nibble_mask!();
             let high_nibble_mask: __m256i = high_nibble_mask!();
