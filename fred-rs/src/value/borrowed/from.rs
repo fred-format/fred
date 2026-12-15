@@ -11,6 +11,22 @@ impl From<OwnedValue> for Value<'_> {
             OwnedValue::String(s) => Value::from(s),
             OwnedValue::Array(a) => a.into_iter().collect(),
             OwnedValue::Object(m) => m.into_iter().collect(),
+            OwnedValue::Date(d) => Value::Date(d),
+            OwnedValue::Time(t) => Value::Time(t),
+            OwnedValue::DateTime(d) => Value::DateTime(d),
+            OwnedValue::Bytes(b) => Value::Bytes(Box::new(Cow::from(b.into_vec()))),
+            OwnedValue::Tagged(t) => {
+                let t = *t;
+                Value::Tagged(Box::new(super::Tagged {
+                    name: Cow::from(t.name),
+                    meta: t.meta.map(|o| {
+                        o.into_iter()
+                            .map(|(k, v)| (Cow::from(k), Value::from(v)))
+                            .collect()
+                    }),
+                    value: Value::from(t.value),
+                }))
+            }
         }
     }
 }

@@ -32,6 +32,14 @@ where
             Node::Static(StaticNode::U128(n)) => visitor.visit_u128(n),
             Node::Array { len, count: _ } => visit_array(self, len, visitor),
             Node::Object { len, count: _ } => visit_object(self, len, visitor),
+            // FRED: serde has no date type; RFC 3339 text is the usual form
+            Node::Date(d) => visitor.visit_string(d.to_string()),
+            Node::Time(t) => visitor.visit_string(t.to_string()),
+            Node::DateTime(d) => visitor.visit_string(d.to_string()),
+            Node::Bytes(b) => visitor.visit_borrowed_bytes(b),
+            Node::Tag { .. } => Err(Deserializer::error(ErrorType::Serde(
+                "FRED tagged values have no serde representation".into(),
+            ))),
         }
     }
 

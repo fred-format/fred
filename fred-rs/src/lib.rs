@@ -63,6 +63,8 @@ pub(crate) const SIMDINPUT_LENGTH: usize = 64;
 /// simdjson's `DEFAULT_MAX_DEPTH`.
 pub const DEFAULT_MAX_DEPTH: usize = 1024;
 
+/// FRED types that JSON lacks
+pub mod fred;
 mod stage2;
 /// simd-json JSON-DOM value
 pub mod value;

@@ -9,6 +9,22 @@ impl From<crate::BorrowedValue<'_>> for Value {
             BorrowedValue::String(s) => Self::from(s.to_string()),
             BorrowedValue::Array(a) => a.into_iter().collect(),
             BorrowedValue::Object(m) => m.into_iter().collect(),
+            BorrowedValue::Date(d) => Self::Date(d),
+            BorrowedValue::Time(t) => Self::Time(t),
+            BorrowedValue::DateTime(d) => Self::DateTime(d),
+            BorrowedValue::Bytes(b) => Self::Bytes((*b).into_owned().into()),
+            BorrowedValue::Tagged(t) => {
+                let t = *t;
+                Self::Tagged(Box::new(super::Tagged {
+                    name: t.name.to_string(),
+                    meta: t.meta.map(|o| {
+                        o.into_iter()
+                            .map(|(k, v)| (k.to_string(), Self::from(v)))
+                            .collect()
+                    }),
+                    value: Self::from(t.value),
+                }))
+            }
         }
     }
 }

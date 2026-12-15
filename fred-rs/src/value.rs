@@ -92,7 +92,11 @@ pub type ObjectHasher = halfbrown::DefaultHashBuilder;
 /// Will return `Err` if `s` is invalid JSON.
 pub fn deserialize<'de, Value, Key>(s: &'de mut [u8]) -> Result<Value>
 where
-    Value: ValueBuilder<'de> + From<Vec<Value>> + From<HashMap<Key, Value, ObjectHasher>> + 'de,
+    Value: ValueBuilder<'de>
+        + crate::fred::FredValue<'de>
+        + From<Vec<Value>>
+        + From<HashMap<Key, Value, ObjectHasher>>
+        + 'de,
     Key: Hash + Eq + From<&'de str>,
 {
     match Deserializer::from_slice(s) {
@@ -117,7 +121,11 @@ pub fn deserialize_with_buffers<'de, Value, Key>(
     buffers: &mut Buffers,
 ) -> Result<Value>
 where
-    Value: ValueBuilder<'de> + From<Vec<Value>> + From<HashMap<Key, Value, ObjectHasher>> + 'de,
+    Value: ValueBuilder<'de>
+        + crate::fred::FredValue<'de>
+        + From<Vec<Value>>
+        + From<HashMap<Key, Value, ObjectHasher>>
+        + 'de,
     Key: Hash + Eq + From<&'de str>,
 {
     match Deserializer::from_slice_with_buffers(s, buffers) {
@@ -128,7 +136,11 @@ where
 
 struct ValueDeserializer<'de, Value, Key>
 where
-    Value: ValueBuilder<'de> + From<Vec<Value>> + From<HashMap<Key, Value, ObjectHasher>> + 'de,
+    Value: ValueBuilder<'de>
+        + crate::fred::FredValue<'de>
+        + From<Vec<Value>>
+        + From<HashMap<Key, Value, ObjectHasher>>
+        + 'de,
     Key: Hash + Eq + From<&'de str>,
 {
     de: Deserializer<'de>,
@@ -138,6 +150,7 @@ where
 impl<'de, Value, Key> ValueDeserializer<'de, Value, Key>
 where
     Value: ValueBuilder<'de>
+        + crate::fred::FredValue<'de>
         + From<&'de str>
         + From<Vec<Value>>
         + From<HashMap<Key, Value, ObjectHasher>>
@@ -158,7 +171,19 @@ where
             Node::String(s) => Value::from(s),
             Node::Array { len, count: _ } => self.parse_array(len),
             Node::Object { len, count: _ } => self.parse_map(len),
+            Node::Date(d) => Value::from_date(d),
+            Node::Time(t) => Value::from_time(t),
+            Node::DateTime(d) => Value::from_datetime(d),
+            Node::Bytes(b) => Value::from_bytes(b),
+            Node::Tag { name, meta, .. } => self.parse_tagged(name, meta),
         }
+    }
+
+    #[cold]
+    fn parse_tagged(&mut self, name: &'de str, meta: bool) -> Value {
+        let meta = meta.then(|| self.parse());
+        let value = self.parse();
+        Value::tagged(name, meta, value)
     }
 
     #[cfg_attr(not(feature = "no-inline"), inline)]

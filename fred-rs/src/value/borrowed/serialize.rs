@@ -126,6 +126,32 @@ trait Generator: BaseGenerator {
                 }
             }
             Value::Object(ref object) => self.write_object(object),
+            // FRED: the types JSON lacks, in FRED syntax
+            Value::Date(d) => self.write(d.to_string().as_bytes()),
+            Value::Time(t) => self.write(t.to_string().as_bytes()),
+            Value::DateTime(d) => self.write(d.to_string().as_bytes()),
+            Value::Bytes(ref bytes) => {
+                stry!(self.write(b"#\""));
+                stry!(self.write(crate::fred::base64_encode(bytes).as_bytes()));
+                self.write(b"\"")
+            }
+            Value::Tagged(ref tagged) => {
+                stry!(self.write(tagged.name.as_bytes()));
+                if let Some(meta) = tagged.meta.as_object() {
+                    stry!(self.write(b" ("));
+                    for (i, (key, value)) in meta.iter().enumerate() {
+                        if i > 0 {
+                            stry!(self.write(b" "));
+                        }
+                        stry!(self.write_simple_string(key));
+                        stry!(self.write(b"="));
+                        stry!(self.write_json(value));
+                    }
+                    stry!(self.write(b")"));
+                }
+                stry!(self.write(b" "));
+                self.write_json(&tagged.value)
+            }
         }
     }
 }
@@ -197,6 +223,32 @@ trait FastGenerator: BaseGenerator {
                 }
             }
             Value::Object(ref object) => self.write_object(object),
+            // FRED: the types JSON lacks, in FRED syntax
+            Value::Date(d) => self.write(d.to_string().as_bytes()),
+            Value::Time(t) => self.write(t.to_string().as_bytes()),
+            Value::DateTime(d) => self.write(d.to_string().as_bytes()),
+            Value::Bytes(ref bytes) => {
+                stry!(self.write(b"#\""));
+                stry!(self.write(crate::fred::base64_encode(bytes).as_bytes()));
+                self.write(b"\"")
+            }
+            Value::Tagged(ref tagged) => {
+                stry!(self.write(tagged.name.as_bytes()));
+                if let Some(meta) = tagged.meta.as_object() {
+                    stry!(self.write(b" ("));
+                    for (i, (key, value)) in meta.iter().enumerate() {
+                        if i > 0 {
+                            stry!(self.write(b" "));
+                        }
+                        stry!(self.write_simple_string(key));
+                        stry!(self.write(b"="));
+                        stry!(self.write_json(value));
+                    }
+                    stry!(self.write(b")"));
+                }
+                stry!(self.write(b" "));
+                self.write_json(&tagged.value)
+            }
         }
     }
 }

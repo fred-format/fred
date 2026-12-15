@@ -26,6 +26,14 @@ impl<'de> de::Deserializer<'de> for Value {
         V: Visitor<'de>,
     {
         match self {
+            // FRED: serde has no date type; RFC 3339 text is the usual form
+            Value::Date(d) => visitor.visit_string(d.to_string()),
+            Value::Time(t) => visitor.visit_string(t.to_string()),
+            Value::DateTime(d) => visitor.visit_string(d.to_string()),
+            Value::Bytes(b) => visitor.visit_byte_buf(b.into_vec()),
+            Value::Tagged(_) => Err(crate::Deserializer::error(crate::ErrorType::Serde(
+                "FRED tagged values have no serde representation".into(),
+            ))),
             Value::Static(StaticNode::Null) => visitor.visit_unit(),
             Value::Static(StaticNode::Bool(b)) => visitor.visit_bool(b),
             Value::Static(StaticNode::I64(n)) => visitor.visit_i64(n),
@@ -628,6 +636,14 @@ impl<'de> de::Deserializer<'de> for &'de Value {
         V: Visitor<'de>,
     {
         match self {
+            // FRED: serde has no date type; RFC 3339 text is the usual form
+            Value::Date(d) => visitor.visit_string(d.to_string()),
+            Value::Time(t) => visitor.visit_string(t.to_string()),
+            Value::DateTime(d) => visitor.visit_string(d.to_string()),
+            Value::Bytes(b) => visitor.visit_bytes(b),
+            Value::Tagged(_) => Err(crate::Deserializer::error(crate::ErrorType::Serde(
+                "FRED tagged values have no serde representation".into(),
+            ))),
             Value::Static(StaticNode::Null) => visitor.visit_unit(),
             Value::Static(StaticNode::Bool(b)) => visitor.visit_bool(*b),
             Value::Static(StaticNode::I64(n)) => visitor.visit_i64(*n),
