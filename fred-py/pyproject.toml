@@ -5,7 +5,8 @@ description = "FRED (Flexible REpresentation of Data) for Python, with the API o
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
-license-files = ["LICENSE-PSF.txt"]
+license = "(Apache-2.0 OR MIT) AND PSF-2.0"
+license-files = ["LICENSE-APACHE", "LICENSE-MIT", "LICENSE-PSF.txt"]
 
 [project.optional-dependencies]
 native = ["fred-format-native==0.1.0"]

@@ -4,6 +4,9 @@ version = "0.1.0"
 description = "Native accelerator for fred-format (fred-rs through PyO3)"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "Apache-2.0 OR MIT"
+# `.txt`, as the sdist puts these files next to `../LICENSE-*`.
+license-files = ["LICENSE-APACHE.txt", "LICENSE-MIT.txt", "LICENSES-THIRD-PARTY.txt"]
 
 [build-system]
 requires = ["maturin>=1.9,<2"]

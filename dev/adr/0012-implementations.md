@@ -66,8 +66,9 @@ against `fred-ref` on generated documents.
   it can, compares its output with `fred-ref`.
 - An implementation derived from a JSON library keeps that library's
   license notice (`fred-py/LICENSE-PSF.txt`).
-- The repository itself has no license yet; one is needed before the
-  first release.
+- The repository is under Apache-2.0 or MIT, at the user's option
+  (decided on 2026-12-16), as simd-json and most Rust crates are.
+  `fred-js` is under MIT alone, as json5.
 - The binding starts after the Rust parser has tags and dates: the
   conversion from the tape to Python values changes with every new node
   type.

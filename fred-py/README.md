@@ -91,6 +91,7 @@ with `fred-ref` on generated documents.
 
 ## License
 
-The decoder, scanner and encoder derive from CPython's `Lib/json`,
-Copyright (c) 2001 Python Software Foundation, under the PSF License
-Agreement in `LICENSE-PSF.txt`.
+Apache-2.0 or MIT, at your option (`LICENSE-APACHE`, `LICENSE-MIT`), except
+for what derives from CPython's `Lib/json`: the decoder, scanner and
+encoder hold code that is Copyright (c) 2001 Python Software Foundation,
+under the PSF License Agreement in `LICENSE-PSF.txt`.

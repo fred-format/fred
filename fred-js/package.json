@@ -1,7 +1,6 @@
 {
   "name": "fred-format",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "FRED (Flexible REpresentation of Data): a JSON superset with comments, dates, bytes and tags",
   "type": "module",
   "exports": {
@@ -21,6 +20,7 @@
     "bench": "node bench/parse.ts",
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc",
+    "prepack": "npm run build",
     "test": "tsc && node --test \"test/*.test.ts\""
   },
   "license": "MIT",

@@ -60,8 +60,15 @@ cost for plain JSON in a fast parser (at most 2% on the benchmark corpus).
 
 How to run each project is in `AGENTS.md`.
 
+## License
+
+Apache-2.0 or MIT, at your option (`LICENSE-APACHE`, `LICENSE-MIT`). Code
+that comes from other projects keeps their notices: `fred-py/` derives from
+CPython's `json` (PSF-2.0), `fred-js/` from json5 (MIT, the license of the
+whole package), `fred-rs/` from simd-json (Apache-2.0 or MIT), and
+`test-suite/json/` from JSONTestSuite (MIT) and simd-json.
+
 ## Status
 
-The language is being designed; nothing is released. The grammar, the
-reference implementation, `fred-py` and `fred-js` cover every accepted ADR. The Rust parser
-implements comments and optional commas on branches, pending benchmarks.
+The language is being designed; nothing is released. The grammar and every
+implementation cover every accepted ADR.
