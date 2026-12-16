@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+use std::collections::HashMap;
 use std::mem::MaybeUninit;
 
 use crate::charutils::is_not_structural_or_whitespace;
@@ -476,8 +477,66 @@ impl<'de> Deserializer<'de> {
                 max_depth,
                 res,
                 resume,
-            )
+            )?;
         }
+        if resume.kind == Resume::APPEND && matches!(res.first(), Some(Node::Object { .. })) {
+            Self::override_members(res, resume.cnt);
+        }
+        Ok(())
+    }
+
+    /// FRED (ADR 0006): the root object on the tape `res` has `written`
+    /// members and then the appended ones. An appended member takes the place
+    /// of the earlier ones with its key, so a consumer that rejects repeated
+    /// keys, as a serde struct does, still reads the stream. Keys repeated
+    /// among the `written` members only are left alone.
+    fn override_members(res: &mut Vec<Node<'de>>, written: usize) {
+        fn key<'de>(res: &[Node<'de>], at: usize) -> &'de str {
+            match res[at] {
+                Node::String(s) => s,
+                _ => unreachable!("object keys are strings"),
+            }
+        }
+
+        let mut members = Vec::new(); // the nodes of each member
+        let mut at = 1;
+        while at < res.len() {
+            let end = at + 1 + res[at + 1].count();
+            members.push(at..end);
+            at = end;
+        }
+        // the last appended member of each key, `None` once it is written
+        let mut last = HashMap::with_capacity(members.len() - written);
+        let mut repeated = false;
+        for member in &members[written..] {
+            repeated |= last
+                .insert(key(res, member.start), Some(member.clone()))
+                .is_some();
+        }
+        repeated |= members[..written]
+            .iter()
+            .any(|member| last.contains_key(key(res, member.start)));
+        if !repeated {
+            return;
+        }
+
+        let mut merged = Vec::with_capacity(res.len());
+        merged.push(res[0]);
+        let mut len = 0;
+        for member in members {
+            let member = match last.get_mut(key(res, member.start)) {
+                None => member,
+                Some(appended) => match appended.take() {
+                    Some(appended) => appended,
+                    None => continue,
+                },
+            };
+            merged.extend_from_slice(&res[member]);
+            len += 1;
+        }
+        let count = merged.len() - 1;
+        merged[0] = Node::Object { len, count };
+        *res = merged;
     }
 
     /// FRED: the value at `idx` that starts with `#` (bytes, ADR 0007) or a
@@ -1672,6 +1731,9 @@ impl<'de> Deserializer<'de> {
                                     success!();
                                 }
                                 if FRED {
+                                    // for `override_members`
+                                    resume.kind = Resume::APPEND;
+                                    resume.cnt = cnt;
                                     depth = 1;
                                     root_depth = 1;
                                     append!();

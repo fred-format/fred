@@ -192,7 +192,7 @@ impl<'input> Node<'input> {
     }
 
     // returns the count of elements in this node, including the node itself (n for nested, 1 for the rest)
-    fn count(&self) -> usize {
+    pub(crate) fn count(&self) -> usize {
         match self {
             // We add 1 as we need to include the header itself
             Node::Object { count, .. } | Node::Array { count, .. } => *count + 1,

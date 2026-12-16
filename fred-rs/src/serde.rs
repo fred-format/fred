@@ -63,6 +63,10 @@ pub(crate) fn parse_integer_key<T: std::str::FromStr>(key: &str) -> Option<T> {
 /// parses a byte slice using a serde deserializer.
 /// note that the slice will be rewritten in the process.
 ///
+/// FRED: a struct rejects a key repeated inside an object, as with
+/// `serde_json`; a key repeated by an append (`{a: 1} * a: 2`) takes the last
+/// value. Maps and the value types always take the last value.
+///
 /// # Errors
 ///
 /// Will return `Err` if `s` is invalid JSON.
