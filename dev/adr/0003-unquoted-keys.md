@@ -138,7 +138,7 @@ points, so steps of that size there are within the noise of code layout.
 Pure JSON does not run the new code, so nothing was cut from it.
 
 Accepted as is on 2026-12-13; an optimization sweep over the stage 2
-code comes later.
+code followed on 2026-12-16 (`dev/notes/2026-12-16-stage2-sweep.md`).
 
 The tests turned up two upstream behaviors, now fixed, each with a case
 in `test-suite/fred/`:
