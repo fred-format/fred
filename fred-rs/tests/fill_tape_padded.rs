@@ -14,7 +14,7 @@
 //! MIRIFLAGS=-Zmiri-tree-borrows cargo +nightly miri test --test fill_tape_padded
 //! ```
 
-use simd_json::{Buffers, ErrorType, INPUT_PADDING, Tape, fill_tape, fill_tape_padded};
+use fred_format::{Buffers, ErrorType, INPUT_PADDING, Tape, fill_tape, fill_tape_padded};
 
 /// A digit, so a root-level number or atom would run into the padding if `fill_tape_padded`
 /// did not terminate the document itself.
@@ -268,7 +268,7 @@ fn padded_tape_preserves_struct_field_rejections() {
         br#"{"content":"a","extra":1}"#,
     ] {
         let mut reference = doc.to_vec();
-        assert!(simd_json::serde::from_slice::<Message<'_>>(&mut reference).is_err());
+        assert!(fred_format::serde::from_slice::<Message<'_>>(&mut reference).is_err());
         let mut input = doc.to_vec();
         input.resize(doc.len() + INPUT_PADDING, PAD);
         let mut tape = Tape::null();
@@ -281,8 +281,8 @@ fn padded_tape_preserves_struct_field_rejections() {
 #[cfg(feature = "serde_impl")]
 #[test]
 fn padded_tape_allocation_survives_typed_success_and_failure() {
+    use fred_format::Deserializer;
     use serde::Deserialize as _;
-    use simd_json::Deserializer;
 
     let mut buffers = Buffers::new(256);
     let mut tape = Tape::null();

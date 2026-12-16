@@ -39,9 +39,9 @@ mod test {
         }
     }
 
+    use fred_format::owned::Value as SimdJsonValue;
     use serde::{Deserialize, Serialize};
     use serde_json::Value as SerdeValue;
-    use simd_json::owned::Value as SimdJsonValue;
 
     /// An identifier for a Channel
     #[derive(
@@ -53,7 +53,7 @@ mod test {
     fn simd_json_test() {
         let v = SimdJsonValue::from("367538590520967181".to_string());
 
-        let id: ChannelId = simd_json::serde::from_owned_value(v).unwrap();
+        let id: ChannelId = fred_format::serde::from_owned_value(v).unwrap();
 
         println!("{id:?}");
     }

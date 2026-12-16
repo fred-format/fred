@@ -8,6 +8,10 @@ license = "Apache-2.0 OR MIT"
 # `.txt`, as the sdist puts these files next to `../LICENSE-*`.
 license-files = ["LICENSE-APACHE.txt", "LICENSE-MIT.txt", "LICENSES-THIRD-PARTY.txt"]
 
+[project.urls]
+Repository = "https://github.com/fred-format/fred"
+Specification = "https://github.com/fred-format/fred/blob/main/spec/fred.md"
+
 [build-system]
 requires = ["maturin>=1.9,<2"]
 build-backend = "maturin"

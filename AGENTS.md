@@ -32,7 +32,8 @@ Each implementation is its own project; run its commands from its folder.
 
 ## Map
 
-- `fred-rs/`: the fast FRED parser (Rust), a fork of simd-json 0.19.0 (commit
+- `fred-rs/`: the fast FRED parser (Rust; crate `fred-format`, import
+  `fred_format`), a fork of simd-json 0.19.0 (commit
   `00a71f6`, imported unchanged in `59b5d81`). Every FRED change is
   measured against that import. `tests/jsontestsuite.rs` runs the JSON
   conformance suite.
@@ -72,7 +73,10 @@ Each implementation is its own project; run its commands from its folder.
   of the one implemented last, in the Rust order: comments, commas,
   identifiers, floats, numbers, dates, bytes, raw, tags, append. So an implementation can run every case whose prefix it
   supports.
-- `dev/`: issues, ADRs, RFCs and notes.
+- `dev/`: issues, ADRs, RFCs and notes. `dev/notes/2026-12-16-release.md`
+  says how to release.
+- `.github/workflows/`: CI and the release builds. The workflows in
+  `fred-rs/.github/` came with simd-json and do not run.
 - `archived/` (git-ignored): the old FRED code, a dead project kept only
   as inspiration and removed piece by piece.
 

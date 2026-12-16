@@ -3,9 +3,9 @@
 #![cfg(not(any(feature = "128bit", feature = "big-int-as-float")))]
 #![allow(clippy::redundant_closure)]
 
-use simd_json::fred::BigInt;
-use simd_json::prelude::*;
-use simd_json::{BorrowedValue, Buffers, Node, OwnedValue, Tape, ValueType};
+use fred_format::fred::BigInt;
+use fred_format::prelude::*;
+use fred_format::{BorrowedValue, Buffers, Node, OwnedValue, Tape, ValueType};
 
 const BIG: [&str; 12] = [
     "18446744073709551616",
@@ -22,8 +22,8 @@ const BIG: [&str; 12] = [
     "0b1_00000000_00000000_00000000_00000000_00000000_00000000_00000000_00000000",
 ];
 
-fn parse(doc: &str) -> Result<OwnedValue, simd_json::Error> {
-    simd_json::to_owned_value(&mut doc.as_bytes().to_vec())
+fn parse(doc: &str) -> Result<OwnedValue, fred_format::Error> {
+    fred_format::to_owned_value(&mut doc.as_bytes().to_vec())
 }
 
 fn big(literal: &str) -> OwnedValue {
@@ -114,7 +114,7 @@ fn invalid() {
 fn tape_borrows_the_input() {
     let mut doc = b"[1 -18446744073709551616]".to_vec();
     let range = doc.as_ptr_range();
-    let tape = simd_json::to_tape(&mut doc).expect("valid");
+    let tape = fred_format::to_tape(&mut doc).expect("valid");
     let Node::BigInt(n) = tape.0[2] else {
         panic!("{:?}", tape.0[2]);
     };
@@ -129,9 +129,9 @@ fn reused_buffers() {
     let mut buffers = Buffers::default();
     let mut doc = b"[18446744073709551616]".to_vec();
     let mut tape = Tape::null();
-    simd_json::fill_tape(&mut doc, &mut buffers, &mut tape).expect("valid");
+    fred_format::fill_tape(&mut doc, &mut buffers, &mut tape).expect("valid");
     let mut other = b"[99999999999999999999]".to_vec();
-    simd_json::to_borrowed_value_with_buffers(&mut other, &mut buffers).expect("valid");
+    fred_format::to_borrowed_value_with_buffers(&mut other, &mut buffers).expect("valid");
     assert_eq!(tape.as_value().encode(), "[18446744073709551616]");
 }
 
@@ -140,7 +140,7 @@ fn values() {
     let doc = "{a: [18446744073709551616 0x1_0000_0000_0000_0000]}";
     let text = r#"{"a":[18446744073709551616,0x1_0000_0000_0000_0000]}"#;
     let mut bytes = doc.as_bytes().to_vec();
-    let borrowed: BorrowedValue = simd_json::to_borrowed_value(&mut bytes).expect("valid");
+    let borrowed: BorrowedValue = fred_format::to_borrowed_value(&mut bytes).expect("valid");
     let owned = parse(doc).expect("valid");
     assert_eq!(borrowed.encode(), text);
     assert_eq!(owned.encode(), text);
@@ -192,7 +192,7 @@ fn not_integers() {
 #[cfg(feature = "serde_impl")]
 #[test]
 fn serde_has_no_big_integer() {
-    use simd_json::serde::{from_slice, to_string};
+    use fred_format::serde::{from_slice, to_string};
     let value = parse("[18446744073709551616]").expect("valid");
     assert!(to_string(&value).is_err());
     assert!(from_slice::<Vec<u64>>(&mut b"[18446744073709551616]".to_vec()).is_err());

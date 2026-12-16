@@ -34,11 +34,11 @@ We welcome contributions in various forms:
 
 ### Reporting Bugs
 
-If you discover any bugs, issues, or unexpected behavior in the Rust port, please report them by opening a new issue on the [GitHub Issues](https://github.com/simd-lite/simd-json/issues) page. Make sure to provide detailed information about the bug, including steps to reproduce it.
+If you discover any bugs, issues, or unexpected behavior in the Rust port, please report them by opening a new issue on the [GitHub Issues](https://github.com/fred-format/fred/issues) page. Make sure to provide detailed information about the bug, including steps to reproduce it.
 
 ### Adding Features
 
-If you have ideas for new features or improvements, please discuss them by opening a new issue on the [GitHub Issues](https://github.com/simd-lite/simd-json/issues) section. Engage with the Contributors on new features or improvements and refine your proposal.
+If you have ideas for new features or improvements, please discuss them by opening a new issue on the [GitHub Issues](https://github.com/fred-format/fred/issues) section. Engage with the Contributors on new features or improvements and refine your proposal.
 
 ### Code Contributions
 

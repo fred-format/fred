@@ -1,0 +1,74 @@
+# Builds every package. On a tag `v*` it also publishes the three Python
+# packages to PyPI (trusted publishing, environment `pypi`). npm and
+# crates.io are published by hand: see dev/notes/2026-12-16-release.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  pure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: |
+          uv build fred-ref -o dist/fred-ref
+          uv build fred-py -o dist/fred-format
+          uv build fred-rs/python --sdist -o dist/fred-format-native
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: pure
+          path: dist/*/*.*
+
+  wheels:
+    name: wheels (${{ matrix.os }}, ${{ matrix.manylinux }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, manylinux: auto }
+          - { os: ubuntu-latest, manylinux: musllinux_1_2 }
+          - { os: ubuntu-24.04-arm, manylinux: auto }
+          - { os: ubuntu-24.04-arm, manylinux: musllinux_1_2 }
+          - { os: macos-latest, manylinux: "off", target: aarch64-apple-darwin }
+          - { os: macos-latest, manylinux: "off", target: x86_64-apple-darwin }
+          - { os: windows-latest, manylinux: "off" }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - if: matrix.manylinux == 'off'
+        run: uv python install 3.11 3.12 3.13 3.14
+      - uses: PyO3/maturin-action@v1.51.0
+        with:
+          working-directory: fred-rs/python
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          rust-toolchain: 1.94.1
+          args: --locked --out dist --interpreter 3.11 3.12 3.13 3.14
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: wheels-${{ matrix.os }}-${{ matrix.manylinux }}-${{ matrix.target }}
+          path: fred-rs/python/dist/*.whl
+
+  pypi:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, pure, wheels]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          path: artifacts
+      - run: mkdir dist && find artifacts -name '*.whl' -o -name '*.tar.gz' | xargs mv -t dist
+      - uses: pypa/gh-action-pypi-publish@v1.14.3

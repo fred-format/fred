@@ -4,7 +4,7 @@
 // simd Values in it, construct it, and compare it! This won't even compile
 // if we have got it wrong
 #[cfg(feature = "ordered-float")]
-use simd_json::{BorrowedValue, OwnedValue};
+use fred_format::{BorrowedValue, OwnedValue};
 
 #[cfg(feature = "ordered-float")]
 #[test]

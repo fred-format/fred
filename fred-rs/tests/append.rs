@@ -2,11 +2,11 @@
 //! `*`. Stage 1 works on 64-byte blocks, so every case is checked at every
 //! offset to cross block boundaries.
 
-use simd_json::{BorrowedValue, ErrorType, OwnedValue, prelude::*};
+use fred_format::{BorrowedValue, ErrorType, OwnedValue, prelude::*};
 
-fn parse(doc: &str) -> Result<OwnedValue, simd_json::Error> {
+fn parse(doc: &str) -> Result<OwnedValue, fred_format::Error> {
     let mut bytes = doc.as_bytes().to_vec();
-    simd_json::to_owned_value(&mut bytes)
+    fred_format::to_owned_value(&mut bytes)
 }
 
 /// Parses `doc` shifted by 0..=130 bytes of leading spaces and compares it
@@ -20,7 +20,7 @@ fn same(doc: &str, plain: &str) {
             Err(e) => panic!("pad={pad} doc={doc:?}: {e}"),
         }
         let mut bytes = shifted.into_bytes();
-        let borrowed: BorrowedValue = simd_json::to_borrowed_value(&mut bytes).unwrap();
+        let borrowed: BorrowedValue = fred_format::to_borrowed_value(&mut bytes).unwrap();
         assert_eq!(
             OwnedValue::from(borrowed),
             expected,
@@ -88,7 +88,7 @@ fn objects() {
 fn last_member_wins_in_the_tape() {
     for doc in ["{\"a\": 1, \"a\": 2}", "{a: 1} * b: 0 * a: 2"] {
         let mut bytes = doc.as_bytes().to_vec();
-        let tape = simd_json::to_tape(&mut bytes).unwrap();
+        let tape = fred_format::to_tape(&mut bytes).unwrap();
         let object = tape.as_value().as_object().unwrap();
         assert_eq!(object.get("a").and_then(|v| v.as_u64()), Some(2), "{doc}");
     }
@@ -105,8 +105,8 @@ fn structs_take_the_last_append() {
         a: Vec<u8>,
         b: Option<u8>,
     }
-    fn read(doc: &str) -> simd_json::Result<S> {
-        simd_json::from_slice(&mut doc.as_bytes().to_vec())
+    fn read(doc: &str) -> fred_format::Result<S> {
+        fred_format::from_slice(&mut doc.as_bytes().to_vec())
     }
     for (doc, a, b) in [
         ("{a: [1]} * a: [2, 3]", vec![2, 3], None),
@@ -128,9 +128,9 @@ fn structs_take_the_last_append() {
 #[test]
 fn overridden_members_leave_the_tape() {
     let mut doc = b"{a: 1, b: [1 {c: 2}], d: x 1} * b: 2 * e: 3 * b: {f: [4]}".to_vec();
-    let tape = simd_json::to_tape(&mut doc).unwrap();
+    let tape = fred_format::to_tape(&mut doc).unwrap();
     let mut plain = b"{a: 1, b: {f: [4]}, d: x 1, e: 3}".to_vec();
-    assert_eq!(tape.0, simd_json::to_tape(&mut plain).unwrap().0);
+    assert_eq!(tape.0, fred_format::to_tape(&mut plain).unwrap().0);
 }
 
 /// The JSON instance stops at the first `*`, with escapes already read.

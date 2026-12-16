@@ -2,16 +2,20 @@
 members = ["python"]
 
 [package]
-name = "simd-json"
-version = "0.19.0"
-authors = ["Heinz N. Gies <heinz@licenser.net>", "Sunny Gleason"]
+name = "fred-format"
+version = "0.1.0"
+# The authors of simd-json, which this crate is a fork of, come first.
+authors = ["Heinz N. Gies <heinz@licenser.net>", "Sunny Gleason", "The FRED authors"]
 edition = "2024"
-exclude = ["data/*", "fuzz/*", "fuzz.sh"]
+# The tests need `data/` and `../test-suite/`, so they stay out.
+include = ["src/**/*.rs", "benches/*.rs", "examples/*.rs", "README.md", "LICENSE-*"]
 license = "Apache-2.0 OR MIT"
-description = "High performance JSON parser based on a port of simdjson"
-repository = "https://github.com/simd-lite/simd-json"
+description = "Fast parser for FRED (Flexible REpresentation of Data), a superset of JSON with dates, bytes and tags"
+repository = "https://github.com/fred-format/fred"
+keywords = ["fred", "json", "parser", "simd", "serde"]
+categories = ["encoding", "parser-implementations"]
 readme = "README.md"
-documentation = "https://docs.rs/simd-json"
+documentation = "https://docs.rs/fred-format"
 rust-version = "1.88"
 
 [dependencies]

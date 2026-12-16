@@ -10,7 +10,7 @@ macro_rules! test {
         #[cfg(feature = "alloc")]
         #[test]
         fn $file() {
-            use simd_json::{Buffers, Tape, fill_tape};
+            use fred_format::{Buffers, Tape, fill_tape};
             use std::fs::File;
             use std::io::Read;
             let mut v1 = Vec::new();

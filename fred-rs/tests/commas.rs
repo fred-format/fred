@@ -1,16 +1,16 @@
 //! Optional commas (ADR 0004).
 
-use simd_json::OwnedValue;
-use simd_json::prelude::*;
+use fred_format::OwnedValue;
+use fred_format::prelude::*;
 
 fn parse(doc: &str) -> Option<OwnedValue> {
     let mut bytes = doc.as_bytes().to_vec();
-    simd_json::to_owned_value(&mut bytes).ok()
+    fred_format::to_owned_value(&mut bytes).ok()
 }
 
 fn json(doc: &str) -> OwnedValue {
     let mut bytes = doc.as_bytes().to_vec();
-    simd_json::to_owned_value(&mut bytes).expect("reference JSON")
+    fred_format::to_owned_value(&mut bytes).expect("reference JSON")
 }
 
 #[test]

@@ -5,7 +5,7 @@
 // deserializers - walks it recursively. Without a bound, deeply nested input
 // exhausts the stack and aborts the process.
 
-use simd_json::{Buffers, DEFAULT_MAX_DEPTH, ErrorType};
+use fred_format::{Buffers, DEFAULT_MAX_DEPTH, ErrorType};
 
 /// `n` nested containers, e.g. `nest("[", "]", 3)` -> `[[[]]]`.
 fn nest(open: &str, close: &str, n: usize) -> Vec<u8> {
@@ -32,20 +32,20 @@ fn nest_obj(n: usize) -> Vec<u8> {
     s.into_bytes()
 }
 
-fn is_depth_error(e: &simd_json::Error) -> bool {
+fn is_depth_error(e: &fred_format::Error) -> bool {
     *e.error() == ErrorType::DepthLimitExceeded
 }
 
 #[test]
 fn arrays_at_the_limit_parse() {
     let mut ok = nest("[", "]", DEFAULT_MAX_DEPTH);
-    assert!(simd_json::to_owned_value(&mut ok).is_ok());
+    assert!(fred_format::to_owned_value(&mut ok).is_ok());
 }
 
 #[test]
 fn arrays_past_the_limit_are_rejected() {
     let mut bad = nest("[", "]", DEFAULT_MAX_DEPTH + 1);
-    let e = simd_json::to_owned_value(&mut bad).expect_err("should have hit the depth limit");
+    let e = fred_format::to_owned_value(&mut bad).expect_err("should have hit the depth limit");
     assert!(is_depth_error(&e), "unexpected error: {e:?}");
 }
 
@@ -54,13 +54,13 @@ fn objects_at_the_limit_parse() {
     const OBJECT_DEPTH: usize = 128;
     let mut buffers = Buffers::with_max_depth(64, OBJECT_DEPTH);
     let mut ok = nest_obj(OBJECT_DEPTH);
-    assert!(simd_json::to_owned_value_with_buffers(&mut ok, &mut buffers).is_ok());
+    assert!(fred_format::to_owned_value_with_buffers(&mut ok, &mut buffers).is_ok());
 }
 
 #[test]
 fn objects_past_the_limit_are_rejected() {
     let mut bad = nest_obj(DEFAULT_MAX_DEPTH + 1);
-    let e = simd_json::to_owned_value(&mut bad).expect_err("should have hit the depth limit");
+    let e = fred_format::to_owned_value(&mut bad).expect_err("should have hit the depth limit");
     assert!(is_depth_error(&e), "unexpected error: {e:?}");
 }
 
@@ -79,7 +79,7 @@ fn alternating_containers_are_counted() {
         s.push_str("}]");
     }
     let mut bad = s.into_bytes();
-    let e = simd_json::to_owned_value(&mut bad).expect_err("should have hit the depth limit");
+    let e = fred_format::to_owned_value(&mut bad).expect_err("should have hit the depth limit");
     assert!(is_depth_error(&e), "unexpected error: {e:?}");
 }
 
@@ -91,33 +91,34 @@ fn every_entry_point_rejects() {
 
     let mut d = deep.clone();
     assert!(is_depth_error(
-        &simd_json::to_owned_value(&mut d).unwrap_err()
+        &fred_format::to_owned_value(&mut d).unwrap_err()
     ));
 
     let mut d = deep.clone();
     assert!(is_depth_error(
-        &simd_json::to_borrowed_value(&mut d).unwrap_err()
+        &fred_format::to_borrowed_value(&mut d).unwrap_err()
     ));
 
     let mut d = deep.clone();
-    assert!(is_depth_error(&simd_json::to_tape(&mut d).unwrap_err()));
+    assert!(is_depth_error(&fred_format::to_tape(&mut d).unwrap_err()));
 
     let mut d = deep.clone();
     assert!(is_depth_error(
-        &simd_json::Deserializer::from_slice(&mut d).unwrap_err()
+        &fred_format::Deserializer::from_slice(&mut d).unwrap_err()
     ));
 
     #[cfg(feature = "serde_impl")]
     {
         let mut d = deep.clone();
         assert!(is_depth_error(
-            &simd_json::serde::from_slice::<simd_json::OwnedValue>(&mut d).unwrap_err()
+            &fred_format::serde::from_slice::<fred_format::OwnedValue>(&mut d).unwrap_err()
         ));
 
         // a derive-shaped target, not just the Value visitor
         let mut d = deep.clone();
         assert!(is_depth_error(
-            &simd_json::serde::from_slice::<Vec<Vec<simd_json::OwnedValue>>>(&mut d).unwrap_err()
+            &fred_format::serde::from_slice::<Vec<Vec<fred_format::OwnedValue>>>(&mut d)
+                .unwrap_err()
         ));
     }
 }
@@ -126,7 +127,7 @@ fn every_entry_point_rejects() {
 #[test]
 fn unterminated_deep_input_errors() {
     let mut bad = "[".repeat(DEFAULT_MAX_DEPTH + 1).into_bytes();
-    assert!(simd_json::to_owned_value(&mut bad).is_err());
+    assert!(fred_format::to_owned_value(&mut bad).is_err());
 }
 
 #[test]
@@ -134,10 +135,10 @@ fn lowering_the_limit_works() {
     let mut buffers = Buffers::with_max_depth(64, 4);
 
     let mut ok = nest("[", "]", 4);
-    assert!(simd_json::to_owned_value_with_buffers(&mut ok, &mut buffers).is_ok());
+    assert!(fred_format::to_owned_value_with_buffers(&mut ok, &mut buffers).is_ok());
 
     let mut bad = nest("[", "]", 5);
-    let e = simd_json::to_owned_value_with_buffers(&mut bad, &mut buffers)
+    let e = fred_format::to_owned_value_with_buffers(&mut bad, &mut buffers)
         .expect_err("should have hit the depth limit");
     assert!(is_depth_error(&e), "unexpected error: {e:?}");
 }
@@ -150,7 +151,7 @@ fn raising_the_limit_allows_a_deep_tape() {
     let mut buffers = Buffers::with_max_depth(64, usize::MAX);
 
     let mut very_deep = nest("[", "]", 100_000);
-    let tape = simd_json::to_tape_with_buffers(&mut very_deep, &mut buffers)
+    let tape = fred_format::to_tape_with_buffers(&mut very_deep, &mut buffers)
         .expect("tape building is iterative, depth should not matter");
     assert_eq!(tape.0.len(), 100_000);
 }
@@ -173,13 +174,13 @@ fn limit_fits_in_a_default_thread_stack() {
         .stack_size(2 * 1024 * 1024)
         .spawn(|| {
             let mut d = nest("[", "]", DEFAULT_MAX_DEPTH);
-            let v = simd_json::to_owned_value(&mut d).expect("owned value at the limit");
+            let v = fred_format::to_owned_value(&mut d).expect("owned value at the limit");
             // the writers recurse too
             let _ = v.to_string();
             drop(v); // drop glue recurses as well
 
             let mut d = nest("[", "]", DEFAULT_MAX_DEPTH);
-            let v = simd_json::to_borrowed_value(&mut d).expect("borrowed value at the limit");
+            let v = fred_format::to_borrowed_value(&mut d).expect("borrowed value at the limit");
             let _ = v.to_string();
         })
         .expect("spawn")
@@ -194,5 +195,5 @@ fn limit_fits_in_a_default_thread_stack() {
 fn issue_473_repro() {
     let mut buffers = Buffers::with_max_depth(64, usize::MAX);
     let mut very_deep = nest("[", "]", 1_000_000);
-    let _ = simd_json::to_owned_value_with_buffers(&mut very_deep, &mut buffers);
+    let _ = fred_format::to_owned_value_with_buffers(&mut very_deep, &mut buffers);
 }

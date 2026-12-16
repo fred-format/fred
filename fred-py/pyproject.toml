@@ -18,6 +18,10 @@ dev = ["pytest>=8", "hypothesis>=6", "fred-ref"]
 fred-ref = { path = "../fred-ref", editable = true }
 fred-format-native = { path = "../fred-rs/python" }
 
+[project.urls]
+Repository = "https://github.com/fred-format/fred"
+Specification = "https://github.com/fred-format/fred/blob/main/spec/fred.md"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

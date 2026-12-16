@@ -39,7 +39,8 @@ repository path.
   language, so its API is the one users already know.
 - Every everyday package is published as `fred-format` where the registry
   allows it (the import or module name is the language's choice: `fred`
-  in Python). Go modules live under `github.com/fred-format/`.
+  in Python, `fred_format` in Rust, where the crate `fred` is a Redis
+  client). Go modules live under `github.com/fred-format/`.
 - `fred-py/` is a port of CPython's pure Python `json` module (recursive
   descent decoder, scanner and encoder), with no dependencies. Its import
   name is `fred` and its API mirrors `json`. Where `json` has a behavior

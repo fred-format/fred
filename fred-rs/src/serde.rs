@@ -1,4 +1,4 @@
-/// simd-json integrates with serde, this module holds this integration.
+/// The crate integrates with serde, this module holds this integration.
 /// note that when parsing to a dom you should use the functions in
 /// `to_owned_value` or `to_borrowed_value` as they provide much
 /// better performance.
@@ -27,7 +27,7 @@ pub enum SerdeConversionError {
     NanOrInfinity,
     /// The number is out of the 64 bit bound
     NumberOutOfBounds,
-    /// Something horrible went wrong, please open a ticket at <https://simd-json.rs>
+    /// Something horrible went wrong, please open a ticket at <https://github.com/fred-format/fred>
     Oops,
     /// FRED: JSON has no dates, times, bytes or tags
     FredType,
@@ -41,7 +41,7 @@ impl std::fmt::Display for SerdeConversionError {
             NumberOutOfBounds => write!(f, "Serde can not represent 128 bit values"),
             Oops => write!(
                 f,
-                "Unreachable code is reachable, oops - please open a bug with simd-json"
+                "Unreachable code is reachable, oops - please open a bug with fred-format"
             ),
         }
     }
@@ -155,7 +155,7 @@ where
 ///
 /// # Warning
 ///
-/// Since simd-json does not support streaming and requires mutability of the data, this function
+/// Since the parser does not support streaming and requires mutability of the data, this function
 /// will read the entire reader into memory before parsing it.
 ///
 /// You might do better using `from_slice` and managing the read buffer yourself.

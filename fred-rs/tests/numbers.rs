@@ -2,11 +2,11 @@
 //! `0b` integers. Stage 1 works on 64-byte blocks, so every case is checked
 //! at every offset to cross block boundaries.
 
-use simd_json::OwnedValue;
+use fred_format::OwnedValue;
 
-fn parse(doc: &str) -> Result<OwnedValue, simd_json::Error> {
+fn parse(doc: &str) -> Result<OwnedValue, fred_format::Error> {
     let mut bytes = doc.as_bytes().to_vec();
-    simd_json::to_owned_value(&mut bytes)
+    fred_format::to_owned_value(&mut bytes)
 }
 
 /// Parses `doc` shifted by 0..=130 bytes of leading spaces and checks it

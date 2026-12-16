@@ -2,11 +2,11 @@
 //! parentheses. Stage 1 works on 64-byte blocks, so every case is checked
 //! at every offset to cross block boundaries.
 
-use simd_json::{BorrowedValue, OwnedValue, owned::Object};
+use fred_format::{BorrowedValue, OwnedValue, owned::Object};
 
-fn parse(doc: &str) -> Result<OwnedValue, simd_json::Error> {
+fn parse(doc: &str) -> Result<OwnedValue, fred_format::Error> {
     let mut bytes = doc.as_bytes().to_vec();
-    simd_json::to_owned_value(&mut bytes)
+    fred_format::to_owned_value(&mut bytes)
 }
 
 /// Tagged values as the envelope of the FRED suite (`{"$tag", "$meta",
@@ -45,7 +45,7 @@ fn same(doc: &str, json: &str) {
             Err(e) => panic!("pad={pad} doc={doc:?}: {e}"),
         }
         let mut bytes = shifted.as_bytes().to_vec();
-        let borrowed: BorrowedValue = simd_json::to_borrowed_value(&mut bytes)
+        let borrowed: BorrowedValue = fred_format::to_borrowed_value(&mut bytes)
             .unwrap_or_else(|e| panic!("pad={pad} doc={doc:?}: {e}"));
         assert_eq!(
             envelope(OwnedValue::from(borrowed)),
@@ -230,6 +230,6 @@ fn json_errors_stay() {
     // change the error a JSON document gets
     assert_eq!(
         parse("[tru]").unwrap_err().error(),
-        &simd_json::ErrorType::ExpectedTrue
+        &fred_format::ErrorType::ExpectedTrue
     );
 }

@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: 1.94.1 # the crate denies warnings, so a new clippy can fail it
+
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --no-project --with lark --with pytest pytest spec
+
+  fred-ref:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fred-ref
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run pytest
+
+  fred-py:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    defaults:
+      run:
+        working-directory: fred-py
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --python ${{ matrix.python }} pytest
+
+  fred-py-native:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: fred-py
+    env:
+      FRED_REQUIRE_NATIVE: 1
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: rustup default ${{ env.RUST_TOOLCHAIN }}
+      - run: uv run --extra native pytest
+
+  fred-js:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fred-js
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
+  fred-rs:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        features: ["", "num-bigint", "128bit,approx-number-parsing", "big-int-as-float"]
+    defaults:
+      run:
+        working-directory: fred-rs
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install ${{ env.RUST_TOOLCHAIN }} --profile minimal --component clippy && rustup default ${{ env.RUST_TOOLCHAIN }}
+      - run: cargo clippy --locked --workspace --all-targets --features "fred-format/num-bigint"
+        if: matrix.features == ''
+      - run: cargo test --locked --release --features "${{ matrix.features }}"

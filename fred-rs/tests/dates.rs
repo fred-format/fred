@@ -3,12 +3,12 @@
 //! inside a time as structural, so every case is checked at every offset to
 //! cross block boundaries.
 
-use simd_json::OwnedValue;
-use simd_json::prelude::*;
+use fred_format::OwnedValue;
+use fred_format::prelude::*;
 
-fn parse(doc: &str) -> Result<OwnedValue, simd_json::Error> {
+fn parse(doc: &str) -> Result<OwnedValue, fred_format::Error> {
     let mut bytes = doc.as_bytes().to_vec();
-    simd_json::to_owned_value(&mut bytes)
+    fred_format::to_owned_value(&mut bytes)
 }
 
 /// A compact text of `v`: temporal values in RFC 3339, arrays as
