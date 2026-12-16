@@ -15,6 +15,9 @@ impl From<OwnedValue> for Value<'_> {
             OwnedValue::Time(t) => Value::Time(t),
             OwnedValue::DateTime(d) => Value::DateTime(d),
             OwnedValue::Bytes(b) => Value::Bytes(Box::new(Cow::from(b.into_vec()))),
+            OwnedValue::BigInt(n) => {
+                Value::BigInt(Box::new(n.map(|text| Cow::from(text.into_string()))))
+            }
             OwnedValue::Tagged(t) => {
                 let t = *t;
                 Value::Tagged(Box::new(super::Tagged {

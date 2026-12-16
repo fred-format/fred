@@ -124,8 +124,8 @@ fail!(fail38);
 //fail!(fail39_EXCLUDED);
 
 //fail!(fail40_s64boverflow); No longer a failure!
-#[cfg(all(feature = "approx-number-parsing", not(feature = "128bit")))]
-fail!(fail41_toolarge);
+// FRED: integers of any size (ADR 0014)
+valid_fred!(fail41_toolarge);
 
 fail!(fail42);
 fail!(fail43);
@@ -156,10 +156,8 @@ fail!(fail65);
 fail!(fail66);
 fail!(fail67);
 fail!(fail68);
-// This is not a failure on 128bit parsing
-#[cfg(not(feature = "128bit"))]
-#[cfg(not(feature = "big-int-as-float"))]
-fail!(fail69);
+// FRED: integers of any size (ADR 0014)
+valid_fred!(fail69);
 
 fail!(fail70);
 fail!(fail71);

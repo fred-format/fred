@@ -96,6 +96,112 @@ impl<K, V, S> MetaObject for halfbrown::HashMap<K, V, S> {
     }
 }
 
+/// An integer beyond 64 bits (128 with the `128bit` feature), as written in
+/// the document: decimal, or with a base prefix, and maybe with digit
+/// separators (ADR 0014). `S` is the text: borrowed in the tape, owned in
+/// `OwnedValue`.
+///
+/// Two of them are equal when they are the same number, however written.
+#[derive(Debug, Clone, Copy)]
+pub struct BigInt<S>(S);
+
+impl<S: AsRef<str>> BigInt<S> {
+    /// An integer from its FRED literal (`-1_000`, `0xff`), or `None` when
+    /// `literal` is not one. Its size is not checked: a small integer is
+    /// better held as a static node, which is never equal to a `BigInt`.
+    #[must_use]
+    pub fn new(literal: S) -> Option<Self> {
+        is_integer_literal(literal.as_ref()).then_some(Self(literal))
+    }
+
+    /// The literal, as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        self.0.as_ref()
+    }
+
+    /// The number.
+    #[cfg(feature = "num-bigint")]
+    #[must_use]
+    pub fn to_num(&self) -> num_bigint::BigInt {
+        let (negative, radix, digits) = integer_parts(self.as_str());
+        let digits: Vec<u8> = digits.bytes().filter(|&b| b != b'_').collect();
+        let n = num_bigint::BigInt::parse_bytes(&digits, radix).unwrap_or_default();
+        if negative { -n } else { n }
+    }
+
+    /// The same integer over another kind of text.
+    pub(crate) fn map<T>(self, f: impl FnOnce(S) -> T) -> BigInt<T> {
+        BigInt(f(self.0))
+    }
+
+    /// The sign and the magnitude, in base 2^32 from the lowest digit and
+    /// without leading zeros. Zero is never negative.
+    fn value(&self) -> (bool, Vec<u32>) {
+        let (negative, radix, digits) = integer_parts(self.as_str());
+        let mut magnitude: Vec<u32> = Vec::new();
+        for digit in digits.chars().filter_map(|c| c.to_digit(radix)) {
+            let mut carry = u64::from(digit);
+            for limb in &mut magnitude {
+                carry += u64::from(*limb) * u64::from(radix);
+                #[allow(clippy::cast_possible_truncation)]
+                {
+                    *limb = carry as u32;
+                }
+                carry >>= 32;
+            }
+            if let Ok(carry @ 1..) = u32::try_from(carry) {
+                magnitude.push(carry);
+            }
+        }
+        (negative && !magnitude.is_empty(), magnitude)
+    }
+}
+
+impl<S: AsRef<str>, T: AsRef<str>> PartialEq<BigInt<T>> for BigInt<S> {
+    fn eq(&self, other: &BigInt<T>) -> bool {
+        self.as_str() == other.as_str() || self.value() == other.value()
+    }
+}
+
+impl<S: AsRef<str>> Eq for BigInt<S> {}
+
+impl<S: AsRef<str>> std::fmt::Display for BigInt<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+#[cfg(feature = "num-bigint")]
+impl From<&num_bigint::BigInt> for BigInt<Box<str>> {
+    fn from(n: &num_bigint::BigInt) -> Self {
+        Self(n.to_string().into())
+    }
+}
+
+/// The sign, the base and the digits (with separators) of an integer literal.
+fn integer_parts(literal: &str) -> (bool, u32, &str) {
+    if let Some(digits) = literal.strip_prefix('-') {
+        return (true, 10, digits);
+    }
+    for (prefix, radix) in [("0x", 16), ("0o", 8), ("0b", 2)] {
+        if let Some(digits) = literal.strip_prefix(prefix) {
+            return (false, radix, digits);
+        }
+    }
+    (false, 10, literal)
+}
+
+/// Whether `literal` is an integer of ADR 0011, of any size.
+fn is_integer_literal(literal: &str) -> bool {
+    let (_, radix, digits) = integer_parts(literal);
+    let leading_zero = radix == 10 && digits.len() > 1 && digits.starts_with('0');
+    !leading_zero
+        && digits
+            .split('_')
+            .all(|group| !group.is_empty() && group.chars().all(|c| c.is_digit(radix)))
+}
+
 impl std::fmt::Display for Date {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
@@ -180,6 +286,8 @@ pub trait FredValue<'de>: Sized {
     fn from_datetime(datetime: DateTime) -> Self;
     /// A byte string
     fn from_bytes(bytes: &'de [u8]) -> Self;
+    /// An integer beyond 64 bits
+    fn from_big_int(n: BigInt<&'de str>) -> Self;
     /// A tagged value; `meta` is an object value, if any
     fn tagged(name: &'de str, meta: Option<Self>, value: Self) -> Self;
 }
@@ -249,9 +357,7 @@ fn parse_time(s: &[u8]) -> Option<(Time, usize)> {
             let digit = if i < digits { s[len + i] - b'0' } else { 0 };
             nanosecond = nanosecond * 10 + u32::from(digit);
         }
-        if cfg!(feature = "exact-time")
-            && s[len..len + digits].iter().skip(9).any(|&c| c != b'0')
-        {
+        if cfg!(feature = "exact-time") && s[len..len + digits].iter().skip(9).any(|&c| c != b'0') {
             return None;
         }
         len += digits;

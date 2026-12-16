@@ -40,6 +40,9 @@ where
             Node::Tag { .. } => Err(Deserializer::error(ErrorType::Serde(
                 "FRED tagged values have no serde representation".into(),
             ))),
+            Node::BigInt(_) => Err(Deserializer::error(ErrorType::Serde(
+                "integers beyond 64 bits have no serde representation".into(),
+            ))),
         }
     }
 

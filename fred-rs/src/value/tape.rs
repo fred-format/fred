@@ -105,6 +105,8 @@ pub enum Node<'input> {
     DateTime(crate::fred::DateTime),
     /// FRED: a byte string, decoded inside the input slice
     Bytes(&'input [u8]),
+    /// An integer beyond 64 bits, located inside the input slice
+    BigInt(crate::fred::BigInt<&'input str>),
     /// FRED: a tag. The next nodes are the metadata object, when `meta`
     /// is set, and the tagged value.
     Tag {
@@ -139,6 +141,7 @@ impl<'input> Node<'input> {
             Node::Time(_) => ValueType::Custom("time"),
             Node::DateTime(_) => ValueType::Custom("datetime"),
             Node::Bytes(_) => ValueType::Custom("bytes"),
+            Node::BigInt(_) => ValueType::Custom("bigint"),
             Node::Tag { .. } => ValueType::Custom("tagged"),
         }
     }

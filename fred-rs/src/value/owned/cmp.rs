@@ -20,6 +20,7 @@ impl PartialEq<BorrowedValue<'_>> for Value {
             (Self::Time(v1), BorrowedValue::Time(v2)) => v1 == v2,
             (Self::DateTime(v1), BorrowedValue::DateTime(v2)) => v1 == v2,
             (Self::Bytes(v1), BorrowedValue::Bytes(v2)) => v1.as_ref() == v2.as_ref().as_ref(),
+            (Self::BigInt(v1), BorrowedValue::BigInt(v2)) => *v1 == **v2,
             (Self::Tagged(v1), BorrowedValue::Tagged(v2)) => {
                 v1.name == v2.name
                     && v1.value == v2.value
@@ -52,6 +53,7 @@ impl PartialEq for Value {
             (Self::Time(v1), Self::Time(v2)) => v1 == v2,
             (Self::DateTime(v1), Self::DateTime(v2)) => v1 == v2,
             (Self::Bytes(v1), Self::Bytes(v2)) => v1 == v2,
+            (Self::BigInt(v1), Self::BigInt(v2)) => v1 == v2,
             (Self::Tagged(v1), Self::Tagged(v2)) => v1 == v2,
             _ => false,
         }

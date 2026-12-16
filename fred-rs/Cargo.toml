@@ -27,6 +27,9 @@ ahash = { version = "0.8", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 
+# arithmetic on the integers beyond 64 bits
+num-bigint = { version = "0.4", optional = true }
+
 # perf testing
 alloc_counter = { version = "0.0.4", optional = true }
 colored = { version = "3.0", optional = true }
@@ -79,6 +82,9 @@ approx-number-parsing = []
 
 # serde compatibility
 serde_impl = ["serde", "serde_json", "halfbrown/serde"]
+
+# convert `fred::BigInt` (integers beyond 64 bits) from and to `num_bigint::BigInt`
+num-bigint = ["dep:num-bigint"]
 
 # for testing allocations
 alloc = ["alloc_counter"]

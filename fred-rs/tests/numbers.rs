@@ -72,28 +72,8 @@ fn bad_separators() {
 #[test]
 fn bad_bases() {
     for doc in [
-        "0X1",
-        "0O7",
-        "0B1",
-        "0x",
-        "0o",
-        "0b",
-        "0x_FF",
-        "0xFF_",
-        "0xF__F",
-        "0xG",
-        "0o8",
-        "0b2",
-        "-0xFF",
-        "+0x1",
-        "0x1.5",
-        "0o1e2",
-        "0x1p3",
-        "00x1",
-        "1x1",
-        "0x1_0000_0000_0000_0000",
-        "[0b]",
-        "{a: 0x}",
+        "0X1", "0O7", "0B1", "0x", "0o", "0b", "0x_FF", "0xFF_", "0xF__F", "0xG", "0o8", "0b2",
+        "-0xFF", "+0x1", "0x1.5", "0o1e2", "0x1p3", "00x1", "1x1", "[0b]", "{a: 0x}",
     ] {
         invalid(doc);
     }
@@ -104,4 +84,10 @@ fn json_numbers_keep_their_errors() {
     for doc in ["01", "-01", "1.", "1e", "-", "1a", ".5", "+1"] {
         invalid(doc);
     }
+}
+
+#[cfg(feature = "128bit")]
+#[test]
+fn bases_with_128_bits() {
+    same_as("0x1_0000_0000_0000_0000", "18446744073709551616");
 }

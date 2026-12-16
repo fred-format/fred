@@ -31,9 +31,8 @@ results are the same, with these differences:
   deeper documents to pure Python.
 - `dump` builds the whole text before it writes to the file.
 
-These still run in pure Python: documents with integers beyond 64 bits,
-floats out of range or lone surrogates; `loads` with hooks or a custom
-decoder; `iterencode`, and encoders that replace it.
+These still run in pure Python: documents with floats out of range or
+lone surrogates; `loads` with hooks or a custom decoder; `iterencode`, and encoders that replace it.
 
 ## Types
 

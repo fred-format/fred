@@ -36,7 +36,7 @@ scalar = st.sampled_from([
     "2026-12-11T12:00:00+00:00", "2026-12-11T12:00:00-23:59",
     '"a\\u00e9\\ud83d\\ude00"', '"\\ud800"', '""', '"\U0001f600"',
     '#"aGk"', '#""', '#"YR=="', "`a\\b`", "``a`b``", "```\n  x\n\n   y\n  ```",
-]) | st.text(max_size=40).map(fred.dumps) | st.floats(allow_nan=False).map(fred.dumps) | st.integers().map(str)
+]) | st.text(max_size=40).map(fred.dumps) | st.floats(allow_nan=False).map(fred.dumps) | st.integers().map(str) | st.integers(min_value=2**60).map(hex)
 
 
 @st.composite
@@ -84,7 +84,9 @@ def test_native_value_is_the_pure_value(text):
 
 @pytest.mark.parametrize("text", [
     '{"a": [1, -2, 1.5, true, null, "x\\n"]}', "[1 2] * 3 // c", "{a: 1} * a: 2", "[inf -inf nan]",
-    "18446744073709551615", "0xff", "x (k=1) .None", "`raw`", '#"aGk="', "2026-12-11",
+    "18446744073709551615", "18446744073709551616", "-9223372036854775809", "1" * 4000,
+    "0x1_0000_0000_0000_0000", "0o7" + "7" * 30, "0b1" + "0" * 70, "[1_000_000_000_000_000_000_000, 1]",
+    "0xff", "x (k=1) .None", "`raw`", '#"aGk="', "2026-12-11",
     "12:00:00.5", "2026-12-11T12:00:00-03:00", "[" * 200 + "]" * 200,
 ])
 def test_handled_by_native(text):
@@ -92,12 +94,18 @@ def test_handled_by_native(text):
 
 
 @pytest.mark.parametrize("text", [
-    "18446744073709551616", "-9223372036854775809", "1e400", '"\\ud800"',
+    "1e400", '"\\ud800"', "1" * 5000,  # over sys.get_int_max_str_digits()
 ])
 def test_left_to_pure_python(text):
     with pytest.raises(ValueError):
         decoder.native_loads(text)
-    assert same(fred.loads(text), PURE.decode(text))
+    try:
+        expected = PURE.decode(text)
+    except ValueError as error:
+        with pytest.raises(type(error)):
+            fred.loads(text)
+    else:
+        assert same(fred.loads(text), expected)
 
 
 @pytest.mark.parametrize("text", [

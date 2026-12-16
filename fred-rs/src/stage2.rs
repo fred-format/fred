@@ -219,10 +219,10 @@ fn float_keyword(loc: &[u8]) -> Option<f64> {
 
 /// FRED (ADR 0011): digits of an integer in `radix`, with `_` allowed
 /// between two digits. `None` when there is no digit, a misplaced `_`, a
-/// digit out of the base or a value above `u64::MAX`.
-fn radix_integer(digits: &[u8], radix: u32) -> Option<u64> {
+/// digit out of the base or a value too large for a static node.
+fn radix_integer(digits: &[u8], radix: u32) -> Option<StaticNode> {
     let is_digit = |b: u8| char::from(b).is_digit(radix);
-    let mut value: u64 = 0;
+    let mut value: u128 = 0;
     let mut after_digit = false;
     for (i, &b) in digits.iter().enumerate() {
         if b == b'_' {
@@ -234,11 +234,20 @@ fn radix_integer(digits: &[u8], radix: u32) -> Option<u64> {
         }
         let d = char::from(b).to_digit(radix)?;
         value = value
-            .checked_mul(u64::from(radix))?
-            .checked_add(u64::from(d))?;
+            .checked_mul(u128::from(radix))?
+            .checked_add(u128::from(d))?;
         after_digit = true;
     }
-    after_digit.then_some(value)
+    if !after_digit {
+        return None;
+    }
+    if let Ok(value) = u64::try_from(value) {
+        return Some(StaticNode::U64(value));
+    }
+    #[cfg(feature = "128bit")]
+    return Some(StaticNode::U128(value));
+    #[cfg(not(feature = "128bit"))]
+    None
 }
 
 #[derive(Debug)]
@@ -335,7 +344,7 @@ impl<'de> Deserializer<'de> {
                 _ => 0,
             };
             if radix != 0 {
-                return radix_integer(&token[2..], radix).map(StaticNode::U64);
+                return radix_integer(&token[2..], radix);
             }
         }
         let mut plain = Vec::with_capacity(len + crate::SIMDJSON_PADDING);
@@ -696,16 +705,16 @@ impl<'de> Deserializer<'de> {
     /// the error of the number parser, if it fails, or a syntax error.
     #[cold]
     #[inline(never)]
-    fn temporal(
+    unsafe fn temporal(
+        source: *mut u8,
         input: InputView,
         idx: usize,
         structural_indexes: &[u32],
         mut i: usize,
-    ) -> Result<(Node<'static>, usize)> {
+    ) -> Result<(Node<'de>, usize)> {
         let Some((node, len)) = crate::fred::parse_temporal(unsafe { input.tail(idx) }) else {
-            Self::parse_number(idx, unsafe { input.tail(0) }, false)?;
-            let c = unsafe { input.get_kinda_unchecked(idx) };
-            return Err(Error::new_c(idx, c as char, ErrorType::Syntax));
+            let node = unsafe { Self::big_int(source, input, idx, structural_indexes, i) }?;
+            return Ok((node, i));
         };
         let end = idx + len;
         while structural_indexes
@@ -715,6 +724,46 @@ impl<'de> Deserializer<'de> {
             i += 1;
         }
         Ok((node, i))
+    }
+
+    /// FRED (ADR 0014): the integer at `idx` that `write_number` rejected for
+    /// its size. Anything else gives the error of the number parser, if it
+    /// fails, or a syntax error.
+    ///
+    /// # Safety
+    ///
+    /// `source` is the document of lifetime `'de`, and `input` its padded
+    /// view, as in [`Deserializer::build_tape`].
+    #[cold]
+    #[inline(never)]
+    unsafe fn big_int(
+        source: *const u8,
+        input: InputView,
+        idx: usize,
+        structural_indexes: &[u32],
+        i: usize,
+    ) -> Result<Node<'de>> {
+        let buf = unsafe { input.tail(0) };
+        let Err(error) = Self::parse_number(idx, buf, buf[idx] == b'-') else {
+            return Err(Error::new_c(idx, buf[idx] as char, ErrorType::Syntax));
+        };
+        // A number before a `:` is a time that did not parse.
+        let before_colon = structural_indexes
+            .get(i)
+            .is_some_and(|&s| buf[s as usize] == b':');
+        // These integers are floats with that feature.
+        if before_colon || cfg!(feature = "big-int-as-float") {
+            return Err(error);
+        }
+        let len = buf[idx..]
+            .iter()
+            .position(|&b| is_not_structural_or_whitespace(b) == 0)
+            .unwrap_or(0);
+        std::str::from_utf8(unsafe { std::slice::from_raw_parts(source.add(idx), len) })
+            .ok()
+            .and_then(crate::fred::BigInt::new)
+            .map(Node::BigInt)
+            .ok_or(error)
     }
 
     /// A number, JSON or FRED, written to `out`, which holds a `null` on
@@ -904,7 +953,9 @@ impl<'de> Deserializer<'de> {
         }
         macro_rules! temporal {
             () => {{
-                let (node, next) = s2try!(Self::temporal(input2, idx, structural_indexes, i));
+                let (node, next) = s2try!(unsafe {
+                    Self::temporal(input_ptr, input2, idx, structural_indexes, i)
+                });
                 insert_res!(node);
                 i = next;
             }};
@@ -1410,8 +1461,11 @@ impl<'de> Deserializer<'de> {
         }
         macro_rules! negative_number {
             () => {{
-                s2try!(write_number!(true));
-                r_i += 1;
+                if write_number!(true).is_ok() {
+                    r_i += 1;
+                } else {
+                    temporal!();
+                }
             }};
         }
         // FRED: whether the next structural is a `:`.

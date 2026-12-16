@@ -28,6 +28,14 @@ fn unsupported(what: &'static str) -> PyErr {
     PyValueError::new_err(what)
 }
 
+/// An integer beyond 64 bits. `int` reads every form of the literal when it
+/// takes the base from the prefix, and raises `ValueError` for decimals longer
+/// than `sys.get_int_max_str_digits()`.
+#[cold]
+fn big_int<'py>(py: Python<'py>, literal: &str) -> PyResult<Bound<'py, PyAny>> {
+    py.get_type::<PyInt>().call1((literal, 0))
+}
+
 /// Builds Python values from the nodes of a tape.
 struct Builder<'py, 'tape, 'input> {
     py: Python<'py>,
@@ -73,6 +81,7 @@ impl<'py, 'input> Builder<'py, '_, 'input> {
             Node::Object { len, .. } => self.dict(len, depth)?.into_any(),
             Node::Tag { name, meta, .. } => self.tag(name, meta, depth)?,
             Node::Bytes(b) => PyBytes::new(py, b).into_any(),
+            Node::BigInt(n) => big_int(py, n.as_str())?,
             Node::Date(d) => date(py, d)?.into_any(),
             Node::Time(t) => time(py, t)?.into_any(),
             Node::DateTime(d) => datetime(py, d)?.into_any(),

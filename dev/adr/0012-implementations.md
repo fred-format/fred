@@ -80,8 +80,8 @@ imported as `_fred_native`.
 - `loads` of the binding returns the value or raises `ValueError`, without
   saying why. `fred-py` then decodes the document in pure Python, which
   gives the error with its position, or the value the binding does not
-  handle: integers beyond 64 bits, floats that overflow, lone surrogates,
-  nesting deeper than 1024. Such a document, valid or not, pays for both.
+  handle: floats that overflow, lone surrogates, nesting deeper than 1024
+  (and integers beyond 64 bits, until ADR 0014). Such a document, valid or not, pays for both.
 - Hooks and subclasses of `FredDecoder` use pure Python.
 - Two Cargo features of `fred-rs` exist for the binding, as the tape had
   lost what it needs to agree with pure Python: `exact-time` (more digits

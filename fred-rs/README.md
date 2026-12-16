@@ -109,6 +109,14 @@ The `big-int-as-float` feature flag treats very large integers that won't fit in
 parsing errors if the JSON you are parsing contains very large integers. Keep in mind that f64 loses some precision when
 representing very large numbers.
 
+Without it, such an integer is a `BigInt` (in `Node`, `OwnedValue` and `BorrowedValue`) that holds the text of the
+literal, whatever its size.
+
+### `num-bigint`
+
+Adds `fred::BigInt::to_num`, which gives the integers beyond 64 bits as a `num_bigint::BigInt`, and the conversion in
+the other direction. It changes no type, so enabling it breaks no other crate.
+
 ### `128bit`
 
 Add support for parsing and serializing 128-bit integers. This feature is disabled by default because such large numbers

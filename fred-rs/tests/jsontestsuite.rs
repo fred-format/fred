@@ -180,6 +180,10 @@ fn fred_suite() {
             if !implemented(feature) {
                 continue;
             }
+            // With this feature, big integers are only read in decimal.
+            if cfg!(feature = "big-int-as-float") && name == "numbers-big.fred" {
+                continue;
+            }
             match (kind, parse(&path)) {
                 ("valid", Ok(got)) => {
                     let got = as_expected_json(got);

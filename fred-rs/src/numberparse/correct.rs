@@ -742,7 +742,11 @@ mod test {
             Static(I64(i64::MIN))
         );
         #[cfg(not(any(feature = "128bit", feature = "big-int-as-float")))]
-        assert!(to_value_from_str("-9223372036854775809").is_err());
+        for n in ["-9223372036854775809", "18446744073709551616"] {
+            assert!(
+                matches!(to_value_from_str(n)?, crate::OwnedValue::BigInt(v) if v.as_str() == n)
+            );
+        }
         // 8-digit-block integer path: 9/16/17/19/20 digits (positive)
         assert_eq!(to_value_from_str("123456789")?, Static(U64(123_456_789)));
         assert_eq!(
@@ -757,8 +761,6 @@ mod test {
             to_value_from_str("18446744073709551615")?,
             Static(U64(u64::MAX))
         );
-        #[cfg(not(any(feature = "128bit", feature = "big-int-as-float")))]
-        assert!(to_value_from_str("18446744073709551616").is_err());
         Ok(())
     }
 

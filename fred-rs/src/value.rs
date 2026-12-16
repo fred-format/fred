@@ -175,6 +175,7 @@ where
             Node::Time(t) => Value::from_time(t),
             Node::DateTime(d) => Value::from_datetime(d),
             Node::Bytes(b) => Value::from_bytes(b),
+            Node::BigInt(n) => Value::from_big_int(n),
             Node::Tag { name, meta, .. } => self.parse_tagged(name, meta),
         }
     }

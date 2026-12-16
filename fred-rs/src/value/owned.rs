@@ -92,6 +92,8 @@ pub enum Value {
     DateTime(crate::fred::DateTime),
     /// FRED: a byte string
     Bytes(Box<[u8]>),
+    /// An integer beyond 64 bits
+    BigInt(crate::fred::BigInt<Box<str>>),
     /// FRED: a tagged value
     Tagged(Box<Tagged>),
 }
@@ -159,6 +161,7 @@ impl TypedValue for Value {
             Self::Time(_) => ValueType::Custom("time"),
             Self::DateTime(_) => ValueType::Custom("datetime"),
             Self::Bytes(_) => ValueType::Custom("bytes"),
+            Self::BigInt(_) => ValueType::Custom("bigint"),
             Self::Tagged(_) => ValueType::Custom("tagged"),
         }
     }
@@ -276,6 +279,7 @@ impl fmt::Display for Value {
             Self::Time(t) => write!(f, "{t}"),
             Self::DateTime(d) => write!(f, "{d}"),
             Self::Bytes(b) => write!(f, "#\"{}\"", crate::fred::base64_encode(b)),
+            Self::BigInt(n) => write!(f, "{n}"),
             Self::Tagged(t) => write!(f, "{} {:?} {}", t.name, t.meta, t.value),
         }
     }
@@ -324,6 +328,9 @@ impl<'de> crate::fred::FredValue<'de> for Value {
     fn from_bytes(bytes: &'de [u8]) -> Self {
         Self::Bytes(bytes.into())
     }
+    fn from_big_int(n: crate::fred::BigInt<&'de str>) -> Self {
+        Self::BigInt(n.map(Into::into))
+    }
     fn tagged(name: &'de str, meta: Option<Self>, value: Self) -> Self {
         let meta = match meta {
             Some(Self::Object(o)) => crate::fred::Meta::from_box(o),
@@ -363,6 +370,7 @@ impl<'de> OwnedDeserializer<'de> {
             Node::Time(t) => Value::Time(t),
             Node::DateTime(d) => Value::DateTime(d),
             Node::Bytes(b) => Value::Bytes(b.into()),
+            Node::BigInt(n) => Value::BigInt(n.map(Into::into)),
             Node::Tag { name, meta, .. } => self.parse_tagged(name, meta),
         }
     }

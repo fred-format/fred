@@ -15,6 +15,7 @@ impl PartialEq for Value<'_> {
             (Self::Time(v1), Self::Time(v2)) => v1 == v2,
             (Self::DateTime(v1), Self::DateTime(v2)) => v1 == v2,
             (Self::Bytes(v1), Self::Bytes(v2)) => v1 == v2,
+            (Self::BigInt(v1), Self::BigInt(v2)) => v1 == v2,
             (Self::Tagged(v1), Self::Tagged(v2)) => v1 == v2,
             _ => false,
         }
