@@ -22,12 +22,18 @@ the arguments of their `json` counterparts. `FredDecodeError` is a
 `json.JSONDecodeError`. For data JSON can hold, `dumps` writes what
 `json.dumps` writes.
 
-`pip install fred-format[native]` adds a native decoder that `loads` uses
-by itself, about 30 times faster. The results are the same. Documents it
-does not handle (integers beyond 64 bits, floats out of range, lone
-surrogates) and calls with hooks or a custom decoder still run in pure
-Python. The only visible difference is that it reads up to 1024 nested
-levels, beyond Python's recursion limit.
+`pip install fred-format[native]` adds a native decoder and encoder that
+`loads`, `dumps` and `dump` use by themselves, about 30 times faster. The
+results are the same, with these differences:
+
+- Nesting is limited to 1024 levels in `dumps`, whatever Python's
+  recursion limit is. `loads` reads up to 1024 levels natively and leaves
+  deeper documents to pure Python.
+- `dump` builds the whole text before it writes to the file.
+
+These still run in pure Python: documents with integers beyond 64 bits,
+floats out of range or lone surrogates; `loads` with hooks or a custom
+decoder; `iterencode`, and encoders that replace it.
 
 ## Types
 

@@ -6,7 +6,8 @@ valid JSON too.
 Derived from CPython's Lib/json/encoder.py, Copyright (c) 2001 Python
 Software Foundation, under the PSF License Agreement (see LICENSE-PSF.txt).
 Changes: `inf`/`-inf`/`nan`, Decimal, bytes, dates and times, tags,
-unquoted keys and commas as options; no C accelerator.
+unquoted keys and commas as options; the accelerator is optional and
+encodes whole documents.
 """
 
 import base64
@@ -16,6 +17,11 @@ from decimal import Decimal
 
 from .scanner import KEYWORDS, NAME_RE
 from .types import Tag
+
+try:
+    from _fred_native import dumps as native_dumps  # fred-format[native]
+except ImportError:
+    native_dumps = None
 
 __all__ = ["FredEncoder", "is_name"]
 
@@ -123,8 +129,22 @@ class FredEncoder:
         """Return an encodable value for `o`, or raise TypeError."""
         raise TypeError(f"Object of type {o.__class__.__name__} is not FRED serializable")
 
+    def is_native(self):
+        """Whether `encode` runs in `fred-format[native]`: it does unless a
+        subclass replaces `iterencode`, which is always pure Python."""
+        return native_dumps is not None and type(self).iterencode is FredEncoder.iterencode
+
     def encode(self, o):
         """Return the FRED text of `o`."""
+        if self.is_native():
+            indent = self.indent
+            if indent is not None and not isinstance(indent, str):
+                indent = " " * indent
+            return native_dumps(
+                o, self.default, indent, self.item_separator, self.key_separator,
+                self.ensure_ascii, self.check_circular, self.allow_nan,
+                self.sort_keys, self.skipkeys, self.bare_keys,
+            )
         if isinstance(o, str):
             return encode_basestring_ascii(o) if self.ensure_ascii else encode_basestring(o)
         return "".join(self.iterencode(o))

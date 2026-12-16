@@ -45,7 +45,11 @@ def dumps(obj, *, skipkeys=False, ensure_ascii=True, check_circular=True,
 def dump(obj, fp, **kw):
     """Serialize `obj` as FRED to `fp`, a text file; options as `dumps`."""
     cls = kw.pop("cls", None) or FredEncoder
-    for chunk in cls(**kw).iterencode(obj):
+    encoder = cls(**kw)
+    if isinstance(encoder, FredEncoder) and encoder.is_native():
+        fp.write(encoder.encode(obj))
+        return
+    for chunk in encoder.iterencode(obj):
         fp.write(chunk)
 
 

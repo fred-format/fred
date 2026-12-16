@@ -75,7 +75,7 @@ against `fred-ref` on generated documents.
 ## Results: the native accelerator (2026-12-16)
 
 `fred-rs/python/` is the crate and Python package `fred-format-native`,
-imported as `_fred_native`. It only decodes; `dumps` is still pure Python.
+imported as `_fred_native`.
 
 - `loads` of the binding returns the value or raises `ValueError`, without
   saying why. `fred-py` then decodes the document in pure Python, which
@@ -94,3 +94,16 @@ Speed on the JSON corpus (17 files, geometric mean, CPython 3.13): 2.4
 times the `json` module with its C accelerator, 0.7 times `orjson` and 32
 times pure `fred-py`. A 17-byte document takes 1.1 us (`json`: 1.5 us,
 `orjson`: 0.4 us).
+
+The encoder has no fallback: encoding again in pure Python would call the
+user's `default` function twice. So it implements every option of
+`FredEncoder`, and calls the functions of `fred.encoder` for what is rare
+(`Decimal`, offsets other than UTC, lone surrogates). It does not depend on
+`fred-rs`, except for base64. The limit of 1024 nested levels is the one
+difference from pure Python: the encoder is recursive and must not
+overflow the stack. 60,000 generated pairs of value and options gave the
+same text or the same error.
+
+Speed of `dumps` on the same corpus: 2.8 times the `json` module with its
+C accelerator, 0.27 times `orjson` (both writing UTF-8) and 30 times pure
+`fred-py`.
