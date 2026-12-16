@@ -104,3 +104,36 @@ instead of the end of input.
 - Plain JSON documents keep their meaning; no `n_` case of JSONTestSuite
   becomes valid.
 - No regression on the pure-JSON corpus (ADR 0001).
+
+## Results
+
+### fred-rs
+
+Stage 1 adds `*` to the bucket of `,` and `(` in the shufti tables, with
+no extra instruction, and `*` now ends scalars and names.
+
+The JSON instance of `build_tape` (ADR 0005) does not know appends. When
+input is left after the root container closes, it returns, and if the next
+byte is `*` the FRED instance closes the root again and goes on from
+there. It keeps the root frame on the stack, so an appended item has the
+same depth limit as an item written inside the root, and rewrites the
+length of the root node at the end of the document. Other trailing data
+keeps its JSON error.
+
+`Object::get` of the tape returned the first of the members with the same
+key, as upstream does, so a stream read as its oldest values. It now
+returns the last one, as the owned and borrowed values do; a lookup reads
+the whole object instead of stopping at the first match.
+
+Open: serde structs reject a repeated field (`duplicate field`), also
+across appends, where the specification (section 14) asks for the last
+one. Maps and the value types take it.
+
+Checked against `fred-ref` on 30 000 generated documents, about 25 500
+valid and 4 500 invalid: no difference.
+
+`perf stat` against `c95e39f` (tags), on the JSON corpus: instructions
+moved between -0.06% and +0.33% and branches between -0.14% and +0.46%,
+in tape, owned and borrowed modes. A stream of 20 000 small objects takes
+about 7% more cycles (11% more instructions) than the same items in one
+array, in tape mode.

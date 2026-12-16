@@ -18,6 +18,10 @@ impl<'tape, 'input> Object<'tape, 'input> {
     /// Gets a ref to a value based on a key, returns `None` if the
     /// current Value isn't an Object or doesn't contain the key
     /// it was asked for.
+    ///
+    /// FRED: the last member wins when the key is repeated, as in the other
+    /// value types and in append streams (ADR 0006), so the lookup always
+    /// reads the whole object.
     #[must_use]
     pub fn get<Q>(&self, k: &Q) -> Option<Value<'tape, 'input>>
     where
@@ -28,6 +32,7 @@ impl<'tape, 'input> Object<'tape, 'input> {
             return None;
         };
         let mut idx = 1;
+        let mut found = None;
         while len > 0 {
             let s = self.0.get(idx)?.as_str()?;
             idx += 1;
@@ -35,11 +40,11 @@ impl<'tape, 'input> Object<'tape, 'input> {
             let count = self.0.get(idx)?.count();
             let s: &Q = s.borrow();
             if s == k {
-                return Some(Value(&self.0[idx..idx + count]));
+                found = Some(Value(&self.0[idx..idx + count]));
             }
             idx += count;
         }
-        None
+        found
     }
 
     /// Iterates over the key value paris

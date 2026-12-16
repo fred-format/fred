@@ -26,7 +26,7 @@ fn classification_test_cases<S: Stage1Parse>() {
         let is_ws = matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'`');
         let is_st = matches!(
             b,
-            b'{' | b'}' | b'[' | b']' | b':' | b',' | b'/' | b'`' | b'(' | b')' | b'='
+            b'{' | b'}' | b'[' | b']' | b':' | b',' | b'/' | b'`' | b'(' | b')' | b'=' | b'*'
         );
         assert_eq!(
             whitespace & structurals != 0,
