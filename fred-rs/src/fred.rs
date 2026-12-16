@@ -398,7 +398,10 @@ pub(crate) fn control_chars_only_in_bytes(input: &[u8]) -> bool {
     while i < input.len() {
         match input[i] {
             b'"' => {
-                let bytes = i > 0 && input[i - 1] == b'#';
+                // the `#` may also end a tag name: `x#"..."` is a string
+                let bytes = i > 0
+                    && input[i - 1] == b'#'
+                    && (i == 1 || crate::stage2::ends_identifier(input[i - 2]));
                 i += 1;
                 while i < input.len() && input[i] != b'"' {
                     match input[i] {

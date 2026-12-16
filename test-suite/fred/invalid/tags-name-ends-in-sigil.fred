@@ -1,0 +1,4 @@
+// Regression (fred-rs, 2026-12-16): the `#` at the end of a tag name made
+// this string look like a bytes literal, which may hold raw newlines.
+x#"
+"

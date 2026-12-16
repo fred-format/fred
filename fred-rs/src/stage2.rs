@@ -81,6 +81,11 @@ const fn identifier_classes() -> [u8; 256] {
 
 const IDENTIFIER_CLASSES: [u8; 256] = identifier_classes();
 
+/// Whether `b` cannot be inside an identifier, so a token may start after it.
+pub(crate) fn ends_identifier(b: u8) -> bool {
+    IDENTIFIER_CLASSES[usize::from(b)] == ID_END
+}
+
 // Bytes that may continue an identifier but not start one: digits, `+ - .`
 // and the reserved sigils (ADR 0003; `@` may start one). A table, not a
 // `match`, which compiles to a jump table that mispredicts on every key.
