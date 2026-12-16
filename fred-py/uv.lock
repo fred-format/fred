@@ -16,6 +16,11 @@ name = "fred-format"
 version = "0.1.0"
 source = { editable = "." }
 
+[package.optional-dependencies]
+native = [
+    { name = "fred-format-native" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "fred-ref" },
@@ -24,6 +29,8 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "fred-format-native", marker = "extra == 'native'", directory = "../fred-rs/python" }]
+provides-extras = ["native"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -31,6 +38,11 @@ dev = [
     { name = "hypothesis", specifier = ">=6" },
     { name = "pytest", specifier = ">=8" },
 ]
+
+[[package]]
+name = "fred-format-native"
+version = "0.1.0"
+source = { directory = "../fred-rs/python" }
 
 [[package]]
 name = "fred-ref"

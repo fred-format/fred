@@ -1,0 +1,22 @@
+[package]
+name = "fred-format-native"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+description = "Native decoder for the Python package fred-format"
+publish = false
+
+[lib]
+name = "_fred_native"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+pyo3 = "0.30"
+simd-json = { path = "..", default-features = false, features = [
+    "runtime-detection",
+    "swar-number-parsing",
+    "exact-time",
+    "keep-overridden",
+] }

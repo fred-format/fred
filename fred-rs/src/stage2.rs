@@ -496,7 +496,10 @@ impl<'de> Deserializer<'de> {
                 resume,
             )?;
         }
-        if resume.kind == Resume::APPEND && matches!(res.first(), Some(Node::Object { .. })) {
+        if !cfg!(feature = "keep-overridden")
+            && resume.kind == Resume::APPEND
+            && matches!(res.first(), Some(Node::Object { .. }))
+        {
             Self::override_members(res, resume.cnt);
         }
         Ok(())

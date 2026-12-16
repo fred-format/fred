@@ -21,6 +21,8 @@ Each implementation is its own project; run its commands from its folder.
   and the tests of the reference implementation.
 - `fred-py/`: `uv run pytest`. Runs the shared suites and compares the
   output with `fred-ref` on generated documents (hypothesis).
+  `FRED_REQUIRE_NATIVE=1 RUSTC_WRAPPER= uv run --extra native pytest` runs
+  the same suite on the native decoder, plus `tests/test_native.py`.
 - `fred-js/`: `npm ci`, then `npm test` (type check, shared suites and unit
   tests). `uv run --project ../fred-ref --with hypothesis pytest
   test/differential.py` compares it with `fred-ref` on generated documents.
@@ -34,6 +36,9 @@ Each implementation is its own project; run its commands from its folder.
   `00a71f6`, imported unchanged in `59b5d81`). Every FRED change is
   measured against that import. `tests/jsontestsuite.rs` runs the JSON
   conformance suite.
+- `fred-rs/python/`: the native decoder of `fred-py` (package
+  `fred-format-native`, PyO3, built by maturin). It raises for any document
+  it does not handle, and `fred-py` decodes it in pure Python.
 - `fred-ref/`: the reference implementation (pure Python, Lark; package
   `fred-ref`, import `fred_ref`). Precision and documented behavior over
   speed; every behavior with more than one reasonable answer is an option

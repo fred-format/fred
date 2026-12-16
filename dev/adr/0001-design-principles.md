@@ -61,6 +61,10 @@ features.
   noise against the `upstream` baseline in `cargo bench --features
   bench-all`: at most 2% on any file of `to_tape` (measured noise is
   0.5% to 1%).
+  Exception, accepted on 2026-12-16: with every feature in, the parser
+  takes 4% to 6% more cycles than upstream on this corpus
+  (`dev/notes/2026-12-16-stage2-sweep.md`). The limit still holds for
+  each new change.
 - The cost on documents that use the feature is measured and recorded in
   the ADR, not used as a veto.
 

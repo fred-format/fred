@@ -7,11 +7,15 @@ requires-python = ">=3.11"
 dependencies = []
 license-files = ["LICENSE-PSF.txt"]
 
+[project.optional-dependencies]
+native = ["fred-format-native==0.1.0"]
+
 [dependency-groups]
 dev = ["pytest>=8", "hypothesis>=6", "fred-ref"]
 
 [tool.uv.sources]
 fred-ref = { path = "../fred-ref", editable = true }
+fred-format-native = { path = "../fred-rs/python" }
 
 [build-system]
 requires = ["hatchling"]
