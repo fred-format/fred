@@ -21,7 +21,11 @@ jobs:
       - run: uv run --no-project --with lark --with pytest pytest spec
 
   fred-ref:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
         working-directory: fred-ref
@@ -33,6 +37,7 @@ jobs:
   fred-py:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.11", "3.12", "3.13", "3.14"]
     defaults:
@@ -46,6 +51,7 @@ jobs:
   fred-py-native:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     defaults:
@@ -75,6 +81,7 @@ jobs:
   fred-rs:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         features: ["", "num-bigint", "128bit,approx-number-parsing", "big-int-as-float"]
     defaults:

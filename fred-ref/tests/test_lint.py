@@ -85,8 +85,8 @@ def test_json_suite(name):
 
 def test_cli(tmp_path, capsys):
     clean, risky = tmp_path / "clean.fred", tmp_path / "risky.fred"
-    clean.write_text("{a: 1}")
-    risky.write_text("{a: 1, a: 2}")
+    clean.write_text("{a: 1}", encoding="utf-8")
+    risky.write_text("{a: 1, a: 2}", encoding="utf-8")
     assert main(["lint", str(clean)]) == 0
     assert main(["lint", str(clean), str(risky)]) == 1
     assert capsys.readouterr().out == f"{risky}:1:8: duplicate-key: repeated key 'a'; the last one wins\n"

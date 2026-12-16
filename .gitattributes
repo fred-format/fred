@@ -1,0 +1,3 @@
+# The bytes of the test cases matter: no conversion of line ends on Windows.
+test-suite/** -text
+fred-rs/data/** -text

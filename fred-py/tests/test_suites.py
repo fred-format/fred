@@ -24,7 +24,7 @@ def cases(directory: Path, prefix: str, suffix: str):
 
 def valid_fred_json():
     names = set()
-    for line in VALID_FRED.read_text().splitlines():
+    for line in VALID_FRED.read_text(encoding="utf-8").splitlines():
         line = line.split("#", 1)[0].strip()
         if line:
             names.add(line.split()[0])
@@ -60,7 +60,7 @@ def test_json_implementation_defined(name):
 def test_fred_valid(name):
     path = FRED_SUITE / "valid" / name
     value = fred.loads(path.read_bytes())
-    expected = from_envelope(json.loads(path.with_suffix(".json").read_text()))
+    expected = from_envelope(json.loads(path.with_suffix(".json").read_text(encoding="utf-8")))
     assert same(value, expected)
 
 

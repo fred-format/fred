@@ -18,7 +18,7 @@ from . import checks
 from .config import DEFAULT, Config
 from .types import FredDecodeError, Tag
 
-GRAMMAR = resources.files(__package__).joinpath("grammar.lark").read_text()
+GRAMMAR = resources.files(__package__).joinpath("grammar.lark").read_text(encoding="utf-8")
 PARSER = Lark(GRAMMAR, parser="lalr", propagate_positions=True)
 
 _SURROGATE = re.compile("[\ud800-\udfff]")

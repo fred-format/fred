@@ -188,7 +188,7 @@ def build_parser():
     level = logger.level
     logger.setLevel(logging.DEBUG)
     try:
-        parser = Lark(GRAMMAR.read_text(), parser="lalr", debug=True)
+        parser = Lark(GRAMMAR.read_text(encoding="utf-8"), parser="lalr", debug=True)
     finally:
         logger.removeHandler(handler)
         logger.setLevel(level)
@@ -219,7 +219,7 @@ def parse(data: bytes):
 def load_valid_fred():
     """Map of JSONTestSuite `n_` files that are valid FRED to their feature."""
     cases = {}
-    for line in VALID_FRED.read_text().splitlines():
+    for line in VALID_FRED.read_text(encoding="utf-8").splitlines():
         line = line.split("#", 1)[0].strip()
         if line:
             name, feature = line.split()
