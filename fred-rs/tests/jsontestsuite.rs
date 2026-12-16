@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use simd_json::{OwnedValue, StaticNode, prelude::ValueAsScalar};
+use fred_format::{OwnedValue, StaticNode, prelude::ValueAsScalar};
 
 /// FRED features (ADRs in `dev/adr/`) implemented by this parser.
 const FEATURES: &[&str] = &[
@@ -47,9 +47,9 @@ fn name(path: &Path) -> String {
     path.file_name().unwrap().to_string_lossy().into_owned()
 }
 
-fn parse(path: &Path) -> Result<OwnedValue, simd_json::Error> {
+fn parse(path: &Path) -> Result<OwnedValue, fred_format::Error> {
     let mut bytes = fs::read(path).unwrap();
-    simd_json::to_owned_value(&mut bytes)
+    fred_format::to_owned_value(&mut bytes)
 }
 
 /// Turns the date and bytes envelopes of an expected JSON (`{"$date": "..."}`) into
@@ -62,11 +62,11 @@ fn from_expected_json(v: OwnedValue) -> OwnedValue {
             let (key, value) = o.iter().next().unwrap();
             if let ("$date" | "$time" | "$datetime", Some(text)) = (key.as_str(), value.as_str()) {
                 let mut bytes: Vec<u8> = text.as_bytes().to_vec();
-                return simd_json::to_owned_value(&mut bytes).unwrap();
+                return fred_format::to_owned_value(&mut bytes).unwrap();
             }
             if let ("$bytes", Some(text)) = (key.as_str(), value.as_str()) {
                 let mut bytes: Vec<u8> = format!("#\"{text}\"").into_bytes();
-                return simd_json::to_owned_value(&mut bytes).unwrap();
+                return fred_format::to_owned_value(&mut bytes).unwrap();
             }
             OwnedValue::Object(Box::new(
                 o.into_iter()
@@ -92,7 +92,7 @@ fn from_expected_json(v: OwnedValue) -> OwnedValue {
 fn as_expected_json(v: OwnedValue) -> OwnedValue {
     match v {
         OwnedValue::Tagged(t) => {
-            let mut obj = simd_json::owned::Object::new();
+            let mut obj = fred_format::owned::Object::new();
             obj.insert("$tag".into(), OwnedValue::from(t.name.as_str()));
             if let Some(meta) = t.meta.as_object() {
                 obj.insert(
@@ -111,7 +111,7 @@ fn as_expected_json(v: OwnedValue) -> OwnedValue {
             } else {
                 "-inf"
             };
-            let mut obj = simd_json::owned::Object::new();
+            let mut obj = fred_format::owned::Object::new();
             obj.insert("$float".into(), OwnedValue::from(text));
             OwnedValue::from(obj)
         }
@@ -121,7 +121,7 @@ fn as_expected_json(v: OwnedValue) -> OwnedValue {
         OwnedValue::Object(o) => OwnedValue::from(
             o.into_iter()
                 .map(|(k, v)| (k, as_expected_json(v)))
-                .collect::<simd_json::owned::Object>(),
+                .collect::<fred_format::owned::Object>(),
         ),
         v => v,
     }
@@ -188,7 +188,7 @@ fn fred_suite() {
                 ("valid", Ok(got)) => {
                     let got = as_expected_json(got);
                     let mut want = fs::read(path.with_extension("json")).unwrap();
-                    let want = from_expected_json(simd_json::to_owned_value(&mut want).unwrap());
+                    let want = from_expected_json(fred_format::to_owned_value(&mut want).unwrap());
                     if got != want {
                         failures.push(format!("{name}: got {got}, want {want}"));
                     }

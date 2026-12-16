@@ -12,7 +12,7 @@ use pyo3::types::{
 };
 use pyo3::{PyTypeInfo, ffi, intern, prelude::*};
 
-use simd_json::fred::base64_encode;
+use fred_format::fred::base64_encode;
 
 use crate::decode::TAG;
 

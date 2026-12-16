@@ -1,9 +1,9 @@
-/// Construct a `simd_json::Value` from a JSON literal.
+/// Construct a `fred_format::Value` from a JSON literal.
 ///
 /// Taken from: <https://github.com/serde-rs/json/blob/5b5f95831d9e0d769367b30b76a686339bffd209/src/macros.rs>
 ///
 /// ```edition2018
-/// # use simd_json::json;
+/// # use fred_format::json;
 /// #
 /// let value = json!({
 ///     "code": 200,
@@ -25,7 +25,7 @@
 /// map with non-string keys, the `json!` macro will panic.
 ///
 /// ```edition2018
-/// # use simd_json::json;
+/// # use fred_format::json;
 /// #
 /// let code = 200;
 /// let features = vec!["serde", "json"];
@@ -42,7 +42,7 @@
 /// Trailing commas are allowed inside both arrays and objects.
 ///
 /// ```edition2018
-/// # use simd_json::json;
+/// # use fred_format::json;
 /// #
 /// let value = json!([
 ///     "notice",
@@ -54,7 +54,7 @@
 ///
 /// It works for both Borrowed and owned values when used with `.into()`
 /// ```edition2018
-/// # use simd_json::{json, OwnedValue, BorrowedValue};
+/// # use fred_format::{json, OwnedValue, BorrowedValue};
 /// #
 /// let owned_value: OwnedValue = json!({
 ///     "code": 200,
@@ -88,7 +88,7 @@ macro_rules! json {
     };
 }
 
-/// Constructs a `simd_json::Value` from a JSON literal and allows specifying whether it generates
+/// Constructs a `fred_format::Value` from a JSON literal and allows specifying whether it generates
 /// an owned or borrowed variant.
 ///
 /// Adapted from: <https://github.com/serde-rs/json/blob/5b5f95831d9e0d769367b30b76a686339bffd209/src/macros.rs>
@@ -96,7 +96,7 @@ macro_rules! json {
 /// Create an owned value of the form:
 ///
 /// ```edition2018
-/// # use simd_json::{json_typed, OwnedValue};
+/// # use fred_format::{json_typed, OwnedValue};
 /// #
 /// let value: OwnedValue = json_typed!(owned, {
 ///     "code": 200,
@@ -113,7 +113,7 @@ macro_rules! json {
 /// Create a borrowed value of the form:
 ///
 /// ```edition2018
-/// # use simd_json::{json_typed, BorrowedValue};
+/// # use fred_format::{json_typed, BorrowedValue};
 /// #
 /// let value: BorrowedValue = json_typed!(borrowed, {
 ///     "code": 200,
@@ -135,7 +135,7 @@ macro_rules! json {
 /// map with non-string keys, the `json!` macro will panic.
 ///
 /// ```edition2018
-/// # use simd_json::json_typed;
+/// # use fred_format::json_typed;
 /// #
 /// let code = 200;
 /// let features = vec!["serde", "json"];
@@ -152,7 +152,7 @@ macro_rules! json {
 /// Trailing commas are allowed inside both arrays and objects.
 ///
 /// ```edition2018
-/// # use simd_json::json_typed;
+/// # use fred_format::json_typed;
 /// #
 /// let value = json_typed!(borrowed, [
 ///     "notice",
@@ -167,7 +167,7 @@ macro_rules! json {
 /// owned values only.
 ///
 /// ```edition2018
-/// # use simd_json::{json_typed, OwnedValue, BorrowedValue};
+/// # use fred_format::{json_typed, OwnedValue, BorrowedValue};
 /// #
 /// let owned_value: OwnedValue = json_typed!(owned, {
 ///     "code": 200,

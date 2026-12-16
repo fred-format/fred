@@ -24,6 +24,17 @@
     "test": "tsc && node --test \"test/*.test.ts\""
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fred-format/fred.git",
+    "directory": "fred-js"
+  },
+  "keywords": [
+    "fred",
+    "json",
+    "parser",
+    "config"
+  ],
   "devDependencies": {
     "@types/node": "^22.20.8",
     "json5": "2.2.3",

@@ -5,10 +5,10 @@ mod int {
     const ROUNDS: usize = 2000;
     const WARMUP: usize = 200;
     use colored::*;
+    use fred_format::{Deserializer, Implementation};
     use perfcnt::linux::{HardwareEventType, PerfCounterBuilderLinux};
     use perfcnt::{AbstractPerfCounter, PerfCounter};
     use serde::{Deserialize, Serialize};
-    use simd_json::{Deserializer, Implementation};
     use std::io::BufReader;
 
     #[derive(Default, Serialize, Deserialize)]
@@ -176,7 +176,7 @@ mod int {
         // Run some warmup;
 
         for mut bytes in &mut data_entries[..WARMUP as usize] {
-            simd_json::to_borrowed_value(&mut bytes).unwrap();
+            fred_format::to_borrowed_value(&mut bytes).unwrap();
         }
         let mut stats = Stats::new(Deserializer::algorithm());
         for mut bytes in &mut data_entries[WARMUP as usize..] {
@@ -184,7 +184,7 @@ mod int {
             let pc = stats.start();
 
             // run the measurement
-            let r = simd_json::to_borrowed_value(&mut bytes);
+            let r = fred_format::to_borrowed_value(&mut bytes);
             // Stop counters
             stats.stop(pc);
             // we make sure that dropping doesn't happen until we are done with our counting.

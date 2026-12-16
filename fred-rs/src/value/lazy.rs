@@ -6,10 +6,10 @@
 //! # Example
 //!
 //! ```rust
-//! use simd_json::{prelude::*, value::lazy::Value};
+//! use fred_format::{prelude::*, value::lazy::Value};
 //!
 //! let mut json = br#"{"key": "value", "snot": 42}"#.to_vec();
-//! let tape = simd_json::to_tape( json.as_mut_slice()).unwrap();
+//! let tape = fred_format::to_tape( json.as_mut_slice()).unwrap();
 //! let value = tape.as_value();
 //! let mut lazy = Value::from_tape(value);
 //!

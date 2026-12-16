@@ -66,7 +66,7 @@ pub const DEFAULT_MAX_DEPTH: usize = 1024;
 /// FRED types that JSON lacks
 pub mod fred;
 mod stage2;
-/// simd-json JSON-DOM value
+/// DOM values
 pub mod value;
 
 use std::mem::MaybeUninit;
@@ -78,7 +78,7 @@ pub use crate::error::{Error, ErrorType};
 pub use crate::value::*;
 pub use value_trait::ValueType;
 
-/// simd-json Result type
+/// Result type of the crate
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[cfg(feature = "known-key")]
@@ -198,7 +198,7 @@ pub const INPUT_PADDING: usize = SIMDINPUT_LENGTH;
 /// # #[cfg(feature = "serde_impl")]
 /// # {
 /// use serde::Deserialize;
-/// use simd_json::{Buffers, Deserializer, INPUT_PADDING, Tape, fill_tape_padded};
+/// use fred_format::{Buffers, Deserializer, INPUT_PADDING, Tape, fill_tape_padded};
 ///
 /// #[derive(Deserialize)]
 /// struct Message<'a> {

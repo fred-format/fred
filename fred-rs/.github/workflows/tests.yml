@@ -125,29 +125,29 @@ jobs:
       - name: Run tests
         run: |
           cargo build --tests --target-dir target --target wasm32-wasip1
-          wasmtime run target/wasm32-wasip1/debug/deps/simd_json*.wasm
+          wasmtime run target/wasm32-wasip1/debug/deps/fred_format*.wasm
 
       - name: Run tests (no-default-features)
         run: |
           cargo build --tests --target-dir target --target wasm32-wasip1 --no-default-features
-          wasmtime run target/wasm32-wasip1/debug/deps/simd_json*.wasm
+          wasmtime run target/wasm32-wasip1/debug/deps/fred_format*.wasm
 
       - name: Run tests (no-inline)
         run: |
           cargo build --tests --target-dir target --target wasm32-wasip1 --features no-inline
-          wasmtime run target/wasm32-wasip1/debug/deps/simd_json*.wasm
+          wasmtime run target/wasm32-wasip1/debug/deps/fred_format*.wasm
 
       - name: Run tests (128bit)
         run: |
           cargo build --tests --target-dir target --target wasm32-wasip1 --features 128bit
-          wasmtime run target/wasm32-wasip1/debug/deps/simd_json*.wasm
+          wasmtime run target/wasm32-wasip1/debug/deps/fred_format*.wasm
 
       - name: Run tests (beef)
         run: |
           cargo build --tests --target-dir target --target wasm32-wasip1 --features beef
-          wasmtime run target/wasm32-wasip1/debug/deps/simd_json*.wasm
+          wasmtime run target/wasm32-wasip1/debug/deps/fred_format*.wasm
 
       - name: Run tests (approx-number-parsing)
         run: |
           cargo build --tests --target-dir target --target wasm32-wasip1 --features approx-number-parsing
-          wasmtime run target/wasm32-wasip1/debug/deps/simd_json*.wasm
+          wasmtime run target/wasm32-wasip1/debug/deps/fred_format*.wasm

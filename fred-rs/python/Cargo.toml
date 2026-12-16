@@ -15,7 +15,7 @@ doctest = false
 [dependencies]
 pyo3 = "0.30"
 ryu = "1"
-simd-json = { path = "..", default-features = false, features = [
+fred-format = { path = "..", default-features = false, features = [
     "runtime-detection",
     "swar-number-parsing",
     "exact-time",

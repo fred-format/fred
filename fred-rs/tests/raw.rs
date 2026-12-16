@@ -2,11 +2,11 @@
 //! is. Stage 1 works on 64-byte blocks, so every case is checked at every
 //! offset to cross block boundaries, in the fence runs too.
 
-use simd_json::{BorrowedValue, OwnedValue};
+use fred_format::{BorrowedValue, OwnedValue};
 
-fn parse(doc: &str) -> Result<OwnedValue, simd_json::Error> {
+fn parse(doc: &str) -> Result<OwnedValue, fred_format::Error> {
     let mut bytes = doc.as_bytes().to_vec();
-    simd_json::to_owned_value(&mut bytes)
+    fred_format::to_owned_value(&mut bytes)
 }
 
 /// Parses `doc` shifted by 0..=130 bytes of leading spaces and compares it
@@ -114,7 +114,7 @@ fn multiline() {
 #[test]
 fn borrowed() {
     let mut doc = b"[`a\"b`, `\n  c\n  d\n  `, \"s\"]".to_vec();
-    let v = simd_json::to_borrowed_value(&mut doc).unwrap();
+    let v = fred_format::to_borrowed_value(&mut doc).unwrap();
     let expected: Vec<BorrowedValue> = vec!["a\"b".into(), "c\nd".into(), "s".into()];
     assert_eq!(v, BorrowedValue::from(expected));
 }

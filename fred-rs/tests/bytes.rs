@@ -2,11 +2,11 @@
 //! works on 64-byte blocks, so every case is checked at every offset to
 //! cross block boundaries.
 
-use simd_json::{BorrowedValue, OwnedValue};
+use fred_format::{BorrowedValue, OwnedValue};
 
-fn parse(doc: &str) -> Result<OwnedValue, simd_json::Error> {
+fn parse(doc: &str) -> Result<OwnedValue, fred_format::Error> {
     let mut bytes = doc.as_bytes().to_vec();
-    simd_json::to_owned_value(&mut bytes)
+    fred_format::to_owned_value(&mut bytes)
 }
 
 /// The byte strings of `v`, in document order.
@@ -77,7 +77,7 @@ fn whitespace_inside() {
 #[test]
 fn borrowed() {
     let mut doc = br#"[#"aGVsbG8=", "s"]"#.to_vec();
-    let v = simd_json::to_borrowed_value(&mut doc).unwrap();
+    let v = fred_format::to_borrowed_value(&mut doc).unwrap();
     let BorrowedValue::Array(a) = v else {
         panic!("not an array")
     };

@@ -21,7 +21,7 @@ macro_rules! bench_file {
         fn $name(c: &mut Criterion) {
             use core::time::Duration;
             use criterion::{BatchSize, Throughput};
-            use simd_json::Buffers;
+            use fred_format::Buffers;
             use std::fs::File;
             use std::io::Read;
             let core_ids = core_affinity::get_core_ids().unwrap();
@@ -46,7 +46,7 @@ macro_rules! bench_file {
             //     b.iter_batched(
             //         || data.clone(),
             //         |mut bytes| {
-            //             simd_json::to_tape(&mut bytes).unwrap();
+            //             fred_format::to_tape(&mut bytes).unwrap();
             //         },
             //         BatchSize::SmallInput,
             //     )
@@ -55,7 +55,7 @@ macro_rules! bench_file {
                 b.iter_batched_ref(
                     || data.clone(),
                     |bytes| {
-                        simd_json::to_tape_with_buffers(bytes, &mut buffers).unwrap();
+                        fred_format::to_tape_with_buffers(bytes, &mut buffers).unwrap();
                     },
                     BatchSize::SmallInput,
                 )

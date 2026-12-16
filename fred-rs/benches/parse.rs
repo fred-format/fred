@@ -11,21 +11,21 @@ static ALLOC: jemallocator::Jemalloc = jemallocator::Jemalloc;
 use serde_json;
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group};
-use simd_json::Buffers;
+use fred_format::Buffers;
 
 use std::fs::File;
 use std::io::Read;
 
 fn to_borrowed_value(data: &mut [u8]) {
-    simd_json::to_borrowed_value(data).unwrap();
+    fred_format::to_borrowed_value(data).unwrap();
 }
 
 fn to_borrowed_value_with_buffers(data: &mut [u8], buffers: &mut Buffers) {
-    simd_json::to_borrowed_value_with_buffers(data, buffers).unwrap();
+    fred_format::to_borrowed_value_with_buffers(data, buffers).unwrap();
 }
 
-fn to_owned_value(data: &mut [u8]) -> simd_json::OwnedValue {
-    simd_json::to_owned_value(data).unwrap()
+fn to_owned_value(data: &mut [u8]) -> fred_format::OwnedValue {
+    fred_format::to_owned_value(data).unwrap()
 }
 
 #[cfg(feature = "bench-serde")]

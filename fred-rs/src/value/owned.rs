@@ -2,8 +2,8 @@
 /// structure fully owned, avoiding lifetimes at the cost of performance.
 /// Access via array indexes is possible:
 /// ```rust
-/// use simd_json::{OwnedValue, json};
-/// use simd_json::prelude::*;
+/// use fred_format::{OwnedValue, json};
+/// use fred_format::prelude::*;
 /// let mut a = json!([1, 2, 3]);
 /// assert_eq!(a[1], 2);
 /// a[1] = 42.into();
@@ -12,8 +12,8 @@
 ///
 /// Access via object keys is possible as well:
 /// ```rust
-/// use simd_json::{OwnedValue, json};
-/// use simd_json::prelude::*;
+/// use fred_format::{OwnedValue, json};
+/// use fred_format::prelude::*;
 /// let mut a = json!({"key": "not the value"});
 /// assert_eq!(a["key"], "not the value");
 /// a["key"] = "value".into();

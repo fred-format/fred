@@ -1,7 +1,7 @@
 Third-party code compiled into the binary wheels of fred-format-native.
 
 The crates halfbrown, hashbrown, libc, num-traits, once_cell, pyo3,
-pyo3-ffi, ryu, simd-json (the base of fred-rs), simdutf8, value-trait and
+pyo3-ffi, ryu, simd-json (the base of fred-format), simdutf8, value-trait and
 others in Cargo.lock are used under the Apache License 2.0, whose text is
 in LICENSE-APACHE.txt. simd-json ports code from simdjson, also under the
 Apache License 2.0. The others are:

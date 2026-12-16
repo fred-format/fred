@@ -8,13 +8,13 @@ macro_rules! pass {
             let f = String::from(concat!("data/pass/", stringify!($file), ".json"));
             File::open(f).unwrap().read_to_end(&mut v1).unwrap();
             let mut v2 = v1.clone();
-            let v1 = simd_json::to_borrowed_value(&mut v1);
+            let v1 = fred_format::to_borrowed_value(&mut v1);
             assert!(v1.is_ok());
             let v1 = v1.unwrap();
-            let v2 = simd_json::to_owned_value(&mut v2);
+            let v2 = fred_format::to_owned_value(&mut v2);
             assert!(v2.is_ok());
             let v2 = v2.unwrap();
-            let v1o: simd_json::OwnedValue = v1.clone().into();
+            let v1o: fred_format::OwnedValue = v1.clone().into();
             assert_eq!(v2, v1o)
         }
     };
@@ -28,9 +28,9 @@ macro_rules! fail {
             let f = String::from(concat!("data/fail/", stringify!($file), ".json"));
             File::open(f).unwrap().read_to_end(&mut v1).unwrap();
             let mut v2 = v1.clone();
-            let v1 = simd_json::to_borrowed_value(&mut v1);
+            let v1 = fred_format::to_borrowed_value(&mut v1);
             assert!(v1.is_err());
-            let v2 = simd_json::to_owned_value(&mut v2);
+            let v2 = fred_format::to_owned_value(&mut v2);
             assert!(v2.is_err());
         }
     };
@@ -44,7 +44,7 @@ macro_rules! valid_fred {
             let mut v1 = Vec::new();
             let f = String::from(concat!("data/fail/", stringify!($file), ".json"));
             File::open(f).unwrap().read_to_end(&mut v1).unwrap();
-            assert!(simd_json::to_owned_value(&mut v1).is_ok());
+            assert!(fred_format::to_owned_value(&mut v1).is_ok());
         }
     };
 }
@@ -57,8 +57,8 @@ macro_rules! crash {
             let f = String::from(concat!("data/crash/", stringify!($file), ".json"));
             File::open(f).unwrap().read_to_end(&mut v1).unwrap();
             let mut v2 = v1.clone();
-            let _ = simd_json::to_borrowed_value(&mut v1);
-            let _ = simd_json::to_owned_value(&mut v2);
+            let _ = fred_format::to_borrowed_value(&mut v1);
+            let _ = fred_format::to_owned_value(&mut v2);
         }
     };
 }

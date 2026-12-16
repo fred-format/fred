@@ -154,8 +154,8 @@ impl<'key> KnownKey<'key> {
     ///  * If target is not an object
     ///
     /// ```rust
-    /// use simd_json::prelude::*;
-    /// use simd_json::*;
+    /// use fred_format::prelude::*;
+    /// use fred_format::*;
     /// let object: BorrowedValue = json!({
     ///   "answer": 42,
     ///   "key": 7
@@ -175,8 +175,8 @@ impl<'key> KnownKey<'key> {
     /// Looks up this key in an `Object`, returns None if the key wasn't present.
     ///
     /// ```rust
-    /// use simd_json::prelude::*;
-    /// use simd_json::*;
+    /// use fred_format::prelude::*;
+    /// use fred_format::*;
     /// let object: BorrowedValue = json!({
     ///   "answer": 42,
     ///   "key": 7
@@ -204,8 +204,8 @@ impl<'key> KnownKey<'key> {
     /// key wasn't present or `target` isn't an object
     ///
     /// ```rust
-    /// use simd_json::prelude::*;
-    /// use simd_json::*;
+    /// use fred_format::prelude::*;
+    /// use fred_format::*;
     /// let mut object: BorrowedValue = json!({
     ///   "answer": 23,
     ///   "key": 7
@@ -232,8 +232,8 @@ impl<'key> KnownKey<'key> {
     /// returns None if the key wasn't present.
     ///
     /// ```rust
-    /// use simd_json::prelude::*;
-    /// use simd_json::*;
+    /// use fred_format::prelude::*;
+    /// use fred_format::*;
     /// let mut object: BorrowedValue = json!({
     ///   "answer": 23,
     ///   "key": 7
@@ -273,8 +273,8 @@ impl<'key> KnownKey<'key> {
     /// * if target is not a record
     ///
     /// ```rust
-    /// use simd_json::prelude::*;
-    /// use simd_json::*;
+    /// use fred_format::prelude::*;
+    /// use fred_format::*;
     /// let mut object: BorrowedValue = json!({
     ///   "answer": 23,
     ///   "key": 7
@@ -319,8 +319,8 @@ impl<'key> KnownKey<'key> {
     /// Inserts `with` when the key when wasn't present.
     ///
     /// ```rust
-    /// use simd_json::prelude::*;
-    /// use simd_json::*;
+    /// use fred_format::prelude::*;
+    /// use fred_format::*;
     /// let mut object: BorrowedValue = json!({
     ///   "answer": 23,
     ///   "key": 7
@@ -369,8 +369,8 @@ impl<'key> KnownKey<'key> {
     ///   * if `target` isn't an object
     ///
     /// ```rust
-    /// use simd_json::prelude::*;
-    /// use simd_json::*;
+    /// use fred_format::prelude::*;
+    /// use fred_format::*;
     /// let mut object: BorrowedValue = json!({
     ///   "answer": 23,
     ///   "key": 7
@@ -410,8 +410,8 @@ impl<'key> KnownKey<'key> {
     /// key wasn't present otherwise Some(`old value`).
     ///
     /// ```rust
-    /// use simd_json::prelude::*;
-    /// use simd_json::*;
+    /// use fred_format::prelude::*;
+    /// use fred_format::*;
     ///
     /// let mut object: BorrowedValue = json!({
     ///   "answer": 23,
