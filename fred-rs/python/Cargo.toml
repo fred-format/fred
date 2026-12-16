@@ -3,7 +3,7 @@ name = "fred-format-native"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0 OR MIT"
-description = "Native decoder for the Python package fred-format"
+description = "Native accelerator for the Python package fred-format"
 publish = false
 
 [lib]
@@ -14,6 +14,7 @@ doctest = false
 
 [dependencies]
 pyo3 = "0.30"
+ryu = "1"
 simd-json = { path = "..", default-features = false, features = [
     "runtime-detection",
     "swar-number-parsing",

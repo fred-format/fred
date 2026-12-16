@@ -1,7 +1,7 @@
 [project]
 name = "fred-format-native"
 version = "0.1.0"
-description = "Native decoder for fred-format (fred-rs through PyO3)"
+description = "Native accelerator for fred-format (fred-rs through PyO3)"
 readme = "README.md"
 requires-python = ">=3.11"
 
