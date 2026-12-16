@@ -435,6 +435,7 @@ impl TryInto<serde_json::Value> for OwnedValue {
             | Self::Tagged(_) => {
                 return Err(SerdeConversionError::FredType);
             }
+            Self::BigInt(_) => return Err(SerdeConversionError::NumberOutOfBounds),
         })
     }
 }
@@ -509,6 +510,7 @@ impl TryInto<serde_json::Value> for BorrowedValue<'_> {
             | Self::Tagged(_) => {
                 return Err(SerdeConversionError::FredType);
             }
+            Self::BigInt(_) => return Err(SerdeConversionError::NumberOutOfBounds),
         })
     }
 }

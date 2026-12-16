@@ -35,6 +35,9 @@ impl<'de> de::Deserializer<'de> for Value<'de> {
             Value::Tagged(_) => Err(crate::Deserializer::error(crate::ErrorType::Serde(
                 "FRED tagged values have no serde representation".into(),
             ))),
+            Value::BigInt(_) => Err(crate::Deserializer::error(crate::ErrorType::Serde(
+                "integers beyond 64 bits have no serde representation".into(),
+            ))),
             Value::Static(StaticNode::Null) => visitor.visit_unit(),
             Value::Static(StaticNode::Bool(b)) => visitor.visit_bool(b),
             Value::Static(StaticNode::I64(n)) => visitor.visit_i64(n),
@@ -655,6 +658,9 @@ impl<'de> de::Deserializer<'de> for &'de Value<'de> {
             Value::Bytes(b) => visitor.visit_bytes(b),
             Value::Tagged(_) => Err(crate::Deserializer::error(crate::ErrorType::Serde(
                 "FRED tagged values have no serde representation".into(),
+            ))),
+            Value::BigInt(_) => Err(crate::Deserializer::error(crate::ErrorType::Serde(
+                "integers beyond 64 bits have no serde representation".into(),
             ))),
             Value::Static(StaticNode::Null) => visitor.visit_unit(),
             Value::Static(StaticNode::Bool(b)) => visitor.visit_bool(*b),

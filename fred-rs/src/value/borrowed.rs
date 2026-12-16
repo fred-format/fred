@@ -95,6 +95,8 @@ pub enum Value<'value> {
     DateTime(crate::fred::DateTime),
     /// FRED: a byte string
     Bytes(Box<Cow<'value, [u8]>>),
+    /// An integer beyond 64 bits
+    BigInt(Box<crate::fred::BigInt<Cow<'value, str>>>),
     /// FRED: a tagged value
     Tagged(Box<Tagged<'value>>),
 }
@@ -142,6 +144,9 @@ impl<'value> Value<'value> {
             Value::Time(t) => Value::Time(t),
             Value::DateTime(d) => Value::DateTime(d),
             Value::Bytes(b) => Value::Bytes(Box::new(Cow::from((*b).into_owned()))),
+            Value::BigInt(n) => {
+                Value::BigInt(Box::new((*n).map(|text| Cow::from(text.into_owned()))))
+            }
             Value::Tagged(t) => {
                 let t = *t;
                 Value::Tagged(Box::new(Tagged {
@@ -188,6 +193,7 @@ impl<'value> Value<'value> {
             | Value::Time(_)
             | Value::DateTime(_)
             | Value::Bytes(_)
+            | Value::BigInt(_)
             | Value::Tagged(_) => self.clone().into_static(),
         }
     }
@@ -205,6 +211,9 @@ impl<'de> crate::fred::FredValue<'de> for Value<'de> {
     }
     fn from_bytes(bytes: &'de [u8]) -> Self {
         Self::Bytes(Box::new(Cow::from(bytes)))
+    }
+    fn from_big_int(n: crate::fred::BigInt<&'de str>) -> Self {
+        Self::BigInt(Box::new(n.map(Cow::from)))
     }
     fn tagged(name: &'de str, meta: Option<Self>, value: Self) -> Self {
         let meta = match meta {
@@ -288,6 +297,7 @@ impl TypedValue for Value<'_> {
             Self::Time(_) => ValueType::Custom("time"),
             Self::DateTime(_) => ValueType::Custom("datetime"),
             Self::Bytes(_) => ValueType::Custom("bytes"),
+            Self::BigInt(_) => ValueType::Custom("bigint"),
             Self::Tagged(_) => ValueType::Custom("tagged"),
         }
     }
@@ -411,6 +421,7 @@ impl fmt::Display for Value<'_> {
             Self::Time(t) => write!(f, "{t}"),
             Self::DateTime(d) => write!(f, "{d}"),
             Self::Bytes(b) => write!(f, "#\"{}\"", crate::fred::base64_encode(b)),
+            Self::BigInt(n) => write!(f, "{n}"),
             Self::Tagged(t) => write!(f, "{} {:?} {}", t.name, t.meta, t.value),
         }
     }
@@ -471,6 +482,7 @@ impl<'de> BorrowDeserializer<'de> {
             Node::Time(t) => Value::Time(t),
             Node::DateTime(d) => Value::DateTime(d),
             Node::Bytes(b) => Value::Bytes(Box::new(Cow::from(b))),
+            Node::BigInt(n) => Value::BigInt(Box::new(n.map(Cow::from))),
             Node::Tag { name, meta, .. } => self.parse_tagged(name, meta),
         }
     }
@@ -553,6 +565,7 @@ impl<'tape, 'de> BorrowSliceDeserializer<'tape, 'de> {
             Node::Time(t) => Value::Time(t),
             Node::DateTime(d) => Value::DateTime(d),
             Node::Bytes(b) => Value::Bytes(Box::new(Cow::from(b))),
+            Node::BigInt(n) => Value::BigInt(Box::new(n.map(Cow::from))),
             Node::Tag { name, meta, .. } => self.parse_tagged(name, meta),
         }
     }

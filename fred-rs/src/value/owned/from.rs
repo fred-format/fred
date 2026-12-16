@@ -13,6 +13,9 @@ impl From<crate::BorrowedValue<'_>> for Value {
             BorrowedValue::Time(t) => Self::Time(t),
             BorrowedValue::DateTime(d) => Self::DateTime(d),
             BorrowedValue::Bytes(b) => Self::Bytes((*b).into_owned().into()),
+            BorrowedValue::BigInt(n) => {
+                Self::BigInt((*n).map(|text| text.into_owned().into_boxed_str()))
+            }
             BorrowedValue::Tagged(t) => {
                 let t = *t;
                 Self::Tagged(Box::new(super::Tagged {

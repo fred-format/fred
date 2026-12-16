@@ -763,7 +763,7 @@ mod test {
     #[test]
     fn long_int_boundaries() -> Result<(), crate::Error> {
         // 18/19-digit integers take the cold `parse_large_integer` path; check
-        // its success boundaries and the Overflow errors just past them.
+        // its success boundaries and the integers just past them.
         assert_eq!(
             to_value_from_str("-999999999999999999")?,
             -999_999_999_999_999_999_i64
@@ -774,14 +774,17 @@ mod test {
         );
         assert_eq!(to_value_from_str("-9223372036854775808")?, i64::MIN);
         assert_eq!(to_value_from_str("18446744073709551615")?, u64::MAX);
-        // Without a wider integer target, values past i64::MIN / u64::MAX overflow.
-        // `128bit` widens the target and `big-int-as-float` reinterprets them, so
-        // the error only holds when neither is enabled.
+        // Values past i64::MIN / u64::MAX keep their text (ADR 0014), unless
+        // `128bit` widens the target or `big-int-as-float` reinterprets them.
         #[cfg(not(any(feature = "128bit", feature = "big-int-as-float")))]
-        {
-            assert!(to_value_from_str("-9223372036854775809").is_err());
-            assert!(to_value_from_str("18446744073709551616").is_err());
-            assert!(to_value_from_str("99999999999999999999").is_err());
+        for n in [
+            "-9223372036854775809",
+            "18446744073709551616",
+            "99999999999999999999",
+        ] {
+            assert!(
+                matches!(to_value_from_str(n)?, crate::OwnedValue::BigInt(v) if v.as_str() == n)
+            );
         }
         Ok(())
     }

@@ -49,6 +49,9 @@ impl Serialize for Value {
             Value::Tagged(_) => Err(ser::Error::custom(
                 "FRED tagged values have no serde representation",
             )),
+            Value::BigInt(_) => Err(ser::Error::custom(
+                "integers beyond 64 bits have no serde representation",
+            )),
         }
     }
 }

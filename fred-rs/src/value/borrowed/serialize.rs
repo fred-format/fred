@@ -130,6 +130,7 @@ trait Generator: BaseGenerator {
             Value::Date(d) => self.write(d.to_string().as_bytes()),
             Value::Time(t) => self.write(t.to_string().as_bytes()),
             Value::DateTime(d) => self.write(d.to_string().as_bytes()),
+            Value::BigInt(ref n) => self.write(n.as_str().as_bytes()),
             Value::Bytes(ref bytes) => {
                 stry!(self.write(b"#\""));
                 stry!(self.write(crate::fred::base64_encode(bytes).as_bytes()));
@@ -227,6 +228,7 @@ trait FastGenerator: BaseGenerator {
             Value::Date(d) => self.write(d.to_string().as_bytes()),
             Value::Time(t) => self.write(t.to_string().as_bytes()),
             Value::DateTime(d) => self.write(d.to_string().as_bytes()),
+            Value::BigInt(ref n) => self.write(n.as_str().as_bytes()),
             Value::Bytes(ref bytes) => {
                 stry!(self.write(b"#\""));
                 stry!(self.write(crate::fred::base64_encode(bytes).as_bytes()));
