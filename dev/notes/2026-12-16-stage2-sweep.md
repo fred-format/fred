@@ -37,6 +37,11 @@ The parser now writes each number where it belongs, and the FRED number
 forms are a tail call on its error path, so the hot path keeps nothing
 alive for them.
 
+On 200,000 generated documents, mostly numbers, the parser gives the same
+values and rejections as before the change. Against `fred-ref` the only
+difference is the known one: integers beyond 64 bits and floats that
+overflow are errors here.
+
 Lesson: compare cycles with upstream too, not only instructions with the
 previous commit.
 
@@ -54,6 +59,6 @@ previous commit.
 
 ## What is left
 
-Tape mode spends about 5% more cycles than upstream in stage 1 (comments
-and raw strings) and more in stage 2 outside numbers. ADR 0001 asks for at
+In `twitter`, stage 1 takes 7% more cycles than upstream (1.63 to 1.75 per
+byte, for comments and raw strings) and stage 2 about 20% (0.60 to 0.72). ADR 0001 asks for at
 most 2% per feature on any file; the total is above that.
