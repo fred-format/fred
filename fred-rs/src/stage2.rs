@@ -54,15 +54,15 @@ const fn identifier_classes() -> [u8; 256] {
     t[b'\n' as usize] = ID_END;
     t[b'\r' as usize] = ID_END;
     t[0x7f] = ID_BAD;
-    // FRED: `(`, `)` and `=` (tags, ADR 0005) and the backtick (raw
-    // strings, ADR 0009) are structural, so they end a name.
-    let ends = b"{}[]:,\"/()=`";
+    // FRED: `(`, `)` and `=` (tags, ADR 0005), `*` (appends, ADR 0006) and
+    // the backtick (raw strings, ADR 0009) are structural, so they end a name.
+    let ends = b"{}[]:,\"/()=`*";
     let mut i = 0;
     while i < ends.len() {
         t[ends[i] as usize] = ID_END;
         i += 1;
     }
-    let bad = b"';*\\";
+    let bad = b"';\\";
     let mut i = 0;
     while i < bad.len() {
         t[bad[i] as usize] = ID_BAD;
@@ -276,7 +276,7 @@ pub(crate) enum Parent {
 }
 
 /// FRED: the state where the JSON instance of `build_tape` stopped, at the
-/// first tag or raw string key, for the FRED instance to go on.
+/// first tag, raw string key or append, for the FRED instance to go on.
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct Resume {
     kind: u8,
@@ -296,6 +296,9 @@ impl Resume {
     const OBJECT_VALUE: u8 = 2;
     /// An object key, the structural before `i`.
     const KEY: u8 = 3;
+    /// More input after the root array or object, closed by the structural
+    /// before `i`.
+    const APPEND: u8 = 4;
 }
 
 /// FRED (ADR 0005): the placeholder `count` of the node of tag metadata
@@ -383,7 +386,8 @@ impl<'de> Deserializer<'de> {
     /// [`Deserializer::build_tape`] in its JSON instance, which reads JSON
     /// and the FRED forms that fit in one structural (identifier keys,
     /// numbers, dates, bytes, raw string values), and leaves tags, raw
-    /// string keys and a non-JSON root to the FRED instance (`fred_tape`).
+    /// string keys, appends and a non-JSON root to the FRED instance
+    /// (`fred_tape`).
     /// Code for FRED forms on the error paths of the JSON machine costs
     /// 1-2% instructions on every document, even when it never runs, so
     /// the JSON instance only bails out there.
@@ -452,6 +456,13 @@ impl<'de> Deserializer<'de> {
                 return Err(error);
             };
             if !Self::fred_root(input2, idx as usize) {
+                return Err(error);
+            }
+        }
+        if resume.kind == Resume::APPEND {
+            // only a `*` goes on after the root (ADR 0006)
+            let next = structural_indexes[resume.i] as usize;
+            if unsafe { input2.get_kinda_unchecked(next) } != b'*' {
                 return Err(error);
             }
         }
@@ -698,6 +709,10 @@ impl<'de> Deserializer<'de> {
         // skip the zero index
         let mut i: usize = 0;
         let mut state;
+        // FRED (ADR 0006): the depth of the items of the document: 0 for a
+        // root value, 1 for the items appended to a root container, whose
+        // `Start` frame stays on the stack.
+        let mut root_depth: usize = 0;
 
         macro_rules! s2try {
             ($e:expr_2021) => {
@@ -932,7 +947,7 @@ impl<'de> Deserializer<'de> {
         // the array, or the end of the document for a root value.
         macro_rules! array_parent {
             () => {
-                if depth == 0 {
+                if depth == root_depth {
                     Parent::Start
                 } else {
                     Parent::Array
@@ -1038,11 +1053,63 @@ impl<'de> Deserializer<'de> {
                     object_continue!();
                 }
                 if parent == Parent::Start {
+                    item_end!();
+                }
+            }};
+        }
+        // FRED (ADR 0006): after a root value or an appended item: the end
+        // of the document, or another append.
+        macro_rules! item_end {
+            () => {{
+                if root_depth == 0 {
                     if i == structural_indexes.len() {
                         success!();
                     }
                     fail!(ErrorType::TrailingData);
                 }
+                if i == structural_indexes.len() {
+                    // the root was closed without the appended items
+                    let (len, count) = (cnt, r_i - 1);
+                    let node = if root_is_array!() {
+                        Node::Array { len, count }
+                    } else {
+                        Node::Object { len, count }
+                    };
+                    unsafe { res_ptr.write(node) };
+                    success!();
+                }
+                append!();
+            }};
+        }
+        macro_rules! root_is_array {
+            () => {
+                matches!(unsafe { *res_ptr }, Node::Array { .. })
+            };
+        }
+        // FRED (ADR 0006): `*` and the start of the item it appends to the
+        // root, a value or a member. `last_start` is 0 here, the root node,
+        // and `cnt` the number of its items.
+        macro_rules! append {
+            () => {{
+                update_char!();
+                if c != b'*' {
+                    fail!(ErrorType::TrailingData);
+                }
+                cnt += 1;
+                update_char!();
+                if root_is_array!() {
+                    // `MainArraySwitch` takes `]` as after a trailing comma
+                    if c == b']' {
+                        fail!();
+                    }
+                    goto!(MainArraySwitch);
+                }
+                if c == b'"' {
+                    insert_str!();
+                } else {
+                    insert_identifier!();
+                }
+                goto!(ObjectKey);
             }};
         }
         macro_rules! array_continue {
@@ -1075,6 +1142,9 @@ impl<'de> Deserializer<'de> {
             // FRED (ADR 0007): after a number, a `:` where a key should be
             // starts a time.
             (number) => {{
+                if FRED && depth == root_depth {
+                    item_end!();
+                }
                 update_char!();
                 closer!(0);
                 match c {
@@ -1111,6 +1181,9 @@ impl<'de> Deserializer<'de> {
                 }
             }};
             () => {{
+                if FRED && depth == root_depth {
+                    item_end!();
+                }
                 update_char!();
                 closer!(0);
                 match c {
@@ -1227,6 +1300,14 @@ impl<'de> Deserializer<'de> {
                 )))
             };
         }
+        // FRED: whether the next structural is a `:`.
+        macro_rules! next_is_colon {
+            () => {
+                i < structural_indexes.len()
+                    && unsafe { input2.get_kinda_unchecked(*get!(structural_indexes, i) as usize) }
+                        == b':'
+            };
+        }
         macro_rules! check_depth {
             () => {
                 if unlikely!(depth >= max_depth) {
@@ -1242,7 +1323,13 @@ impl<'de> Deserializer<'de> {
             last_start = r.last_start;
             cnt = r.cnt;
             r_i = r.r_i;
-            if r.kind == Resume::OBJECT_VALUE {
+            if r.kind == Resume::APPEND {
+                // close the root again, now with appends
+                depth = 1;
+                i -= 1;
+                update_char!();
+                state = State::ScopeEnd;
+            } else if r.kind == Resume::OBJECT_VALUE {
                 // back to the `:` before the value
                 i -= 2;
                 state = State::ObjectKey;
@@ -1478,6 +1565,12 @@ impl<'de> Deserializer<'de> {
                             object_continue!();
                         }
                         b'0'..=b'9' => {
+                            // FRED: a time, read whole here, as an appended
+                            // member ends before the `:` could be seen
+                            if FRED && next_is_colon!() {
+                                temporal!();
+                                object_continue!();
+                            }
                             if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
                             {
                                 insert_res!(Node::Static(n));
@@ -1578,7 +1671,12 @@ impl<'de> Deserializer<'de> {
                                 if i == structural_indexes.len() {
                                     success!();
                                 }
-                                fail!();
+                                if FRED {
+                                    depth = 1;
+                                    root_depth = 1;
+                                    append!();
+                                }
+                                bail!(Resume::APPEND, 0);
                             }
                             // FRED (ADR 0005): after tag metadata, the value
                             StackState::Meta {
@@ -1694,13 +1792,7 @@ impl<'de> Deserializer<'de> {
                         b'0'..=b'9' => {
                             // FRED: a time, read whole here, as the value of a
                             // tag closes before the `:` arm could see it
-                            if FRED
-                                && i < structural_indexes.len()
-                                && unsafe {
-                                    input2
-                                        .get_kinda_unchecked(*get!(structural_indexes, i) as usize)
-                                } == b':'
-                            {
+                            if FRED && next_is_colon!() {
                                 temporal!();
                                 array_continue!();
                             }
