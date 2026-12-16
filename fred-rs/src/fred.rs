@@ -224,7 +224,8 @@ fn parse_date(s: &[u8]) -> Option<Date> {
 }
 
 /// `HH:MM:SS` with an optional fraction; returns the time and its length.
-/// Fraction digits past the ninth are truncated.
+/// Fraction digits past the ninth are truncated, or an error with the
+/// feature `exact-time` unless they are zeros.
 fn parse_time(s: &[u8]) -> Option<(Time, usize)> {
     let hour = two_digits(s, 0)?;
     let minute = two_digits(s, 3)?;
@@ -247,6 +248,11 @@ fn parse_time(s: &[u8]) -> Option<(Time, usize)> {
         for i in 0..9 {
             let digit = if i < digits { s[len + i] - b'0' } else { 0 };
             nanosecond = nanosecond * 10 + u32::from(digit);
+        }
+        if cfg!(feature = "exact-time")
+            && s[len..len + digits].iter().skip(9).any(|&c| c != b'0')
+        {
+            return None;
         }
         len += digits;
     }

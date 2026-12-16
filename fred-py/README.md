@@ -22,6 +22,13 @@ the arguments of their `json` counterparts. `FredDecodeError` is a
 `json.JSONDecodeError`. For data JSON can hold, `dumps` writes what
 `json.dumps` writes.
 
+`pip install fred-format[native]` adds a native decoder that `loads` uses
+by itself, about 30 times faster. The results are the same. Documents it
+does not handle (integers beyond 64 bits, floats out of range, lone
+surrogates) and calls with hooks or a custom decoder still run in pure
+Python. The only visible difference is that it reads up to 1024 nested
+levels, beyond Python's recursion limit.
+
 ## Types
 
 | FRED | Python |
@@ -71,6 +78,7 @@ the pure Python `json`.
 
 ```sh
 uv run pytest
+FRED_REQUIRE_NATIVE=1 uv run --extra native pytest  # with the native decoder
 ```
 
 The tests run the shared suites (`test-suite/`) and compare the output

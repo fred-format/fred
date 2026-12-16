@@ -71,3 +71,26 @@ against `fred-ref` on generated documents.
 - The binding starts after the Rust parser has tags and dates: the
   conversion from the tape to Python values changes with every new node
   type.
+
+## Results: the native accelerator (2026-12-16)
+
+`fred-rs/python/` is the crate and Python package `fred-format-native`,
+imported as `_fred_native`. It only decodes; `dumps` is still pure Python.
+
+- `loads` of the binding returns the value or raises `ValueError`, without
+  saying why. `fred-py` then decodes the document in pure Python, which
+  gives the error with its position, or the value the binding does not
+  handle: integers beyond 64 bits, floats that overflow, lone surrogates,
+  nesting deeper than 1024. Such a document, valid or not, pays for both.
+- Hooks and subclasses of `FredDecoder` use pure Python.
+- Two Cargo features of `fred-rs` exist for the binding, as the tape had
+  lost what it needs to agree with pure Python: `exact-time` (more digits
+  than nanoseconds are an error) and `keep-overridden` (members that an
+  append overrides stay on the tape).
+- The `fred-py` suite passes unchanged with and without the binding, and
+  60,000 generated documents gave no different value.
+
+Speed on the JSON corpus (17 files, geometric mean, CPython 3.13): 2.4
+times the `json` module with its C accelerator, 0.7 times `orjson` and 32
+times pure `fred-py`. A 17-byte document takes 1.1 us (`json`: 1.5 us,
+`orjson`: 0.4 us).

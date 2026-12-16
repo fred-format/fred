@@ -8,7 +8,7 @@ Derived from CPython's Lib/json/decoder.py, Copyright (c) 2001 Python
 Software Foundation, under the PSF License Agreement (see LICENSE-PSF.txt).
 Changes: line comments, unquoted keys, optional commas, tags and their
 metadata, append streams, raw strings, bytes, dates and times; strings are
-always strict; no C accelerator.
+always strict; the accelerator is optional and decodes whole documents.
 """
 
 import base64
@@ -18,6 +18,11 @@ from typing import NoReturn
 
 from . import checks, scanner
 from .types import FredDecodeError, Tag
+
+try:
+    from _fred_native import loads as native_loads  # fred-format[native]
+except ImportError:
+    native_loads = None
 
 __all__ = ["FredDecoder", "FredDecodeError"]
 
@@ -358,6 +363,9 @@ class FredDecoder:
         self.error = _error
         self.memo = {}
         self.scan_once = scanner.make_scanner(self)
+        hooks = (object_hook, parse_float, parse_int, parse_constant, object_pairs_hook, tag_hook)
+        plain = type(self) is FredDecoder and all(hook is None for hook in hooks)
+        self.native = native_loads if plain else None
 
     def make_tag(self, name, value, meta):
         tag = Tag(name, value, meta)
@@ -366,6 +374,13 @@ class FredDecoder:
     def decode(self, s):
         """Return the Python value of `s`, a FRED document (`str`, or
         `bytes` in UTF-8)."""
+        if self.native is not None:
+            # It raises for what it does not handle, valid or not: the code
+            # below then gives the value, or the error with its position.
+            try:
+                return self.native(s)
+            except ValueError:
+                pass
         if isinstance(s, (bytes, bytearray)):
             try:
                 s = bytes(s).decode("utf-8")

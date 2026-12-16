@@ -1,0 +1,23 @@
+[project]
+name = "fred-format-native"
+version = "0.1.0"
+description = "Native decoder for fred-format (fred-rs through PyO3)"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+profile = "python"
+
+[tool.uv]
+# Without these, uv reuses the wheel built before a change in the Rust code.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "src/**/*.rs" },
+    { file = "../Cargo.toml" },
+    { file = "../src/**/*.rs" },
+]
