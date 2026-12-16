@@ -313,7 +313,7 @@ impl<'de> Deserializer<'de> {
     /// number goes back to `parse_number`, so the node is the one JSON gives.
     #[cold]
     #[inline(never)]
-    fn fred_number(idx: usize, buf: &[u8], negative: bool) -> Option<StaticNode> {
+    pub(crate) fn fred_number(idx: usize, buf: &[u8], negative: bool) -> Option<StaticNode> {
         let tail = buf.get(idx..)?;
         if negative && let Some(f) = float_keyword(tail) {
             return Some(StaticNode::F64(f));
@@ -350,6 +350,23 @@ impl<'de> Deserializer<'de> {
         }
         plain.resize(plain.len() + crate::SIMDJSON_PADDING, b' ');
         Self::parse_number(0, &plain, negative).ok()
+    }
+
+    /// FRED: [`Deserializer::fred_number`] written to `out`, or the error of
+    /// the JSON number parser at the byte `at`.
+    #[cfg(not(feature = "approx-number-parsing"))]
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn fred_number_or_error(
+        idx: usize,
+        buf: &[u8],
+        negative: bool,
+        out: &mut StaticNode,
+        at: usize,
+    ) -> Result<()> {
+        let error = || Error::new_c(at, buf[at] as char, ErrorType::InvalidNumber);
+        *out = Self::fred_number(idx, buf, negative).ok_or_else(error)?;
+        Ok(())
     }
 
     /// FRED (ADR 0007): the bytes literal `#"..."` at `idx`, decoded in
@@ -692,16 +709,42 @@ impl<'de> Deserializer<'de> {
         Ok((node, i))
     }
 
-    /// A number: the JSON grammar, then the FRED forms (`fred_number`) on
-    /// its error path, so stage 2 keeps the single call and the single
-    /// error check of plain JSON.
+    /// A number, JSON or FRED, written to `out`, which holds a `null` on
+    /// error.
+    ///
+    /// Returning the number instead makes the caller copy it with loads wider
+    /// than the stores that wrote it, which stalls on store forwarding: half
+    /// the cycles of stage 2 in documents full of numbers.
+    ///
+    /// # Safety
+    ///
+    /// `out` must be valid for writes.
     #[inline(never)]
-    pub(crate) fn parse_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
-        match Self::parse_json_number(idx, buf, negative) {
-            Ok(n) => Ok(n),
-            Err(e) => Self::fred_number(idx, buf, negative).ok_or(e),
+    unsafe fn write_number(
+        idx: usize,
+        buf: &[u8],
+        negative: bool,
+        out: *mut Node<'de>,
+    ) -> Result<()> {
+        unsafe { out.write(Node::Static(StaticNode::Null)) };
+        let Node::Static(n) = (unsafe { &mut *out }) else {
+            unreachable!("just written");
+        };
+        Self::parse_number_to(idx, buf, negative, n)
+    }
+
+    /// [`Deserializer::write_number`], returning the number.
+    #[cold]
+    #[inline(never)]
+    fn parse_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
+        let mut node = Node::Static(StaticNode::Null);
+        unsafe { Self::write_number(idx, buf, negative, &raw mut node) }?;
+        match node {
+            Node::Static(n) => Ok(n),
+            _ => unreachable!("a number is a static node"),
         }
     }
+
     #[cfg_attr(not(feature = "no-inline"), inline)]
     #[allow(
         clippy::cognitive_complexity,
@@ -1350,14 +1393,18 @@ impl<'de> Deserializer<'de> {
                 }
             }};
         }
-        macro_rules! number {
-            ($negative:expr_2021) => {
-                Node::Static(s2try!(Self::parse_number(
-                    idx,
-                    unsafe { input2.tail(0) },
-                    $negative
-                )))
-            };
+        // Writes the number at `idx` to the tape.
+        macro_rules! write_number {
+            ($negative:expr_2021) => {{
+                let out = unsafe { res_ptr.add(r_i) };
+                unsafe { Self::write_number(idx, input2.tail(0), $negative, out) }
+            }};
+        }
+        macro_rules! negative_number {
+            () => {{
+                s2try!(write_number!(true));
+                r_i += 1;
+            }};
         }
         // FRED: whether the next structural is a `:`.
         macro_rules! next_is_colon {
@@ -1510,7 +1557,7 @@ impl<'de> Deserializer<'de> {
                         fail!(ErrorType::TrailingData);
                     }
                     b'-' => {
-                        insert_res!(number!(true));
+                        negative_number!();
 
                         if i == structural_indexes.len() {
                             success!();
@@ -1518,10 +1565,8 @@ impl<'de> Deserializer<'de> {
                         fail!(ErrorType::TrailingData);
                     }
                     b'0'..=b'9' => {
-                        if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
-                            && i == structural_indexes.len()
-                        {
-                            insert_res!(Node::Static(n));
+                        if write_number!(false).is_ok() && i == structural_indexes.len() {
+                            r_i += 1;
                             success!();
                         }
                         // FRED (ADR 0007): a date or a time
@@ -1620,7 +1665,7 @@ impl<'de> Deserializer<'de> {
                             object_continue!();
                         }
                         b'-' => {
-                            insert_res!(number!(true));
+                            negative_number!();
                             object_continue!();
                         }
                         b'0'..=b'9' => {
@@ -1630,9 +1675,8 @@ impl<'de> Deserializer<'de> {
                                 temporal!();
                                 object_continue!();
                             }
-                            if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
-                            {
-                                insert_res!(Node::Static(n));
+                            if write_number!(false).is_ok() {
+                                r_i += 1;
                                 object_continue!(number);
                             }
                             temporal!();
@@ -1848,7 +1892,7 @@ impl<'de> Deserializer<'de> {
                             array_continue!();
                         }
                         b'-' => {
-                            insert_res!(number!(true));
+                            negative_number!();
                             array_continue!();
                         }
                         b'0'..=b'9' => {
@@ -1858,9 +1902,8 @@ impl<'de> Deserializer<'de> {
                                 temporal!();
                                 array_continue!();
                             }
-                            if let Ok(n) = Self::parse_number(idx, unsafe { input2.tail(0) }, false)
-                            {
-                                insert_res!(Node::Static(n));
+                            if write_number!(false).is_ok() {
+                                r_i += 1;
                             } else {
                                 temporal!();
                             }
