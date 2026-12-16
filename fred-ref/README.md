@@ -90,3 +90,7 @@ uv run pytest
 
 `src/fred_ref/grammar.lark` is a copy of `spec/grammar.lark`; a test fails when
 they differ.
+
+## License
+
+Apache-2.0 or MIT, at your option (`LICENSE-APACHE`, `LICENSE-MIT`).

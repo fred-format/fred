@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Reference implementation of FRED (Flexible REpresentation of Data)"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "Apache-2.0 OR MIT"
+license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
 dependencies = ["lark>=1.2,<2"]
 
 [project.scripts]
