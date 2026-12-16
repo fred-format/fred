@@ -51,7 +51,9 @@ fn multiply_as_u128(a: u64, b: u64) -> (u64, u64) {
 }
 
 impl Deserializer<'_> {
-    /// The JSON number grammar; `parse_number` (stage 2) adds the FRED forms.
+    /// A number, written to `out`: the JSON grammar, then the FRED forms in
+    /// place of its errors. The number is never returned by value: copying
+    /// it right after it is written stalls on store forwarding.
     #[cfg_attr(not(feature = "no-inline"), inline)]
     #[allow(
         unused_unsafe,
@@ -59,13 +61,25 @@ impl Deserializer<'_> {
         clippy::cast_possible_truncation,
         clippy::too_many_lines
     )]
-    pub(crate) fn parse_json_number(idx: usize, buf: &[u8], negative: bool) -> Result<StaticNode> {
+    pub(crate) fn parse_number_to(
+        idx: usize,
+        buf: &[u8],
+        negative: bool,
+        out: &mut StaticNode,
+    ) -> Result<()> {
         let start_idx = idx;
         let mut idx = idx;
+        // Not a JSON number, as the byte at `$idx` shows. A tail call, so the
+        // hot path keeps nothing alive for the FRED forms.
+        macro_rules! not_json {
+            ($idx:ident) => {
+                return Self::fred_number_or_error(start_idx, buf, negative, out, $idx)
+            };
+        }
         if negative {
             idx += 1;
             if !is_integer(get!(buf, idx)) {
-                err!(idx, get!(buf, idx))
+                not_json!(idx)
             }
         }
         let mut start = idx;
@@ -73,11 +87,11 @@ impl Deserializer<'_> {
         if get!(buf, idx) == b'0' {
             idx += 1;
             if is_not_structural_or_whitespace_or_exponent_or_decimal(get!(buf, idx)) {
-                err!(idx, get!(buf, idx))
+                not_json!(idx)
             }
         } else {
             if !is_integer(get!(buf, idx)) {
-                err!(idx, get!(buf, idx))
+                not_json!(idx)
             }
             num = u64::from(get!(buf, idx) - b'0');
             idx += 1;
@@ -105,7 +119,7 @@ impl Deserializer<'_> {
                     .wrapping_add(u64::from(get!(buf, idx) - b'0'));
                 idx += 1;
             } else {
-                err!(idx, get!(buf, idx))
+                not_json!(idx)
             }
 
             #[cfg(feature = "swar-number-parsing")]
@@ -152,7 +166,7 @@ impl Deserializer<'_> {
                     }
                 }
                 if !is_integer(get!(buf, idx)) {
-                    err!(idx, get!(buf, idx))
+                    not_json!(idx)
                 }
                 let mut exp_number = i64::from(get!(buf, idx) - b'0');
                 idx += 1;
@@ -183,7 +197,7 @@ impl Deserializer<'_> {
         // `parse_large_integer` and `f64_from_parts_slow` paths below, which
         // do not re-validate the terminator themselves.
         if is_structural_or_whitespace(get!(buf, idx)) == 0 {
-            err!(idx, get!(buf, idx))
+            not_json!(idx)
         }
         if is_float {
             if unlikely!(digit_count >= 19) {
@@ -193,10 +207,11 @@ impl Deserializer<'_> {
                 }
                 digit_count = digit_count.wrapping_sub(start.wrapping_sub(orig_start));
                 if digit_count >= 19 {
-                    return f64_from_parts_slow(
+                    *out = f64_from_parts_slow(
                         unsafe { buf.get_kinda_unchecked(start_idx..idx) },
                         start_idx,
-                    );
+                    )?;
+                    return Ok(());
                 }
             }
             f64_from_parts(
@@ -205,16 +220,19 @@ impl Deserializer<'_> {
                 exponent,
                 unsafe { buf.get_kinda_unchecked(start_idx..idx) },
                 start_idx,
+                out,
             )
         } else if unlikely!(digit_count >= 18) {
-            parse_large_integer(start_idx, buf, negative, idx)
+            *out = parse_large_integer(start_idx, buf, negative, idx)?;
+            Ok(())
         } else {
-            Ok(if negative {
-                StaticNode::I64(unsafe { static_cast_i64!(num.wrapping_neg()) })
+            if negative {
+                *out = StaticNode::I64(unsafe { static_cast_i64!(num.wrapping_neg()) });
             // -(num as i64)
             } else {
-                StaticNode::U64(num)
-            })
+                *out = StaticNode::U64(num);
+            }
+            Ok(())
         }
     }
 }
@@ -335,7 +353,8 @@ fn f64_from_parts(
     exponent: i64,
     slice: &[u8],
     offset: usize,
-) -> Result<StaticNode> {
+    out: &mut StaticNode,
+) -> Result<()> {
     if (-22..=22).contains(&exponent) && significand <= 9_007_199_254_740_991 {
         let mut f = significand as f64;
         if exponent < 0 {
@@ -343,9 +362,9 @@ fn f64_from_parts(
         } else {
             f *= get!(POW10, exponent);
         }
-        Ok(StaticNode::from(if positive { f } else { -f }))
+        *out = StaticNode::from(if positive { f } else { -f });
     } else if significand == 0 {
-        Ok(StaticNode::from(if positive { 0.0 } else { -0.0 }))
+        *out = StaticNode::from(if positive { 0.0 } else { -0.0 });
     } else if (-325..=308).contains(&exponent) {
         let (factor_mantissa, factor_exponent) = get!(POW10_COMPONENTS, exponent + 325);
         let mut leading_zeroes = u64::from(significand.leading_zeros());
@@ -364,7 +383,8 @@ fn f64_from_parts(
                 && product_high & 0x1FF == 0x1FF
                 && product_low.wrapping_add(f) < product_low
             {
-                return f64_from_parts_slow(slice, offset);
+                *out = f64_from_parts_slow(slice, offset)?;
+                return Ok(());
             }
             upper = product_high;
             lower = product_middle;
@@ -374,7 +394,8 @@ fn f64_from_parts(
         leading_zeroes += 1 ^ upperbit;
 
         if lower == 0 && upper.trailing_zeros() >= 9 && mantissa & 3 == 1 {
-            return f64_from_parts_slow(slice, offset);
+            *out = f64_from_parts_slow(slice, offset)?;
+            return Ok(());
         }
         mantissa += mantissa & 1;
         mantissa >>= 1;
@@ -387,7 +408,8 @@ fn f64_from_parts(
         let real_exponent = (factor_exponent as u64).wrapping_sub(leading_zeroes);
         // we have to check that real_exponent is in range, otherwise we bail out
         if !(1..=2046).contains(&real_exponent) {
-            return f64_from_parts_slow(slice, offset);
+            *out = f64_from_parts_slow(slice, offset)?;
+            return Ok(());
         }
         mantissa |= real_exponent.wrapping_shl(52);
         mantissa |= u64::from(!positive) << 63;
@@ -395,10 +417,11 @@ fn f64_from_parts(
         if res.is_infinite() {
             err!(offset, get!(slice, offset))
         }
-        Ok(StaticNode::from(res))
+        *out = StaticNode::from(res);
     } else {
-        f64_from_parts_slow(slice, offset)
+        *out = f64_from_parts_slow(slice, offset)?;
     }
+    Ok(())
 }
 
 #[cold]
