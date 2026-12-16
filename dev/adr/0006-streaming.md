@@ -125,9 +125,21 @@ key, as upstream does, so a stream read as its oldest values. It now
 returns the last one, as the owned and borrowed values do; a lookup reads
 the whole object instead of stopping at the first match.
 
-Open: serde structs reject a repeated field (`duplicate field`), also
-across appends, where the specification (section 14) asks for the last
-one. Maps and the value types take it.
+Serde structs reject a repeated field (`duplicate field`), as with
+`serde_json`. Section 4 of the specification allows that, but section 14
+asks for the last member across appends. So at the end of an object
+stream, the FRED instance rebuilds the tape if an appended member repeats
+a key: its last value takes the place of the first member with that key.
+Keys repeated only inside the written object stay on the tape, and stay an
+error in structs: `{a: 1} * a: 2` reads as `a = 2`, `{a: 1, a: 2}` fails.
+
+This hashes every key of an object stream. With 20 000 members of two
+fields each, tape mode takes 47% more cycles with distinct keys and 77%
+more with 100 keys repeated; owned mode takes 11% more and 25% less, as
+overridden values are no longer built. Array streams and documents without
+appends do not pay: instructions on the JSON corpus moved between -0.08%
+and +0.33%. 30 000 generated object streams with repeated keys gave the
+values of `fred-ref`.
 
 Checked against `fred-ref` on 30 000 generated documents, about 25 500
 valid and 4 500 invalid: no difference.

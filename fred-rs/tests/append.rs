@@ -94,6 +94,45 @@ fn last_member_wins_in_the_tape() {
     }
 }
 
+/// Regression (fred-rs, 2026-12-16): a serde struct failed with `duplicate
+/// field` on a key repeated by an append. Keys repeated inside the object
+/// are still an error, as in `serde_json`.
+#[cfg(feature = "serde_impl")]
+#[test]
+fn structs_take_the_last_append() {
+    #[derive(serde::Deserialize, Debug, PartialEq)]
+    struct S {
+        a: Vec<u8>,
+        b: Option<u8>,
+    }
+    fn read(doc: &str) -> simd_json::Result<S> {
+        simd_json::from_slice(&mut doc.as_bytes().to_vec())
+    }
+    for (doc, a, b) in [
+        ("{a: [1]} * a: [2, 3]", vec![2, 3], None),
+        ("{} * a: [1] * b: 1 * a: [] * b: 2", vec![], Some(2)),
+        ("{a: [1], b: 1} * b: null * a: [4]", vec![4], None),
+        ("{a: [1], a: [2], b: 1} * a: [3]", vec![3], Some(1)),
+        ("{a: [1]} * b: 5", vec![1], Some(5)),
+    ] {
+        assert_eq!(read(doc).unwrap(), S { a, b }, "{doc}");
+    }
+    // `a` is written twice, whatever the appends do to `b`
+    for doc in ["{a: [1], a: [2]}", "{a: [1], a: [2]} * b: 1 * b: 2"] {
+        let e = read(doc).unwrap_err().to_string();
+        assert!(e.contains("duplicate field `a`"), "{doc}: {e}");
+    }
+}
+
+/// An appended member takes the place of the first one with its key.
+#[test]
+fn overridden_members_leave_the_tape() {
+    let mut doc = b"{a: 1, b: [1 {c: 2}], d: x 1} * b: 2 * e: 3 * b: {f: [4]}".to_vec();
+    let tape = simd_json::to_tape(&mut doc).unwrap();
+    let mut plain = b"{a: 1, b: {f: [4]}, d: x 1, e: 3}".to_vec();
+    assert_eq!(tape.0, simd_json::to_tape(&mut plain).unwrap().0);
+}
+
 /// The JSON instance stops at the first `*`, with escapes already read.
 #[test]
 fn escapes_before_and_after() {
