@@ -28,7 +28,7 @@ UNSUPPORTED = {"dates-year-zero.fred"}  # datetime.date starts at year 1
 
 def test_grammar_is_the_spec_grammar():
     packaged = Path(fred_ref.__file__).with_name("grammar.lark")
-    assert packaged.read_text() == (ROOT / "spec" / "grammar.lark").read_text()
+    assert packaged.read_text(encoding="utf-8") == (ROOT / "spec" / "grammar.lark").read_text(encoding="utf-8")
 
 
 def cases(directory: Path, prefix: str, suffix: str):
@@ -37,7 +37,7 @@ def cases(directory: Path, prefix: str, suffix: str):
 
 def valid_fred_json():
     names = set()
-    for line in VALID_FRED.read_text().splitlines():
+    for line in VALID_FRED.read_text(encoding="utf-8").splitlines():
         line = line.split("#", 1)[0].strip()
         if line:
             names.add(line.split()[0])
@@ -77,7 +77,7 @@ def test_fred_valid(name):
     value = fred_ref.loads(path.read_bytes(), config=config)
     if name in INEXACT:
         return
-    expected = from_envelope(json.loads(path.with_suffix(".json").read_text()))
+    expected = from_envelope(json.loads(path.with_suffix(".json").read_text(encoding="utf-8")))
     assert same(value, expected), (value, expected)
 
 
