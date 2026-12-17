@@ -196,8 +196,7 @@ static void validate_json_write_with_flag(fred_write_flag flg,
     
     // ---------------------------
     // read
-    fred_read_flag rflg = FRED_READ_NOFLAG;
-    if (flg & FRED_WRITE_ALLOW_INF_AND_NAN) rflg |= FRED_READ_ALLOW_INF_AND_NAN;
+    fred_read_flag rflg = 0;
     fred_doc *idoc = fred_read_opts(ret, len, rflg, NULL, NULL);
     yy_assert(idoc);
     if (mut_val_get_num(doc->root) != idoc->val_read) {
@@ -317,40 +316,20 @@ static void validate_json_write_ex(fred_mut_doc *doc,
     fred_write_flag flg;
     bool has_nan_inf = mut_val_has_inf_nan(fred_mut_doc_get_root(doc));
     
-    // nan inf should fail without 'INF_AND_NAN' flag
-    if (has_nan_inf) {
-        flg = FRED_WRITE_NOFLAG;
-        validate_json_write_with_flag(flg, doc, alc, is_alc_err, NULL);
-        flg = FRED_WRITE_PRETTY;
-        validate_json_write_with_flag(flg, doc, alc, is_alc_err, NULL);
-    }
-    
     // minify
     flg = FRED_WRITE_NOFLAG;
-    if (has_nan_inf) flg |= FRED_WRITE_ALLOW_INF_AND_NAN;
     validate_json_write_with_flag(flg, doc, alc, is_alc_err, min);
     
     flg = FRED_WRITE_NOFLAG;
     if (has_nan_inf) flg |= FRED_WRITE_INF_AND_NAN_AS_NULL;
     validate_json_write_with_flag(flg, doc, alc, is_alc_err, min_null);
     
-    flg = FRED_WRITE_NOFLAG;
-    if (has_nan_inf) flg |= FRED_WRITE_ALLOW_INF_AND_NAN |
-                            FRED_WRITE_INF_AND_NAN_AS_NULL;
-    validate_json_write_with_flag(flg, doc, alc, is_alc_err, min_null);
-    
     // pretty
     flg = FRED_WRITE_PRETTY;
-    if (has_nan_inf) flg |= FRED_WRITE_ALLOW_INF_AND_NAN;
     validate_json_write_with_flag(flg, doc, alc, is_alc_err, pre);
     
     flg = FRED_WRITE_PRETTY;
     if (has_nan_inf) flg |= FRED_WRITE_INF_AND_NAN_AS_NULL;
-    validate_json_write_with_flag(flg, doc, alc, is_alc_err, pre_null);
-    
-    flg = FRED_WRITE_PRETTY;
-    if (has_nan_inf) flg |= FRED_WRITE_ALLOW_INF_AND_NAN |
-                            FRED_WRITE_INF_AND_NAN_AS_NULL;
     validate_json_write_with_flag(flg, doc, alc, is_alc_err, pre_null);
     
     // use small allocator to test allocation failure
@@ -458,13 +437,13 @@ static void test_json_write(fred_alc *alc) {
     root = fred_mut_real(doc, NAN);
     fred_mut_doc_set_root(doc, root);
     validate_json_write_ex(doc, alc, false,
-                           "NaN", "NaN",
+                           "nan", "nan",
                            "null", "null");
     
     root = fred_mut_real(doc, -INFINITY);
     fred_mut_doc_set_root(doc, root);
     validate_json_write_ex(doc, alc, false,
-                           "-Infinity", "-Infinity",
+                           "-inf", "-inf",
                            "null", "null");
 #else
     root = fred_mut_real(doc, NAN);
@@ -565,9 +544,9 @@ static void test_json_write(fred_alc *alc) {
     fred_mut_doc_set_root(doc, root);
     fred_mut_arr_add_real(doc, root, NAN);
     validate_json_write_ex(doc, alc, false,
-                           "[NaN]",
+                           "[nan]",
                            "[\n"
-                           "    NaN\n"
+                           "    nan\n"
                            "]",
                            "[null]",
                            "[\n"
@@ -713,9 +692,9 @@ static void test_json_write(fred_alc *alc) {
     fred_mut_obj_add_real(doc, root, "abc", NAN);
     yy_assert(doc->root);
     validate_json_write_ex(doc, alc, false,
-                           "{\"abc\":NaN}",
+                           "{\"abc\":nan}",
                            "{\n"
-                           "    \"abc\": NaN\n"
+                           "    \"abc\": nan\n"
                            "}",
                            "{\"abc\":null}",
                            "{\n"
@@ -905,8 +884,9 @@ yy_test_case(test_json_writer) {
         yy_assert(!fred_write(doc, FRED_WRITE_PRETTY, NULL));
         one->tag = FRED_TYPE_NUM | FRED_SUBTYPE_REAL;
         one->uni.f64 = NAN;
-        yy_assert(!fred_write(doc, 0, NULL));
-        yy_assert(!fred_write(doc, FRED_WRITE_PRETTY, NULL));
+        char *nan_str = fred_write(doc, 0, NULL);
+        yy_assert(nan_str && !strcmp(nan_str, "[nan]"));
+        free(nan_str);
         fred_doc_free(doc);
     }
     

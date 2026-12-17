@@ -22,8 +22,7 @@
 
 /**
  @file fred.h
- @date 2019-03-09
- @author YaoYuan
+ FRED for C, a fork of yyjson 0.13.0 by YaoYuan.
  */
 
 #ifndef FRED_H
@@ -49,12 +48,6 @@
 #define FRED_DISABLE_WRITER 0
 #endif
 
-/* Define as 1 to disable JSON incremental reader at compile-time.
-   This disables functions with "incr" in their name. */
-#ifndef FRED_DISABLE_INCR_READER
-#define FRED_DISABLE_INCR_READER 0
-#endif
-
 /* Define as 1 to disable file/fp read and write APIs. */
 #ifndef FRED_DISABLE_FILE
 #define FRED_DISABLE_FILE 0
@@ -75,33 +68,6 @@
 #define FRED_DISABLE_FAST_FP_CONV 0
 #endif
 
-/* Define as 1 to disable non-standard JSON features support at compile-time,
-   such as FRED_READ_ALLOW_XXX and FRED_WRITE_ALLOW_XXX.
-
-   This reduces binary size by about 10%, and slightly improves performance. */
-#ifndef FRED_DISABLE_NON_STANDARD
-#define FRED_DISABLE_NON_STANDARD 0
-#endif
-
-/* Define as 1 to disable UTF-8 validation at compile-time.
-
-   Use this if all input strings are guaranteed to be valid UTF-8
-   (e.g. language-level String types are already validated).
-
-   Disabling UTF-8 validation improves performance for non-ASCII strings by
-   about 3% to 7%.
-
-   Note: If this flag is enabled while passing illegal UTF-8 strings,
-   the following errors may occur:
-   - Escaped characters may be ignored when parsing JSON strings.
-   - Ending quotes may be ignored when parsing JSON strings, causing the
-     string to merge with the next value.
-   - When serializing with `fred_mut_val`, the string's end may be accessed
-     out of bounds, potentially causing a segmentation fault. */
-#ifndef FRED_DISABLE_UTF8_VALIDATION
-#define FRED_DISABLE_UTF8_VALIDATION 0
-#endif
-
 /* Define as 1 to improve performance on architectures that do not support
    unaligned memory access.
 
@@ -110,10 +76,12 @@
 /* auto detected in fred.c */
 #endif
 
-/* Define to an integer to set a depth limit for reading nested arrays/objects.
-   0 disables the policy limit. */
+/* Define to an integer to set a depth limit for reading. Arrays, objects, tags
+   and tag metadata each count as one level. The limit keeps the functions that
+   recurse over a document (compare, copy, merge patch) safe on any input.
+   0 removes the limit, then these functions may overflow the stack. */
 #ifndef FRED_READER_DEPTH_LIMIT
-#define FRED_READER_DEPTH_LIMIT 0
+#define FRED_READER_DEPTH_LIMIT 1024
 #endif
 
 /* Define to an integer to set a depth limit for writing nested arrays/objects.
@@ -318,20 +286,6 @@
 #   else
 #       define FRED_HAS_CONSTANT_P 0
 #       define fred_constant_p(value) 0
-#   endif
-#endif
-
-/** deprecate warning */
-#ifndef fred_deprecated
-#   if FRED_MSC_VER >= 1400
-#       define fred_deprecated(msg) __declspec(deprecated(msg))
-#   elif fred_has_feature(attribute_deprecated_with_message) || \
-        (FRED_GCC_VER > 4 || (FRED_GCC_VER == 4 && __GNUC_MINOR__ >= 5))
-#       define fred_deprecated(msg) __attribute__((deprecated(msg)))
-#   elif FRED_GCC_VER >= 3
-#       define fred_deprecated(msg) __attribute__((deprecated))
-#   else
-#       define fred_deprecated(msg)
 #   endif
 #endif
 
@@ -578,16 +532,16 @@ extern "C" {
 #define FRED_VERSION_MAJOR  0
 
 /** The minor version of fred. */
-#define FRED_VERSION_MINOR  13
+#define FRED_VERSION_MINOR  1
 
 /** The patch version of fred. */
 #define FRED_VERSION_PATCH  0
 
 /** The version of fred in hex: `(major << 16) | (minor << 8) | (patch)`. */
-#define FRED_VERSION_HEX    0x000D00
+#define FRED_VERSION_HEX    0x000100
 
 /** The version string of fred. */
-#define FRED_VERSION_STRING "0.13.0"
+#define FRED_VERSION_STRING "0.1.0"
 
 /** The version of fred in hex, same as `FRED_VERSION_HEX`. */
 fred_api uint32_t fred_version(void);
@@ -598,7 +552,7 @@ fred_api uint32_t fred_version(void);
  * MARK: - JSON Types
  *============================================================================*/
 
-/** Type of a JSON value (3 bit). */
+/** Type of a value (4 bit: 0-2 and 5). */
 typedef uint8_t fred_type;
 /** No type, invalid. */
 #define FRED_TYPE_NONE        ((uint8_t)0)        /* _____000 */
@@ -608,7 +562,7 @@ typedef uint8_t fred_type;
 #define FRED_TYPE_NULL        ((uint8_t)2)        /* _____010 */
 /** Boolean type, subtype: TRUE, FALSE. */
 #define FRED_TYPE_BOOL        ((uint8_t)3)        /* _____011 */
-/** Number type, subtype: UINT, SINT, REAL. */
+/** Number type, subtype: UINT, SINT, REAL, BIGINT. */
 #define FRED_TYPE_NUM         ((uint8_t)4)        /* _____100 */
 /** String type, subtype: NONE, NOESC. */
 #define FRED_TYPE_STR         ((uint8_t)5)        /* _____101 */
@@ -616,6 +570,13 @@ typedef uint8_t fred_type;
 #define FRED_TYPE_ARR         ((uint8_t)6)        /* _____110 */
 /** Object type, no subtype. */
 #define FRED_TYPE_OBJ         ((uint8_t)7)        /* _____111 */
+/** Date or time, subtype: DATE, TIME, LOCAL, OFFSET. The value is the text. */
+#define FRED_TYPE_TEMPORAL    ((uint8_t)0x24)     /* __1__100 */
+/** Byte string, no subtype. */
+#define FRED_TYPE_BYTES       ((uint8_t)0x25)     /* __1__101 */
+/** Tagged value, no subtype. The children are the name, the metadata object
+    (when there is one) and the value. */
+#define FRED_TYPE_TAG         ((uint8_t)0x26)     /* __1__110 */
 
 /** Subtype of a JSON value (2 bit). */
 typedef uint8_t fred_subtype;
@@ -631,21 +592,31 @@ typedef uint8_t fred_subtype;
 #define FRED_SUBTYPE_SINT     ((uint8_t)(1 << 3)) /* ___01___ */
 /** Real number subtype: `double`. */
 #define FRED_SUBTYPE_REAL     ((uint8_t)(2 << 3)) /* ___10___ */
+/** Integer that does not fit in 64 bits, kept as text. */
+#define FRED_SUBTYPE_BIGINT   ((uint8_t)(3 << 3)) /* ___11___ */
+/** Date: `2026-12-17`. */
+#define FRED_SUBTYPE_DATE     ((uint8_t)(0 << 3)) /* ___00___ */
+/** Local time: `14:35:54.83`. */
+#define FRED_SUBTYPE_TIME     ((uint8_t)(1 << 3)) /* ___01___ */
+/** Local date-time: `2026-12-17T14:35:54`. */
+#define FRED_SUBTYPE_LOCAL    ((uint8_t)(2 << 3)) /* ___10___ */
+/** Offset date-time: `2026-12-17T14:35:54Z`. */
+#define FRED_SUBTYPE_OFFSET   ((uint8_t)(3 << 3)) /* ___11___ */
 /** String that does not need to be escaped for writing (internal use). */
 #define FRED_SUBTYPE_NOESC    ((uint8_t)(1 << 3)) /* ___01___ */
 
 /** The mask used to extract the type of a JSON value. */
-#define FRED_TYPE_MASK        ((uint8_t)0x07)     /* _____111 */
-/** The number of bits used by the type. */
+#define FRED_TYPE_MASK        ((uint8_t)0x27)     /* __1__111 */
+/** The position of the subtype: the number of low bits used by the type. */
 #define FRED_TYPE_BIT         ((uint8_t)3)
 /** The mask used to extract the subtype of a JSON value. */
 #define FRED_SUBTYPE_MASK     ((uint8_t)0x18)     /* ___11___ */
 /** The number of bits used by the subtype. */
 #define FRED_SUBTYPE_BIT      ((uint8_t)2)
 /** The mask used to extract the reserved bits of a JSON value. */
-#define FRED_RESERVED_MASK    ((uint8_t)0xE0)     /* 111_____ */
+#define FRED_RESERVED_MASK    ((uint8_t)0xC0)     /* 11______ */
 /** The number of reserved bits. */
-#define FRED_RESERVED_BIT     ((uint8_t)3)
+#define FRED_RESERVED_BIT     ((uint8_t)2)
 /** The mask used to extract the tag of a JSON value. */
 #define FRED_TAG_MASK         ((uint8_t)0xFF)     /* 11111111 */
 /** The number of bits used by the tag. */
@@ -805,16 +776,18 @@ typedef struct fred_mut_val fred_mut_val;
 /** Run-time options for JSON reader. */
 typedef uint32_t fred_read_flag;
 
-/** Default option (RFC 8259 compliant):
+/** Default option. Read every FRED text, and nothing else:
     - Read positive integer as uint64_t.
     - Read negative integer as int64_t.
-    - Read floating-point number as double with round-to-nearest mode.
-    - Read integer which cannot fit in uint64_t or int64_t as double.
-    - Report error if double number is infinity.
-    - Report error if string contains invalid UTF-8 character or BOM.
-    - Report error on trailing commas, comments, inf and nan literals. */
-static const fred_read_flag FRED_READ_NOFLAG                    = 0;
-
+    - Read integer which cannot fit in uint64_t or int64_t as BIGINT (text).
+    - Read other numbers as double with round-to-nearest mode.
+    - Report error if a finite number is infinity when read as double.
+    - Report error if the text contains invalid UTF-8, or a BOM.
+    - Report error if a string has an escaped lone surrogate.
+    - Keep every member of an object with repeated keys; `fred_obj_get()`
+      returns the last one. An object extended with appends (`{...} * k: v`)
+      has no repeated keys: a later value replaces the earlier one.
+    There are no flags to accept more than FRED. */
 /** Read the input data in-situ.
     This option allows the reader to modify and use input data to store string
     values, which can increase reading speed slightly.
@@ -824,91 +797,21 @@ static const fred_read_flag FRED_READ_NOFLAG                    = 0;
 static const fred_read_flag FRED_READ_INSITU                    = 1 << 0;
 
 /** Stop when done instead of issuing an error if there's additional content
-    after a JSON document. This option may be used to parse small pieces of JSON
-    in larger data, such as `NDJSON`. */
+    after a document. This option may be used to parse small pieces of JSON
+    in larger data, such as `NDJSON`.
+    Appends belong to the document: after an array or an object the reader
+    looks past whitespace and comments for a `*`.
+    With `FRED_READ_INSITU`, the byte after the document may be set to 0 if the
+    document ends in a date, a tag name or a number kept as text. Copy that byte
+    before the call if it starts the next document. */
 static const fred_read_flag FRED_READ_STOP_WHEN_DONE            = 1 << 1;
 
-/** Allow single trailing comma at the end of an object or array,
-    such as `[1,2,3,]`, `{"a":1,"b":2,}` (non-standard). */
-static const fred_read_flag FRED_READ_ALLOW_TRAILING_COMMAS     = 1 << 2;
-
-/** Allow C-style single-line and multi-line comments (non-standard). */
-static const fred_read_flag FRED_READ_ALLOW_COMMENTS            = 1 << 3;
-
-/** Allow inf/nan number and literal, case-insensitive,
-    such as 1e999, NaN, inf, -Infinity (non-standard). */
-static const fred_read_flag FRED_READ_ALLOW_INF_AND_NAN         = 1 << 4;
-
-/** Read all numbers as raw strings (value with `FRED_TYPE_RAW` type),
-    inf/nan literal is also read as raw with `ALLOW_INF_AND_NAN` flag. */
+/** Read all finite numbers as raw strings (value with `FRED_TYPE_RAW` type).
+    The text is the one in the input, with its `_` and its base prefix. */
 static const fred_read_flag FRED_READ_NUMBER_AS_RAW             = 1 << 5;
 
-/** Allow reading invalid unicode when parsing string values (non-standard).
-    Invalid characters will be allowed to appear in the string values, but
-    invalid escape sequences will still be reported as errors.
-    This flag does not affect the performance of correctly encoded strings.
-
-    @warning Strings in JSON values may contain incorrect encoding when this
-    option is used, you need to handle these strings carefully to avoid security
-    risks. */
-static const fred_read_flag FRED_READ_ALLOW_INVALID_UNICODE     = 1 << 6;
-
-/** Read big numbers as raw strings. These big numbers include integers that
-    cannot be represented by `int64_t` and `uint64_t`, and floating-point
-    numbers that cannot be represented by finite `double`.
-    The flag will be overridden by `FRED_READ_NUMBER_AS_RAW` flag. */
-static const fred_read_flag FRED_READ_BIGNUM_AS_RAW             = 1 << 7;
-
-/** Allow UTF-8 BOM and skip it before parsing if any (non-standard). */
+/** Allow UTF-8 BOM and skip it before parsing if any. */
 static const fred_read_flag FRED_READ_ALLOW_BOM                 = 1 << 8;
-
-/** Allow extended number formats (non-standard):
-    - Hexadecimal numbers, such as `0x7B`.
-    - Numbers with leading or trailing decimal point, such as `.123`, `123.`.
-    - Numbers with a leading plus sign, such as `+123`. */
-static const fred_read_flag FRED_READ_ALLOW_EXT_NUMBER          = 1 << 9;
-
-/** Allow extended escape sequences in strings (non-standard):
-    - Additional escapes: `\a`, `\e`, `\v`, ``\'``, `\?`, `\0`.
-    - Hex escapes: `\xNN`, such as `\x7B`.
-    - Line continuation: backslash followed by line terminator sequences.
-    - Unknown escape: if backslash is followed by an unsupported character,
-        the backslash will be removed and the character will be kept as-is.
-        However, `\1`-`\9` will still trigger an error. */
-static const fred_read_flag FRED_READ_ALLOW_EXT_ESCAPE          = 1 << 10;
-
-/** Allow extended whitespace characters (non-standard):
-    - Vertical tab `\v` and form feed `\f`.
-    - Line separator `\u2028` and paragraph separator `\u2029`.
-    - Non-breaking space `\xA0`.
-    - Byte order mark: `\uFEFF`.
-    - Other Unicode characters in the Zs (Separator, space) category. */
-static const fred_read_flag FRED_READ_ALLOW_EXT_WHITESPACE      = 1 << 11;
-
-/** Allow strings enclosed in single quotes (non-standard), such as ``'ab'``. */
-static const fred_read_flag FRED_READ_ALLOW_SINGLE_QUOTED_STR   = 1 << 12;
-
-/** Allow object keys without quotes (non-standard), such as `{a:1,b:2}`.
-    This extends the ECMAScript IdentifierName rule by allowing any
-    non-whitespace character with code point above `U+007F`. */
-static const fred_read_flag FRED_READ_ALLOW_UNQUOTED_KEY        = 1 << 13;
-
-/** Allow JSON5 format, see: [https://json5.org].
-    This flag supports all JSON5 features with some additional extensions:
-    - Accepts more escape sequences than JSON5 (e.g. `\a`, `\e`).
-    - Unquoted keys are not limited to ECMAScript IdentifierName.
-    - Allow case-insensitive `NaN`, `Inf` and `Infinity` literals. */
-static const fred_read_flag FRED_READ_JSON5 =
-    (1 << 2)  | /* FRED_READ_ALLOW_TRAILING_COMMAS */
-    (1 << 3)  | /* FRED_READ_ALLOW_COMMENTS */
-    (1 << 4)  | /* FRED_READ_ALLOW_INF_AND_NAN */
-    (1 << 9)  | /* FRED_READ_ALLOW_EXT_NUMBER */
-    (1 << 10) | /* FRED_READ_ALLOW_EXT_ESCAPE */
-    (1 << 11) | /* FRED_READ_ALLOW_EXT_WHITESPACE */
-    (1 << 12) | /* FRED_READ_ALLOW_SINGLE_QUOTED_STR */
-    (1 << 13);  /* FRED_READ_ALLOW_UNQUOTED_KEY */
-
-
 
 /** Result code for JSON reader. */
 typedef uint32_t fred_read_code;
@@ -934,16 +837,17 @@ static const fred_read_code FRED_READ_ERROR_UNEXPECTED_END          = 5;
 /** Unexpected character inside the document, such as `[abc]`. */
 static const fred_read_code FRED_READ_ERROR_UNEXPECTED_CHARACTER    = 6;
 
-/** Invalid JSON structure, such as `[1,]`. */
+/** Invalid structure, such as `[1,,2]`. */
 static const fred_read_code FRED_READ_ERROR_JSON_STRUCTURE          = 7;
 
-/** Invalid comment, deprecated, use `UNEXPECTED_END` for unclosed comment. */
+/** Invalid comment, such as invalid UTF-8 inside a comment. */
 static const fred_read_code FRED_READ_ERROR_INVALID_COMMENT         = 8;
 
 /** Invalid number, such as `123.e12`, `000`. */
 static const fred_read_code FRED_READ_ERROR_INVALID_NUMBER          = 9;
 
-/** Invalid string, such as invalid escaped character inside a string. */
+/** Invalid string, such as invalid escaped character inside a string. Also
+    for raw strings, byte strings and identifiers. */
 static const fred_read_code FRED_READ_ERROR_INVALID_STRING          = 10;
 
 /** Invalid JSON literal, such as `truu`. */
@@ -955,11 +859,14 @@ static const fred_read_code FRED_READ_ERROR_FILE_OPEN               = 12;
 /** Failed to read a file. */
 static const fred_read_code FRED_READ_ERROR_FILE_READ               = 13;
 
-/** Incomplete input during incremental parsing; parsing state is preserved. */
-static const fred_read_code FRED_READ_ERROR_MORE                    = 14;
+/** Invalid date or time, such as `2026-02-30`. */
+static const fred_read_code FRED_READ_ERROR_INVALID_TEMPORAL        = 14;
 
 /** Read depth limit exceeded. */
 static const fred_read_code FRED_READ_ERROR_DEPTH                   = 15;
+
+/** Invalid tag, such as `.null 1` or `a ()` without a value. */
+static const fred_read_code FRED_READ_ERROR_INVALID_TAG             = 16;
 
 /** Error information for JSON reader. */
 typedef struct fred_read_err {
@@ -1080,66 +987,6 @@ fred_api_inline fred_doc *fred_read(const char *dat,
 
 
 
-#if !defined(FRED_DISABLE_INCR_READER) || !FRED_DISABLE_INCR_READER
-
-/** Opaque state for incremental JSON reader. */
-typedef struct fred_incr_state fred_incr_state;
-
-/**
- Initialize state for incremental read.
-
- To read a large JSON document incrementally:
- 1. Call `fred_incr_new()` to create the state for incremental reading.
- 2. Call `fred_incr_read()` repeatedly.
- 3. Call `fred_incr_free()` to free the state.
-
- Note: The incremental JSON reader only supports standard JSON.
- Flags for non-standard features (e.g. comments, trailing commas) are ignored.
-
- @param buf The JSON data, null-terminator is not required.
-    If `buf` is NULL, returns NULL.
- @param buf_len The length of the JSON data in `buf`.
-    If using `FRED_READ_INSITU`, buf_len should not include the padding size.
- @param flg The JSON read options.
-    Multiple options can be combined with `|` operator.
- @param alc The memory allocator used by JSON reader.
-    Pass NULL to use the libc's default allocator.
- @return A state for incremental reading.
-    It should be freed with `fred_incr_free()`.
-    NULL is returned if memory allocation fails.
-*/
-fred_api fred_incr_state *fred_incr_new(char *buf, size_t buf_len,
-                                              fred_read_flag flg,
-                                              const fred_alc *alc);
-
-/**
- Performs incremental read of up to `len` bytes.
-
- If NULL is returned and `err->code` is set to `FRED_READ_ERROR_MORE`, it
- indicates that more data is required to continue parsing. Then, call this
- function again with incremented `len`. Continue until a document is returned or
- an error other than `FRED_READ_ERROR_MORE` is returned.
-
- Note: Parsing in very small increments is not efficient. An increment of
- several kilobytes or megabytes is recommended.
-
- @param state The state for incremental reading, created using
-    `fred_incr_new()`.
- @param len The number of bytes of JSON data available to parse.
-    If `len` is 0, returns NULL.
- @param err A pointer to receive error information.
- @return A new JSON document, or NULL if an error occurs.
-    When the document is no longer needed, it should be freed with
-    `fred_doc_free()`.
-*/
-fred_api fred_doc *fred_incr_read(fred_incr_state *state, size_t len,
-                                        fred_read_err *err);
-
-/** Release the incremental read state and free the memory. */
-fred_api void fred_incr_free(fred_incr_state *state);
-
-#endif /* FRED_DISABLE_INCR_READER */
-
 /**
  Returns the maximum memory usage to read a JSON document.
 
@@ -1149,6 +996,9 @@ fred_api void fred_incr_free(fred_incr_state *state);
  @param len The length of JSON data in bytes.
  @param flg The JSON read options.
  @return The maximum memory size to read this JSON, or 0 if overflow.
+ @note An object with appends (`{...} * k: v`) needs a list of its members, and
+    a second copy of the values if an append replaces a member. Double the
+    returned size to read these with a fixed pool.
 
  @b Example
  @code
@@ -1180,25 +1030,28 @@ fred_api void fred_incr_free(fred_incr_state *state);
 fred_api_inline size_t fred_read_max_memory_usage(size_t len,
                                                       fred_read_flag flg) {
     /*
-     1. The max value count is (json_size / 2 + 1),
-        for example: "[1,2,3,4]" size is 9, value count is 5.
-     2. Some broken JSON may cost more memory during reading, but fail at end,
-        for example: "[[[[[[[[".
-     3. fred uses 16 bytes per value, see struct fred_val.
-     4. fred use dynamic memory with a growth factor of 1.5.
+     1. A text has at most one value per byte, for example: `[.a .a]` is 7
+        bytes and 7 values (a tag, its name and its null). An open tag that
+        holds an open container, such as `a[a[a[`, adds one for each level.
+     2. fred uses 16 bytes per value, see struct fred_val.
+     3. fred use dynamic memory with a growth factor of 1.5.
 
-     The max memory size is (json_size / 2 * 16 * 1.5 + padding).
+     The max memory size is ((json_size + depth) * 16 * 1.5 + padding).
      */
-    size_t mul = (size_t)12 + !(flg & FRED_READ_INSITU);
-    size_t pad = 256;
+    size_t mul = (size_t)24 + !(flg & FRED_READ_INSITU);
+    size_t pad = 512;
     size_t max = (size_t)(~(size_t)0);
+    size_t dep = len;
+#if FRED_READER_DEPTH_LIMIT
+    if (dep > (size_t)FRED_READER_DEPTH_LIMIT) dep = FRED_READER_DEPTH_LIMIT;
+#endif
     if (flg & FRED_READ_STOP_WHEN_DONE) len = len < 256 ? 256 : len;
-    if (len >= (max - pad - mul) / mul) return 0;
-    return len * mul + pad;
+    if (len >= (max - pad) / mul / 2) return 0;
+    return len * mul + dep * 24 + pad;
 }
 
 /**
- Read a JSON number.
+ Read a FRED number, such as `-1.5e3`, `1_000`, `0xFF`, `inf` or `nan`.
 
  This function is thread-safe when data is not modified by other threads.
 
@@ -1206,12 +1059,12 @@ fred_api_inline size_t fred_read_max_memory_usage(size_t len,
     If `dat` is NULL, returns NULL.
  @param val The output value where result is stored.
     If `val` is NULL, returns NULL.
-    The value will hold either UINT or SINT or REAL number;
+    The value will hold either UINT or SINT or REAL or BIGINT number. The text
+    of a BIGINT points into `dat`; a BIGINT with `_` is an error here.
  @param flg The JSON read options.
     Multiple options can be combined with `|` operator. 0 means no options.
-    Supports `FRED_READ_NUMBER_AS_RAW` and `FRED_READ_ALLOW_INF_AND_NAN`.
- @param alc The memory allocator used for long number.
-    It is only used when the built-in floating point reader is disabled.
+    Supports `FRED_READ_NUMBER_AS_RAW`.
+ @param alc The memory allocator used for a long number with `_`.
     Pass NULL to use the libc's default allocator.
  @param err A pointer to receive error information.
     Pass NULL if you don't need error information.
@@ -1245,8 +1098,9 @@ fred_api_inline const char *fred_mut_read_number(const char *dat,
 typedef uint32_t fred_write_flag;
 
 /** Default option:
-    - Write JSON minify.
-    - Report error on inf or nan number.
+    - Write minify. Data that JSON can represent is written as JSON text.
+    - Write inf and nan as `inf`, `-inf` and `nan`.
+    - Write tags, dates and byte strings as FRED.
     - Report error on invalid UTF-8 string.
     - Do not escape unicode or slash. */
 static const fred_write_flag FRED_WRITE_NOFLAG                  = 0;
@@ -1260,19 +1114,8 @@ static const fred_write_flag FRED_WRITE_ESCAPE_UNICODE          = 1 << 1;
 /** Escape '/' as '\/'. */
 static const fred_write_flag FRED_WRITE_ESCAPE_SLASHES          = 1 << 2;
 
-/** Write inf and nan number as 'Infinity' and 'NaN' literal (non-standard). */
-static const fred_write_flag FRED_WRITE_ALLOW_INF_AND_NAN       = 1 << 3;
-
-/** Write inf and nan number as null literal.
-    This flag will override `FRED_WRITE_ALLOW_INF_AND_NAN` flag. */
+/** Write inf and nan number as null literal. */
 static const fred_write_flag FRED_WRITE_INF_AND_NAN_AS_NULL     = 1 << 4;
-
-/** Allow invalid unicode when encoding string values (non-standard).
-    Invalid characters in string value will be copied byte by byte.
-    If `FRED_WRITE_ESCAPE_UNICODE` flag is also set, invalid character will be
-    escaped as `U+FFFD` (replacement character).
-    This flag does not affect the performance of correctly encoded strings. */
-static const fred_write_flag FRED_WRITE_ALLOW_INVALID_UNICODE   = 1 << 5;
 
 /** Write JSON pretty with 2 space indent.
     This flag will override `FRED_WRITE_PRETTY` flag. */
@@ -1285,6 +1128,11 @@ static const fred_write_flag FRED_WRITE_NEWLINE_AT_END          = 1 << 7;
 /** Use lowercase hex digits in `\uXXXX` escape sequences instead of the default
     uppercase. Only effective when `FRED_WRITE_ESCAPE_UNICODE` is also set. */
 static const fred_write_flag FRED_WRITE_LOWERCASE_HEX           = 1 << 8;
+
+/** Write the keys that are identifiers without quotes, such as `{a:1}`. Other
+    keys keep the quotes. With `FRED_WRITE_ESCAPE_UNICODE`, a key that is not
+    ASCII keeps them too, since an identifier has no escapes. */
+static const fred_write_flag FRED_WRITE_BARE_KEYS               = 1 << 9;
 
 
 
@@ -1325,8 +1173,7 @@ static const fred_write_code FRED_WRITE_ERROR_MEMORY_ALLOCATION     = 2;
 /** Invalid value type in JSON document. */
 static const fred_write_code FRED_WRITE_ERROR_INVALID_VALUE_TYPE    = 3;
 
-/** NaN or Infinity number occurs. */
-static const fred_write_code FRED_WRITE_ERROR_NAN_OR_INF            = 4;
+/* 4 is NAN_OR_INF in yyjson. FRED has inf and nan, so it cannot happen. */
 
 /** Failed to open a file. */
 static const fred_write_code FRED_WRITE_ERROR_FILE_OPEN             = 5;
@@ -1339,6 +1186,10 @@ static const fred_write_code FRED_WRITE_ERROR_INVALID_STRING        = 7;
 
 /** Nesting depth limit exceeded. */
 static const fred_write_code FRED_WRITE_ERROR_DEPTH                 = 8;
+
+/** Invalid tag: the name is not an identifier or is a keyword, the metadata
+    is not an object, or there is no value. */
+static const fred_write_code FRED_WRITE_ERROR_INVALID_TAG           = 9;
 
 /** Error information for JSON writer. */
 typedef struct fred_write_err {
@@ -1891,6 +1742,7 @@ fred_api_inline char *fred_mut_val_write(const fred_mut_val *val,
     If `buf` is NULL, returns NULL.
     For integer values, the buffer must be at least 21 bytes.
     For floating-point values, the buffer must be at least 40 bytes.
+    For BIGINT values, the buffer needs `fred_get_len(val) + 1` bytes.
  @return On success, returns a pointer to the character after the last
     written character. On failure, returns NULL.
  @note
@@ -1898,9 +1750,7 @@ fred_api_inline char *fred_mut_val_write(const fred_mut_val *val,
         (when `FRED_DISABLE_FAST_FP_CONV` is not defined).
     - This function will fail and return NULL only in the following cases:
         1) `val` or `buf` is NULL;
-        2) `val` is not a number type;
-        3) `val` is `inf` or `nan`, and non-standard JSON is explicitly disabled
-            via the `FRED_DISABLE_NON_STANDARD` flag.
+        2) `val` is not a number type.
  */
 fred_api char *fred_write_number(const fred_val *val, char *buf);
 
@@ -1971,7 +1821,7 @@ fred_api_inline bool fred_is_uint(const fred_val *val);
     Returns false if `val` is NULL. */
 fred_api_inline bool fred_is_sint(const fred_val *val);
 
-/** Returns whether the JSON value is integer (uint64_t/int64_t).
+/** Returns whether the JSON value is integer (uint64_t/int64_t), not BIGINT.
     Returns false if `val` is NULL. */
 fred_api_inline bool fred_is_int(const fred_val *val);
 
@@ -1979,7 +1829,7 @@ fred_api_inline bool fred_is_int(const fred_val *val);
     Returns false if `val` is NULL. */
 fred_api_inline bool fred_is_real(const fred_val *val);
 
-/** Returns whether the JSON value is number (uint64_t/int64_t/double).
+/** Returns whether the JSON value is number (uint/sint/real/bigint).
     Returns false if `val` is NULL. */
 fred_api_inline bool fred_is_num(const fred_val *val);
 
@@ -2019,7 +1869,8 @@ fred_api_inline uint8_t fred_get_tag(const fred_val *val);
 
 /** Returns the JSON value's type description.
     The return value should be one of these strings: "raw", "null", "string",
-    "array", "object", "true", "false", "uint", "sint", "real", "unknown". */
+    "array", "object", "true", "false", "uint", "sint", "real", "bigint",
+    "date", "time", "datetime", "bytes", "tag", "unknown". */
 fred_api_inline const char *fred_get_type_desc(const fred_val *val);
 
 /** Returns the content if the value is raw.
@@ -2046,15 +1897,17 @@ fred_api_inline int fred_get_int(const fred_val *val);
     Returns 0.0 if `val` is NULL or type is not real(double). */
 fred_api_inline double fred_get_real(const fred_val *val);
 
-/** Returns the content cast to `double` if the value is a number.
-    Returns 0.0 if `val` is NULL or type is not number(uint/sint/real). */
+/** Returns the content cast to `double` if the value is a number. A BIGINT is
+    rounded, or infinity if it is too large.
+    Returns 0.0 if `val` is NULL or type is not number. */
 fred_api_inline double fred_get_num(const fred_val *val);
 
 /** Returns the content if the value is string.
     Returns NULL if `val` is NULL or type is not string. */
 fred_api_inline const char *fred_get_str(const fred_val *val);
 
-/** Returns the content length for raw/string/array/object values.
+/** Returns the content length for raw/string/array/object/bytes/date/bigint
+    values, in bytes for the ones that have text or data.
     Returns 0 if `val` is NULL.
     The return value is unspecified for other types. */
 fred_api_inline size_t fred_get_len(const fred_val *val);
@@ -2072,55 +1925,59 @@ fred_api_inline bool fred_equals_strn(const fred_val *val,
 
 /** Returns whether two JSON values are equal (deep compare).
     Returns false if `lhs` or `rhs` is NULL.
-    @note the result may be inaccurate if object has duplicate keys.
+    Dates are equal if the text is equal, apart from the case of `T` and `Z`.
+    BIGINT values are equal if the text is equal. `nan` is equal to `nan`, and
+    an integer is not equal to a real.
+    @note An object with repeated keys is equal to another one with the same
+        members in the same order; in other orders the result may be wrong.
     @warning This function is recursive and may cause a stack overflow
         if the object level is too deep. */
 fred_api_inline bool fred_equals(const fred_val *lhs,
                                      const fred_val *rhs);
 
 /** Set the value to raw.
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_raw(fred_val *val,
                                       const char *raw, size_t len);
 
 /** Set the value to null.
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_null(fred_val *val);
 
 /** Set the value to bool.
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_bool(fred_val *val, bool num);
 
 /** Set the value to uint.
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_uint(fred_val *val, uint64_t num);
 
 /** Set the value to sint.
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_sint(fred_val *val, int64_t num);
 
 /** Set the value to int.
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_int(fred_val *val, int64_t num);
 
 /** Set the value to float.
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_float(fred_val *val, float num);
 
 /** Set the value to double.
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_double(fred_val *val, double num);
 
 /** Set the value to real.
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_real(fred_val *val, double num);
 
@@ -2137,12 +1994,12 @@ fred_api_inline bool fred_set_fp_to_fixed(fred_val *val, int prec);
 fred_api_inline bool fred_set_fp_to_float(fred_val *val, bool flt);
 
 /** Set the value to string (null-terminated).
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_str(fred_val *val, const char *str);
 
 /** Set the value to string (with length).
-    Returns false if `val` is NULL or is object or array.
+    Returns false if `val` is NULL or is object, array or tag.
     @warning This will modify the `immutable` value, use with caution. */
 fred_api_inline bool fred_set_strn(fred_val *val,
                                        const char *str, size_t len);
@@ -2273,7 +2130,8 @@ fred_api_inline fred_val *fred_arr_iter_next(fred_arr_iter *iter);
     Returns 0 if `obj` is NULL or type is not object. */
 fred_api_inline size_t fred_obj_size(const fred_val *obj);
 
-/** Returns the value to which the specified key is mapped.
+/** Returns the value to which the specified key is mapped, the last one if the
+    key is repeated.
     Returns NULL if this object contains no mapping for the key.
     Returns NULL if `obj/key` is NULL, or type is not object.
 
@@ -2283,7 +2141,8 @@ fred_api_inline size_t fred_obj_size(const fred_val *obj);
 fred_api_inline fred_val *fred_obj_get(const fred_val *obj,
                                              const char *key);
 
-/** Returns the value to which the specified key is mapped.
+/** Returns the value to which the specified key is mapped, the last one if the
+    key is repeated.
     Returns NULL if this object contains no mapping for the key.
     Returns NULL if `obj/key` is NULL, or type is not object.
 
@@ -2377,7 +2236,8 @@ fred_api_inline fred_val *fred_obj_iter_get_val(fred_val *key);
 /**
  Iterates to a specified key and returns the value.
 
- This function does the same thing as `fred_obj_get()`, but is much faster
+ This function is like `fred_obj_get()`, but returns the next member with the
+ key instead of the last one if the key is repeated, and is much faster
  if the ordering of the keys is known at compile-time and you are using the same
  order to look up the values. If the key exists in this object, then the
  iterator will stop at the next key, otherwise the iterator will not change and
@@ -2396,7 +2256,8 @@ fred_api_inline fred_val *fred_obj_iter_get(fred_obj_iter *iter,
 /**
  Iterates to a specified key and returns the value.
 
- This function does the same thing as `fred_obj_getn()`, but is much faster
+ This function is like `fred_obj_getn()`, but returns the next member with the
+ key instead of the last one if the key is repeated, and is much faster
  if the ordering of the keys is known at compile-time and you are using the same
  order to look up the values. If the key exists in this object, then the
  iterator will stop at the next key, otherwise the iterator will not change and
@@ -2575,7 +2436,7 @@ fred_api_inline bool fred_mut_is_uint(const fred_mut_val *val);
     Returns false if `val` is NULL. */
 fred_api_inline bool fred_mut_is_sint(const fred_mut_val *val);
 
-/** Returns whether the JSON value is integer (uint64_t/int64_t).
+/** Returns whether the JSON value is integer (uint64_t/int64_t), not BIGINT.
     Returns false if `val` is NULL. */
 fred_api_inline bool fred_mut_is_int(const fred_mut_val *val);
 
@@ -2583,7 +2444,7 @@ fred_api_inline bool fred_mut_is_int(const fred_mut_val *val);
     Returns false if `val` is NULL. */
 fred_api_inline bool fred_mut_is_real(const fred_mut_val *val);
 
-/** Returns whether the JSON value is number (uint/sint/real).
+/** Returns whether the JSON value is number (uint/sint/real/bigint).
     Returns false if `val` is NULL. */
 fred_api_inline bool fred_mut_is_num(const fred_mut_val *val);
 
@@ -2624,7 +2485,8 @@ fred_api_inline uint8_t fred_mut_get_tag(const fred_mut_val *val);
 
 /** Returns the JSON value's type description.
     The return value should be one of these strings: "raw", "null", "string",
-    "array", "object", "true", "false", "uint", "sint", "real", "unknown". */
+    "array", "object", "true", "false", "uint", "sint", "real", "bigint",
+    "date", "time", "datetime", "bytes", "tag", "unknown". */
 fred_api_inline const char *fred_mut_get_type_desc(
     const fred_mut_val *val);
 
@@ -2652,15 +2514,17 @@ fred_api_inline int fred_mut_get_int(const fred_mut_val *val);
     Returns 0.0 if `val` is NULL or type is not real(double). */
 fred_api_inline double fred_mut_get_real(const fred_mut_val *val);
 
-/** Returns the content cast to `double` if the value is a number.
-    Returns 0.0 if `val` is NULL or type is not number(uint/sint/real). */
+/** Returns the content cast to `double` if the value is a number. A BIGINT is
+    rounded, or infinity if it is too large.
+    Returns 0.0 if `val` is NULL or type is not number. */
 fred_api_inline double fred_mut_get_num(const fred_mut_val *val);
 
 /** Returns the content if the value is string.
     Returns NULL if `val` is NULL or type is not string. */
 fred_api_inline const char *fred_mut_get_str(const fred_mut_val *val);
 
-/** Returns the content length for raw/string/array/object values.
+/** Returns the content length for raw/string/array/object/bytes/date/bigint
+    values, in bytes for the ones that have text or data.
     Returns 0 if `val` is NULL.
     The return value is unspecified for other types. */
 fred_api_inline size_t fred_mut_get_len(const fred_mut_val *val);
@@ -2679,7 +2543,11 @@ fred_api_inline bool fred_mut_equals_strn(const fred_mut_val *val,
 
 /** Returns whether two JSON values are equal (deep compare).
     Returns false if `lhs` or `rhs` is NULL.
-    @note the result may be inaccurate if object has duplicate keys.
+    Dates are equal if the text is equal, apart from the case of `T` and `Z`.
+    BIGINT values are equal if the text is equal. `nan` is equal to `nan`, and
+    an integer is not equal to a real.
+    @note An object with repeated keys is equal to another one with the same
+        members in the same order; in other orders the result may be wrong.
     @warning This function is recursive and may cause a stack overflow
         if the object level is too deep. */
 fred_api_inline bool fred_mut_equals(const fred_mut_val *lhs,
@@ -2687,48 +2555,48 @@ fred_api_inline bool fred_mut_equals(const fred_mut_val *lhs,
 
 /** Set the value to raw.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_raw(fred_mut_val *val,
                                           const char *raw, size_t len);
 
 /** Set the value to null.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_null(fred_mut_val *val);
 
 /** Set the value to bool.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_bool(fred_mut_val *val, bool num);
 
 /** Set the value to uint.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_uint(fred_mut_val *val, uint64_t num);
 
 /** Set the value to sint.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_sint(fred_mut_val *val, int64_t num);
 
 /** Set the value to int.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_int(fred_mut_val *val, int64_t num);
 
 /** Set the value to float.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_float(fred_mut_val *val, float num);
 
 /** Set the value to double.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_double(fred_mut_val *val, double num);
 
 /** Set the value to real.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_real(fred_mut_val *val, double num);
 
 /** Set the floating-point number's output format to fixed-point notation.
@@ -2747,12 +2615,12 @@ fred_api_inline bool fred_mut_set_fp_to_float(fred_mut_val *val,
 
 /** Set the value to string (null-terminated).
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_str(fred_mut_val *val, const char *str);
 
 /** Set the value to string (with length).
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_strn(fred_mut_val *val,
                                            const char *str, size_t len);
 
@@ -2767,12 +2635,12 @@ fred_api_inline bool fred_mut_set_str_noesc(fred_mut_val *val,
 
 /** Set the value to array.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_arr(fred_mut_val *val);
 
 /** Set the value to object.
     Returns false if `val` is NULL.
-    @warning This function should not be used on an existing object or array. */
+    @warning Do not use this function on an existing object, array or tag. */
 fred_api_inline bool fred_mut_set_obj(fred_mut_val *val);
 
 
@@ -3694,7 +3562,8 @@ fred_api_inline fred_mut_val *fred_mut_arr_add_obj(fred_mut_doc *doc,
     Returns 0 if `obj` is NULL or type is not object. */
 fred_api_inline size_t fred_mut_obj_size(const fred_mut_val *obj);
 
-/** Returns the value to which the specified key is mapped.
+/** Returns the value to which the specified key is mapped, the last one if the
+    key is repeated.
     Returns NULL if this object contains no mapping for the key.
     Returns NULL if `obj/key` is NULL, or type is not object.
 
@@ -3704,7 +3573,8 @@ fred_api_inline size_t fred_mut_obj_size(const fred_mut_val *obj);
 fred_api_inline fred_mut_val *fred_mut_obj_get(const fred_mut_val *obj,
                                                      const char *key);
 
-/** Returns the value to which the specified key is mapped.
+/** Returns the value to which the specified key is mapped, the last one if the
+    key is repeated.
     Returns NULL if this object contains no mapping for the key.
     Returns NULL if `obj/key` is NULL, or type is not object.
 
@@ -3817,7 +3687,8 @@ fred_api_inline fred_mut_val *fred_mut_obj_iter_remove(
 /**
  Iterates to a specified key and returns the value.
 
- This function does the same thing as `fred_mut_obj_get()`, but is much faster
+ This function is like `fred_mut_obj_get()`, but returns the next member with
+ the key instead of the last one if the key is repeated, and is much faster
  if the ordering of the keys is known at compile-time and you are using the same
  order to look up the values. If the key exists in this object, then the
  iterator will stop at the next key, otherwise the iterator will not change and
@@ -3836,7 +3707,8 @@ fred_api_inline fred_mut_val *fred_mut_obj_iter_get(
 /**
  Iterates to a specified key and returns the value.
 
- This function does the same thing as `fred_mut_obj_getn()` but is much faster
+ This function is like `fred_mut_obj_getn()`, but returns the next member with
+ the key instead of the last one if the key is repeated, and is much faster
  if the ordering of the keys is known at compile-time and you are using the same
  order to look up the values. If the key exists in this object, then the
  iterator will stop at the next key, otherwise the iterator will not change and
@@ -4272,6 +4144,274 @@ fred_api_inline bool fred_mut_obj_rename_keyn(fred_mut_doc *doc,
                                                   size_t len,
                                                   const char *new_key,
                                                   size_t new_len);
+
+
+
+/*==============================================================================
+ * MARK: - FRED Value API
+ * The values that JSON does not have: tags, dates and times, byte strings and
+ * integers beyond 64 bits. `fred_mut_xxx` are the same for mutable values.
+ *============================================================================*/
+
+/**
+ The fields of a date or a time. The kind of the value says which fields have a
+ meaning; the others are 0.
+ */
+typedef struct fred_temporal {
+    /** The kind: `FRED_SUBTYPE_DATE`, `FRED_SUBTYPE_TIME`,
+        `FRED_SUBTYPE_LOCAL` or `FRED_SUBTYPE_OFFSET`. */
+    fred_subtype kind;
+    uint8_t month;  /**< 1 to 12 */
+    uint8_t day;    /**< 1 to 31 */
+    uint8_t hour;   /**< 0 to 23 */
+    uint8_t minute; /**< 0 to 59 */
+    uint8_t second; /**< 0 to 60, 60 is a leap second */
+    /** Number of digits in the fraction of the second, 0 to 9.
+        When reading, this is the count in the text, without the zeros after
+        the ninth digit. When writing, this is the minimum: more digits are
+        written if `nanosecond` needs them. */
+    uint8_t fraction;
+    /** The offset is `-00:00`: UTC time, with an unknown local offset. */
+    bool unknown_offset;
+    int16_t year;        /**< 0 to 9999, proleptic Gregorian calendar */
+    int16_t offset;      /**< minutes east of UTC, -1439 to 1439 */
+    uint32_t nanosecond; /**< 0 to 999999999 */
+} fred_temporal;
+
+/**
+ Read the fields from the text of a date or a time.
+ @param str The text, such as `2026-12-17T14:35:54.5Z`. Null-terminator is not
+    required.
+ @param len The length of the text, in bytes. All of it must be used.
+ @param out The fields. It can be NULL, to only check the text.
+ @return false if the text is not a FRED date or time, or if `out` is not NULL
+    and the fraction has digits beyond the nanosecond that are not 0.
+ */
+fred_api bool fred_temporal_parse(const char *str, size_t len,
+                                      fred_temporal *out);
+
+/** Size of the buffer for `fred_temporal_write()`. */
+#define FRED_TEMPORAL_BUF_LEN 40
+
+/**
+ Write the text of a date or a time. An offset of 0 is written as `Z`.
+ @param tmp The fields.
+ @param buf At least `FRED_TEMPORAL_BUF_LEN` bytes. A null-terminator is added.
+ @return The length of the text, or 0 if a field is out of range.
+ */
+fred_api size_t fred_temporal_write(const fred_temporal *tmp, char *buf);
+
+/** Returns whether the string can be a bare key: it is a FRED identifier or one
+    of the keywords `true`, `false`, `null`, `inf`, `nan`. */
+fred_api bool fred_is_identifier(const char *str, size_t len);
+
+/** Returns whether the value is an integer beyond 64 bits, kept as text.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_is_bigint(const fred_val *val);
+
+/** Returns whether the value is a date, a time or a date-time.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_is_temporal(const fred_val *val);
+
+/** Returns whether the value is a date, such as `2026-12-17`.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_is_date(const fred_val *val);
+
+/** Returns whether the value is a local time, such as `14:35:54.83`.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_is_time(const fred_val *val);
+
+/** Returns whether the value is a date-time without offset.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_is_local_datetime(const fred_val *val);
+
+/** Returns whether the value is a date-time with an offset.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_is_offset_datetime(const fred_val *val);
+
+/** Returns whether the value is a byte string.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_is_bytes(const fred_val *val);
+
+/** Returns whether the value is a tagged value.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_is_tag(const fred_val *val);
+
+/** Returns the text of a BIGINT, such as `18446744073709551616` or
+    `-9223372036854775809`. The text has no `_`, and an integer read with a base
+    prefix keeps it: `0x10000000000000000`. The length is `fred_get_len()`.
+    Returns NULL if `val` is NULL or type is not BIGINT. */
+fred_api_inline const char *fred_get_bigint(const fred_val *val);
+
+/** Returns the text of a date or a time, as it was read. The length is
+    `fred_get_len()`.
+    Returns NULL if `val` is NULL or type is not temporal. */
+fred_api_inline const char *fred_get_temporal_str(const fred_val *val);
+
+/** Get the fields of a date or a time.
+    Returns false if `val` or `out` is NULL, if type is not temporal, or if the
+    fraction of the second has digits beyond the nanosecond that are not 0;
+    `fred_get_temporal_str()` has all the digits. */
+fred_api bool fred_get_temporal(const fred_val *val, fred_temporal *out);
+
+/** Returns the data of a byte string. The length is `fred_get_len()`, and
+    there is a 0 after the last byte.
+    Returns NULL if `val` is NULL or type is not bytes. */
+fred_api_inline const uint8_t *fred_get_bytes(const fred_val *val);
+
+/** Returns the name of a tag, a string value.
+    Returns NULL if `val` is NULL or type is not tag. */
+fred_api_inline fred_val *fred_tag_get_name(const fred_val *val);
+
+/** Returns the metadata of a tag, an object.
+    Returns NULL if `val` is NULL, type is not tag, or there is no metadata. */
+fred_api_inline fred_val *fred_tag_get_meta(const fred_val *val);
+
+/** Returns the value of a tag; the value of `.a` is `null`.
+    Returns NULL if `val` is NULL or type is not tag. */
+fred_api_inline fred_val *fred_tag_get_val(const fred_val *val);
+
+/** Returns whether the value is a tag with this name.
+    The `name` should be a null-terminated UTF-8 string.
+    Returns false if `val` or `name` is NULL, or type is not tag. */
+fred_api_inline bool fred_tag_equals_name(const fred_val *val,
+                                              const char *name);
+
+/** Returns whether the value is an integer beyond 64 bits, kept as text.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_mut_is_bigint(const fred_mut_val *val);
+
+/** Returns whether the value is a date, a time or a date-time.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_mut_is_temporal(const fred_mut_val *val);
+
+/** Returns whether the value is a date, such as `2026-12-17`.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_mut_is_date(const fred_mut_val *val);
+
+/** Returns whether the value is a local time, such as `14:35:54.83`.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_mut_is_time(const fred_mut_val *val);
+
+/** Returns whether the value is a date-time without offset.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_mut_is_local_datetime(const fred_mut_val *val);
+
+/** Returns whether the value is a date-time with an offset.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_mut_is_offset_datetime(const fred_mut_val *val);
+
+/** Returns whether the value is a byte string.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_mut_is_bytes(const fred_mut_val *val);
+
+/** Returns whether the value is a tagged value.
+    Returns false if `val` is NULL. */
+fred_api_inline bool fred_mut_is_tag(const fred_mut_val *val);
+
+/** Returns the text of a BIGINT, such as `18446744073709551616` or
+    `-9223372036854775809`. The text has no `_`, and an integer read with a base
+    prefix keeps it: `0x10000000000000000`. The length is `fred_mut_get_len()`.
+    Returns NULL if `val` is NULL or type is not BIGINT. */
+fred_api_inline const char *fred_mut_get_bigint(const fred_mut_val *val);
+
+/** Returns the text of a date or a time, as it was read. The length is
+    `fred_mut_get_len()`.
+    Returns NULL if `val` is NULL or type is not temporal. */
+fred_api_inline const char *fred_mut_get_temporal_str(const fred_mut_val *val);
+
+/** Get the fields of a date or a time.
+    Returns false if `val` or `out` is NULL, if type is not temporal, or if the
+    fraction of the second has digits beyond the nanosecond that are not 0;
+    `fred_mut_get_temporal_str()` has all the digits. */
+fred_api bool fred_mut_get_temporal(const fred_mut_val *val,
+                                        fred_temporal *out);
+
+/** Returns the data of a byte string. The length is `fred_mut_get_len()`, and
+    there is a 0 after the last byte.
+    Returns NULL if `val` is NULL or type is not bytes. */
+fred_api_inline const uint8_t *fred_mut_get_bytes(const fred_mut_val *val);
+
+/** Returns the name of a tag, a string value.
+    Returns NULL if `val` is NULL or type is not tag. */
+fred_api_inline fred_mut_val *fred_mut_tag_get_name(const fred_mut_val *val);
+
+/** Returns the metadata of a tag, an object.
+    Returns NULL if `val` is NULL, type is not tag, or there is no metadata. */
+fred_api_inline fred_mut_val *fred_mut_tag_get_meta(const fred_mut_val *val);
+
+/** Returns the value of a tag; the value of `.a` is `null`.
+    Returns NULL if `val` is NULL or type is not tag. */
+fred_api_inline fred_mut_val *fred_mut_tag_get_val(const fred_mut_val *val);
+
+/** Returns whether the value is a tag with this name.
+    The `name` should be a null-terminated UTF-8 string.
+    Returns false if `val` or `name` is NULL, or type is not tag. */
+fred_api_inline bool fred_mut_tag_equals_name(const fred_mut_val *val,
+                                                  const char *name);
+
+/** Creates and returns a BIGINT value, returns NULL on error.
+    The `str` should be a FRED integer without `_`: `-?[0-9]+`, or hexadecimal,
+    octal or binary digits after `0x`, `0o` or `0b`. The text is copied. An
+    integer that fits in 64 bits becomes a normal integer value. */
+fred_api fred_mut_val *fred_mut_bigint(fred_mut_doc *doc,
+                                             const char *str, size_t len);
+
+/** Creates and returns a date or a time from its fields, returns NULL on error
+    or if a field is out of range. */
+fred_api fred_mut_val *fred_mut_temporal(fred_mut_doc *doc,
+                                               const fred_temporal *tmp);
+
+/** Creates and returns a date or a time from its text, returns NULL on error or
+    if the text is not a FRED date or time. The text is copied, and can have any
+    number of digits in the fraction of the second. */
+fred_api fred_mut_val *fred_mut_temporal_strn(fred_mut_doc *doc,
+                                                    const char *str,
+                                                    size_t len);
+
+/** Creates and returns a byte string, returns NULL on error.
+    The `dat` may be NULL if `len` is 0.
+    @warning The data is not copied, you should keep it unmodified for the
+        lifetime of this document. */
+fred_api_inline fred_mut_val *fred_mut_bytes(fred_mut_doc *doc,
+                                                   const uint8_t *dat,
+                                                   size_t len);
+
+/** Creates and returns a byte string, returns NULL on error.
+    The data is copied and held by the document.
+    The `dat` may be NULL if `len` is 0. */
+fred_api_inline fred_mut_val *fred_mut_bytescpy(fred_mut_doc *doc,
+                                                      const uint8_t *dat,
+                                                      size_t len);
+
+/** Creates and returns a tag, returns NULL on error.
+    The `name` should be a null-terminated UTF-8 string. It is checked when the
+    tag is written, not here: it must be an identifier and not a keyword.
+    The tag takes `val`, which must not belong to a container. Pass NULL as
+    `val` for a tag without value, such as `.a`: the value is `null`.
+    @warning The name is not copied, you should keep it unmodified for the
+        lifetime of this document. */
+fred_api_inline fred_mut_val *fred_mut_tag(fred_mut_doc *doc,
+                                                 const char *name,
+                                                 fred_mut_val *val);
+
+/** Creates and returns a tag, returns NULL on error. Same as `fred_mut_tag()`,
+    but the name has a length, and it is copied and held by the document. */
+fred_api_inline fred_mut_val *fred_mut_tagncpy(fred_mut_doc *doc,
+                                                     const char *name,
+                                                     size_t len,
+                                                     fred_mut_val *val);
+
+/** Sets the metadata of a tag and returns true on success.
+    The tag takes `meta`, an object which must not belong to a container. An
+    empty object is the same as no metadata. NULL removes the metadata. */
+fred_api_inline bool fred_mut_tag_set_meta(fred_mut_val *tag,
+                                               fred_mut_val *meta);
+
+/** Sets the value of a tag and returns true on success.
+    The tag takes `val`, which must not belong to a container. */
+fred_api_inline bool fred_mut_tag_set_val(fred_mut_val *tag,
+                                              fred_mut_val *val);
 
 
 
@@ -5110,8 +5250,32 @@ fred_api_inline bool unsafe_fred_is_obj(const void *val) {
 }
 
 fred_api_inline bool unsafe_fred_is_ctn(const void *val) {
-    uint8_t mask = FRED_TYPE_ARR & FRED_TYPE_OBJ;
+    const uint8_t mask = 0x26;
+    const uint8_t patt = FRED_TYPE_ARR & FRED_TYPE_OBJ;
+    return (unsafe_fred_get_tag(val) & mask) == patt;
+}
+
+/* An array, an object or a tag: a value that holds other values. */
+fred_api_inline bool unsafe_fred_has_child(const void *val) {
+    const uint8_t mask = FRED_TYPE_ARR & FRED_TYPE_OBJ;
     return (unsafe_fred_get_tag(val) & mask) == mask;
+}
+
+fred_api_inline bool unsafe_fred_is_bigint(const void *val) {
+    const uint8_t patt = FRED_TYPE_NUM | FRED_SUBTYPE_BIGINT;
+    return unsafe_fred_get_tag(val) == patt;
+}
+
+fred_api_inline bool unsafe_fred_is_temporal(const void *val) {
+    return unsafe_fred_get_type(val) == FRED_TYPE_TEMPORAL;
+}
+
+fred_api_inline bool unsafe_fred_is_bytes(const void *val) {
+    return unsafe_fred_get_type(val) == FRED_TYPE_BYTES;
+}
+
+fred_api_inline bool unsafe_fred_is_tag(const void *val) {
+    return unsafe_fred_get_type(val) == FRED_TYPE_TAG;
 }
 
 fred_api_inline bool unsafe_fred_is_uint(const void *val) {
@@ -5176,6 +5340,9 @@ fred_api_inline double unsafe_fred_get_real(const void *val) {
     return ((const fred_val *)val)->uni.f64;
 }
 
+/* Round a BIGINT to double, infinity if it is too large. */
+fred_api double unsafe_fred_bigint_to_f64(const fred_val *val);
+
 fred_api_inline double unsafe_fred_get_num(const void *val) {
     uint8_t tag = unsafe_fred_get_tag(val);
     if (tag == (FRED_TYPE_NUM | FRED_SUBTYPE_REAL)) {
@@ -5184,6 +5351,8 @@ fred_api_inline double unsafe_fred_get_num(const void *val) {
         return (double)((const fred_val *)val)->uni.i64;
     } else if (tag == (FRED_TYPE_NUM | FRED_SUBTYPE_UINT)) {
         return unsafe_fred_u64_to_f64(((const fred_val *)val)->uni.u64);
+    } else if (tag == (FRED_TYPE_NUM | FRED_SUBTYPE_BIGINT)) {
+        return unsafe_fred_bigint_to_f64((const fred_val *)val);
     }
     return 0.0;
 }
@@ -5201,7 +5370,7 @@ fred_api_inline fred_val *unsafe_fred_get_first(const fred_val *ctn) {
 }
 
 fred_api_inline fred_val *unsafe_fred_get_next(const fred_val *val) {
-    bool is_ctn = unsafe_fred_is_ctn(val);
+    bool is_ctn = unsafe_fred_has_child(val);
     size_t ctn_ofs = val->uni.ofs;
     size_t ofs = (is_ctn ? ctn_ofs : sizeof(fred_val));
     uint8_t *ptr = fred_constcast(uint8_t *)val;
@@ -5446,6 +5615,13 @@ fred_api_inline const char *fred_get_type_desc(const fred_val *val) {
         case FRED_TYPE_NUM  | FRED_SUBTYPE_UINT:  return "uint";
         case FRED_TYPE_NUM  | FRED_SUBTYPE_SINT:  return "sint";
         case FRED_TYPE_NUM  | FRED_SUBTYPE_REAL:  return "real";
+        case FRED_TYPE_NUM  | FRED_SUBTYPE_BIGINT: return "bigint";
+        case FRED_TYPE_TEMPORAL | FRED_SUBTYPE_DATE: return "date";
+        case FRED_TYPE_TEMPORAL | FRED_SUBTYPE_TIME: return "time";
+        case FRED_TYPE_TEMPORAL | FRED_SUBTYPE_LOCAL: return "datetime";
+        case FRED_TYPE_TEMPORAL | FRED_SUBTYPE_OFFSET: return "datetime";
+        case FRED_TYPE_BYTES | FRED_SUBTYPE_NONE: return "bytes";
+        case FRED_TYPE_TAG  | FRED_SUBTYPE_NONE:  return "tag";
         default:                                      return "unknown";
     }
 }
@@ -5515,56 +5691,56 @@ fred_api_inline bool fred_equals(const fred_val *lhs,
 
 fred_api_inline bool fred_set_raw(fred_val *val,
                                       const char *raw, size_t len) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     if (fred_unlikely(!raw)) return false;
     unsafe_fred_set_raw(val, raw, len);
     return true;
 }
 
 fred_api_inline bool fred_set_null(fred_val *val) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     unsafe_fred_set_null(val);
     return true;
 }
 
 fred_api_inline bool fred_set_bool(fred_val *val, bool num) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     unsafe_fred_set_bool(val, num);
     return true;
 }
 
 fred_api_inline bool fred_set_uint(fred_val *val, uint64_t num) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     unsafe_fred_set_uint(val, num);
     return true;
 }
 
 fred_api_inline bool fred_set_sint(fred_val *val, int64_t num) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     unsafe_fred_set_sint(val, num);
     return true;
 }
 
 fred_api_inline bool fred_set_int(fred_val *val, int64_t num) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     unsafe_fred_set_sint(val, num);
     return true;
 }
 
 fred_api_inline bool fred_set_float(fred_val *val, float num) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     unsafe_fred_set_float(val, num);
     return true;
 }
 
 fred_api_inline bool fred_set_double(fred_val *val, double num) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     unsafe_fred_set_double(val, num);
     return true;
 }
 
 fred_api_inline bool fred_set_real(fred_val *val, double num) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     unsafe_fred_set_real(val, num);
     return true;
 }
@@ -5582,7 +5758,7 @@ fred_api_inline bool fred_set_fp_to_float(fred_val *val, bool flt) {
 }
 
 fred_api_inline bool fred_set_str(fred_val *val, const char *str) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     if (fred_unlikely(!str)) return false;
     unsafe_fred_set_str(val, str);
     return true;
@@ -5590,7 +5766,7 @@ fred_api_inline bool fred_set_str(fred_val *val, const char *str) {
 
 fred_api_inline bool fred_set_strn(fred_val *val,
                                        const char *str, size_t len) {
-    if (fred_unlikely(!val || unsafe_fred_is_ctn(val))) return false;
+    if (fred_unlikely(!val || unsafe_fred_has_child(val))) return false;
     if (fred_unlikely(!str)) return false;
     unsafe_fred_set_strn(val, str, len);
     return true;
@@ -5713,10 +5889,12 @@ fred_api_inline fred_val *fred_obj_getn(const fred_val *obj,
     if (fred_likely(fred_is_obj(obj) && _key)) {
         size_t len = unsafe_fred_get_len(obj);
         fred_val *key = unsafe_fred_get_first(obj);
+        fred_val *val = NULL; /* the last member with a key wins */
         while (len-- > 0) {
-            if (unsafe_fred_equals_strn(key, _key, key_len)) return key + 1;
+            if (unsafe_fred_equals_strn(key, _key, key_len)) val = key + 1;
             key = unsafe_fred_get_next(key + 1);
         }
+        return val;
     }
     return NULL;
 }
@@ -6992,10 +7170,12 @@ fred_api_inline fred_mut_val *fred_mut_obj_getn(const fred_mut_val *obj,
     size_t len = fred_mut_obj_size(obj);
     if (fred_likely(len && _key)) {
         fred_mut_val *key = ((fred_mut_val *)obj->uni.ptr)->next->next;
+        fred_mut_val *val = NULL; /* the last member with a key wins */
         while (len-- > 0) {
-            if (unsafe_fred_equals_strn(key, _key, key_len)) return key->next;
+            if (unsafe_fred_equals_strn(key, _key, key_len)) val = key->next;
             key = key->next->next;
         }
+        return val;
     }
     return NULL;
 }
@@ -7597,6 +7777,229 @@ fred_api_inline bool fred_mut_obj_rename_keyn(fred_mut_doc *doc,
         }
     }
     return cpy_key != NULL;
+}
+
+
+
+/*==============================================================================
+ * MARK: - FRED Value API (Implementation)
+ *============================================================================*/
+
+fred_api_inline bool fred_is_bigint(const fred_val *val) {
+    return val ? unsafe_fred_is_bigint(val) : false;
+}
+
+fred_api_inline bool fred_is_temporal(const fred_val *val) {
+    return val ? unsafe_fred_is_temporal(val) : false;
+}
+
+fred_api_inline bool fred_is_date(const fred_val *val) {
+    return val && unsafe_fred_get_tag(val) ==
+           (FRED_TYPE_TEMPORAL | FRED_SUBTYPE_DATE);
+}
+
+fred_api_inline bool fred_is_time(const fred_val *val) {
+    return val && unsafe_fred_get_tag(val) ==
+           (FRED_TYPE_TEMPORAL | FRED_SUBTYPE_TIME);
+}
+
+fred_api_inline bool fred_is_local_datetime(const fred_val *val) {
+    return val && unsafe_fred_get_tag(val) ==
+           (FRED_TYPE_TEMPORAL | FRED_SUBTYPE_LOCAL);
+}
+
+fred_api_inline bool fred_is_offset_datetime(const fred_val *val) {
+    return val && unsafe_fred_get_tag(val) ==
+           (FRED_TYPE_TEMPORAL | FRED_SUBTYPE_OFFSET);
+}
+
+fred_api_inline bool fred_is_bytes(const fred_val *val) {
+    return val ? unsafe_fred_is_bytes(val) : false;
+}
+
+fred_api_inline bool fred_is_tag(const fred_val *val) {
+    return val ? unsafe_fred_is_tag(val) : false;
+}
+
+fred_api_inline const char *fred_get_bigint(const fred_val *val) {
+    return fred_is_bigint(val) ? val->uni.str : NULL;
+}
+
+fred_api_inline const char *fred_get_temporal_str(const fred_val *val) {
+    return fred_is_temporal(val) ? val->uni.str : NULL;
+}
+
+fred_api_inline const uint8_t *fred_get_bytes(const fred_val *val) {
+    return fred_is_bytes(val) ?
+        (const uint8_t *)(const void *)val->uni.str : NULL;
+}
+
+fred_api_inline fred_val *fred_tag_get_name(const fred_val *val) {
+    return fred_is_tag(val) ? unsafe_fred_get_first(val) : NULL;
+}
+
+fred_api_inline fred_val *fred_tag_get_meta(const fred_val *val) {
+    if (!fred_is_tag(val) || unsafe_fred_get_len(val) < 3) return NULL;
+    return unsafe_fred_get_first(val) + 1;
+}
+
+fred_api_inline fred_val *fred_tag_get_val(const fred_val *val) {
+    if (!fred_is_tag(val)) return NULL;
+    if (unsafe_fred_get_len(val) < 3) return unsafe_fred_get_first(val) + 1;
+    return unsafe_fred_get_next(unsafe_fred_get_first(val) + 1);
+}
+
+fred_api_inline bool fred_tag_equals_name(const fred_val *val,
+                                                 const char *name) {
+    return fred_equals_str(fred_tag_get_name(val), name);
+}
+
+fred_api_inline bool fred_mut_is_bigint(const fred_mut_val *val) {
+    return val ? unsafe_fred_is_bigint(val) : false;
+}
+
+fred_api_inline bool fred_mut_is_temporal(const fred_mut_val *val) {
+    return val ? unsafe_fred_is_temporal(val) : false;
+}
+
+fred_api_inline bool fred_mut_is_date(const fred_mut_val *val) {
+    return val && unsafe_fred_get_tag(val) ==
+           (FRED_TYPE_TEMPORAL | FRED_SUBTYPE_DATE);
+}
+
+fred_api_inline bool fred_mut_is_time(const fred_mut_val *val) {
+    return val && unsafe_fred_get_tag(val) ==
+           (FRED_TYPE_TEMPORAL | FRED_SUBTYPE_TIME);
+}
+
+fred_api_inline bool fred_mut_is_local_datetime(const fred_mut_val *val) {
+    return val && unsafe_fred_get_tag(val) ==
+           (FRED_TYPE_TEMPORAL | FRED_SUBTYPE_LOCAL);
+}
+
+fred_api_inline bool fred_mut_is_offset_datetime(const fred_mut_val *val) {
+    return val && unsafe_fred_get_tag(val) ==
+           (FRED_TYPE_TEMPORAL | FRED_SUBTYPE_OFFSET);
+}
+
+fred_api_inline bool fred_mut_is_bytes(const fred_mut_val *val) {
+    return val ? unsafe_fred_is_bytes(val) : false;
+}
+
+fred_api_inline bool fred_mut_is_tag(const fred_mut_val *val) {
+    return val ? unsafe_fred_is_tag(val) : false;
+}
+
+fred_api_inline const char *fred_mut_get_bigint(const fred_mut_val *val) {
+    return fred_mut_is_bigint(val) ? val->uni.str : NULL;
+}
+
+fred_api_inline const char *fred_mut_get_temporal_str(const fred_mut_val *val) {
+    return fred_mut_is_temporal(val) ? val->uni.str : NULL;
+}
+
+fred_api_inline const uint8_t *fred_mut_get_bytes(const fred_mut_val *val) {
+    return fred_mut_is_bytes(val) ?
+        (const uint8_t *)(const void *)val->uni.str : NULL;
+}
+
+fred_api_inline fred_mut_val *fred_mut_tag_get_name(
+    const fred_mut_val *val) {
+    return fred_mut_is_tag(val) ? ((fred_mut_val *)val->uni.ptr)->next : NULL;
+}
+
+fred_api_inline fred_mut_val *fred_mut_tag_get_meta(
+    const fred_mut_val *val) {
+    if (!fred_mut_is_tag(val) || unsafe_fred_get_len(val) < 3) return NULL;
+    return ((fred_mut_val *)val->uni.ptr)->next->next;
+}
+
+fred_api_inline fred_mut_val *fred_mut_tag_get_val(const fred_mut_val *val) {
+    return fred_mut_is_tag(val) ? (fred_mut_val *)val->uni.ptr : NULL;
+}
+
+fred_api_inline bool fred_mut_tag_equals_name(const fred_mut_val *val,
+                                                 const char *name) {
+    return fred_mut_equals_str(fred_mut_tag_get_name(val), name);
+}
+
+fred_api_inline fred_mut_val *fred_mut_bytes(fred_mut_doc *doc,
+                                                   const uint8_t *dat,
+                                                   size_t len) {
+    fred_mut_val *val;
+    if (fred_unlikely(!doc || (!dat && len))) return NULL;
+    val = unsafe_fred_mut_val(doc, 1);
+    if (fred_unlikely(!val)) return NULL;
+    unsafe_fred_set_tag(val, FRED_TYPE_BYTES, FRED_SUBTYPE_NONE, len);
+    val->uni.str = dat ? (const char *)(const void *)dat : "";
+    return val;
+}
+
+fred_api_inline fred_mut_val *fred_mut_bytescpy(fred_mut_doc *doc,
+                                                      const uint8_t *dat,
+                                                      size_t len) {
+    fred_mut_val *val = fred_mut_bytes(doc, dat, len);
+    if (fred_unlikely(!val)) return NULL;
+    val->uni.str = unsafe_fred_mut_strncpy(doc, val->uni.str, len);
+    return val->uni.str ? val : NULL;
+}
+
+fred_api_inline fred_mut_val *fred_mut_tag(fred_mut_doc *doc,
+                                                 const char *name,
+                                                 fred_mut_val *val) {
+    fred_mut_val *tag;
+    if (fred_unlikely(!doc || !name)) return NULL;
+    if (!val) val = fred_mut_null(doc);
+    if (fred_unlikely(!val)) return NULL;
+    tag = unsafe_fred_mut_val(doc, 2);
+    if (fred_unlikely(!tag)) return NULL;
+    unsafe_fred_set_tag(tag, FRED_TYPE_TAG, FRED_SUBTYPE_NONE, 2);
+    unsafe_fred_set_str(tag + 1, name);
+    tag->uni.ptr = val;
+    tag[1].next = val;
+    val->next = tag + 1;
+    return tag;
+}
+
+fred_api_inline fred_mut_val *fred_mut_tagncpy(fred_mut_doc *doc,
+                                                     const char *name,
+                                                     size_t len,
+                                                     fred_mut_val *val) {
+    fred_mut_val *tag;
+    const char *cpy;
+    if (fred_unlikely(!doc || !name)) return NULL;
+    cpy = unsafe_fred_mut_strncpy(doc, name, len);
+    if (fred_unlikely(!cpy)) return NULL;
+    tag = fred_mut_tag(doc, "", val);
+    if (fred_unlikely(!tag)) return NULL;
+    unsafe_fred_set_strn(tag + 1, cpy, len);
+    return tag;
+}
+
+fred_api_inline bool fred_mut_tag_set_meta(fred_mut_val *tag,
+                                               fred_mut_val *meta) {
+    fred_mut_val *name, *val;
+    if (fred_unlikely(!fred_mut_is_tag(tag))) return false;
+    if (fred_unlikely(meta && !fred_mut_is_obj(meta))) return false;
+    val = (fred_mut_val *)tag->uni.ptr;
+    name = val->next;
+    name->next = meta ? meta : val;
+    if (meta) meta->next = val;
+    unsafe_fred_set_len(tag, meta ? 3 : 2);
+    return true;
+}
+
+fred_api_inline bool fred_mut_tag_set_val(fred_mut_val *tag,
+                                              fred_mut_val *val) {
+    fred_mut_val *old, *prev;
+    if (fred_unlikely(!fred_mut_is_tag(tag) || !val)) return false;
+    old = (fred_mut_val *)tag->uni.ptr;
+    prev = old->next;
+    if (unsafe_fred_get_len(tag) > 2) prev = prev->next;
+    val->next = old->next;
+    prev->next = val;
+    tag->uni.ptr = val;
+    return true;
 }
 
 
@@ -8361,86 +8764,6 @@ fred_api_inline bool fred_ptr_get_str(
 }
 
 
-
-/*==============================================================================
- * MARK: - Deprecated
- *============================================================================*/
-
-/** @deprecated renamed to `fred_doc_ptr_get` */
-fred_deprecated("renamed to fred_doc_ptr_get")
-fred_api_inline fred_val *fred_doc_get_pointer(fred_doc *doc,
-                                                     const char *ptr) {
-    return fred_doc_ptr_get(doc, ptr);
-}
-
-/** @deprecated renamed to `fred_doc_ptr_getn` */
-fred_deprecated("renamed to fred_doc_ptr_getn")
-fred_api_inline fred_val *fred_doc_get_pointern(fred_doc *doc,
-                                                      const char *ptr,
-                                                      size_t len) {
-    return fred_doc_ptr_getn(doc, ptr, len);
-}
-
-/** @deprecated renamed to `fred_mut_doc_ptr_get` */
-fred_deprecated("renamed to fred_mut_doc_ptr_get")
-fred_api_inline fred_mut_val *fred_mut_doc_get_pointer(
-    fred_mut_doc *doc, const char *ptr) {
-    return fred_mut_doc_ptr_get(doc, ptr);
-}
-
-/** @deprecated renamed to `fred_mut_doc_ptr_getn` */
-fred_deprecated("renamed to fred_mut_doc_ptr_getn")
-fred_api_inline fred_mut_val *fred_mut_doc_get_pointern(
-    fred_mut_doc *doc, const char *ptr, size_t len) {
-    return fred_mut_doc_ptr_getn(doc, ptr, len);
-}
-
-/** @deprecated renamed to `fred_ptr_get` */
-fred_deprecated("renamed to fred_ptr_get")
-fred_api_inline fred_val *fred_get_pointer(fred_val *val,
-                                                 const char *ptr) {
-    return fred_ptr_get(val, ptr);
-}
-
-/** @deprecated renamed to `fred_ptr_getn` */
-fred_deprecated("renamed to fred_ptr_getn")
-fred_api_inline fred_val *fred_get_pointern(fred_val *val,
-                                                  const char *ptr,
-                                                  size_t len) {
-    return fred_ptr_getn(val, ptr, len);
-}
-
-/** @deprecated renamed to `fred_mut_ptr_get` */
-fred_deprecated("renamed to fred_mut_ptr_get")
-fred_api_inline fred_mut_val *fred_mut_get_pointer(fred_mut_val *val,
-                                                         const char *ptr) {
-    return fred_mut_ptr_get(val, ptr);
-}
-
-/** @deprecated renamed to `fred_mut_ptr_getn` */
-fred_deprecated("renamed to fred_mut_ptr_getn")
-fred_api_inline fred_mut_val *fred_mut_get_pointern(fred_mut_val *val,
-                                                          const char *ptr,
-                                                          size_t len) {
-    return fred_mut_ptr_getn(val, ptr, len);
-}
-
-/** @deprecated renamed to `fred_mut_ptr_getn` */
-fred_deprecated("renamed to unsafe_fred_ptr_getn")
-fred_api_inline fred_val *unsafe_fred_get_pointer(fred_val *val,
-                                                        const char *ptr,
-                                                        size_t len) {
-    fred_ptr_err err;
-    return unsafe_fred_ptr_getx(val, ptr, len, &err);
-}
-
-/** @deprecated renamed to `unsafe_fred_mut_ptr_getx` */
-fred_deprecated("renamed to unsafe_fred_mut_ptr_getx")
-fred_api_inline fred_mut_val *unsafe_fred_mut_get_pointer(
-    fred_mut_val *val, const char *ptr, size_t len) {
-    fred_ptr_err err;
-    return unsafe_fred_mut_ptr_getx(val, ptr, len, NULL, &err);
-}
 
 #endif /* FRED_DISABLE_UTILS */
 

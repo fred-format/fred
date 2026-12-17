@@ -201,11 +201,11 @@ static void test_spec(void) {
     });
     
     // A.13.  Invalid JSON Patch Document
-    // Note:  fred allows duplicate keys, here only the first "op" is taken
+    // Note:  fred allows duplicate keys, here only the last "op" is taken
     test_patch((patch_data){
         .src = "{\"foo\":\"bar\"}",
         .patch = "["
-            "{\"op\":\"add\",\"path\":\"/baz\",\"value\":\"qux\",\"op\":\"remove\"}"
+            "{\"op\":\"remove\",\"path\":\"/baz\",\"value\":\"qux\",\"op\":\"add\"}"
         "]",
         .dst = "{\"foo\":\"bar\",\"baz\":\"qux\"}",
     });

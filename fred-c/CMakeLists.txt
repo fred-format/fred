@@ -1,9 +1,10 @@
 # Copyright (C) 2019 Yaoyuan <ibireme@gmail.com>.
 # Released under the MIT License:
 # https://github.com/ibireme/yyjson/blob/master/LICENSE
+# Changed for FRED.
 
 cmake_minimum_required(VERSION 3.5...3.31)
-project(fred VERSION 0.13.0 LANGUAGES C)
+project(fred VERSION 0.1.0 LANGUAGES C)
 set(FRED_SOVERSION 0)
 
 
@@ -20,17 +21,14 @@ endif()
 
 
 # ------------------------------------------------------------------------------
-# Build Options for tests and docs
+# Build options for tests
 option(FRED_BUILD_TESTS "Build all tests" OFF)
-option(FRED_BUILD_FUZZER "Build fuzzer" OFF)
-option(FRED_BUILD_MISC "Build misc" OFF)
-option(FRED_BUILD_DOC "Build documentation with doxygen" OFF)
 option(FRED_ENABLE_COVERAGE "Enable code coverage for tests" OFF)
 option(FRED_ENABLE_VALGRIND "Enable valgrind memory checker for tests" OFF)
 option(FRED_ENABLE_FASTMATH "Enable fast-math for tests" OFF)
 option(FRED_FORCE_32_BIT "Force 32-bit for tests" OFF)
 option(FRED_INSTALL "Generate installation target" ON)
-set(FRED_SANITIZER "" CACHE STRING "Sanitizer for tests: address, undefined, memory")
+set(FRED_SANITIZER "" CACHE STRING "Sanitizer for tests: address (with undefined), undefined, memory")
 set_property(CACHE FRED_SANITIZER PROPERTY STRINGS "" address undefined memory)
 
 
@@ -39,16 +37,15 @@ set_property(CACHE FRED_SANITIZER PROPERTY STRINGS "" address undefined memory)
 # Compilation options, see fred.h for more explanation
 option(FRED_DISABLE_READER "Disable JSON reader" OFF)
 option(FRED_DISABLE_WRITER "Disable JSON writer" OFF)
-option(FRED_DISABLE_INCR_READER "Disable incremental reader" OFF)
 option(FRED_DISABLE_FILE "Disable file/fp read and write APIs" OFF)
 option(FRED_DISABLE_UTILS "Disable JSON Pointer, JSON Patch, JSON Merge Patch" OFF)
 option(FRED_DISABLE_FAST_FP_CONV "Disable custom floating-point number conversion" OFF)
-option(FRED_DISABLE_NON_STANDARD "Disable non-standard JSON support" OFF)
-option(FRED_DISABLE_UTF8_VALIDATION "Disable UTF-8 validation" OFF)
 option(FRED_DISABLE_UNALIGNED_MEMORY_ACCESS "Disable unaligned memory access explicit" OFF)
 option(FRED_FREESTANDING "Build without libc (freestanding)" OFF)
-option(FRED_READER_DEPTH_LIMIT "Set a depth limit for reading nested objects/arrays, 0 for unlimited" 0)
-option(FRED_WRITER_DEPTH_LIMIT "Set a depth limit for writing nested objects/arrays, 0 for unlimited" 0)
+set(FRED_READER_DEPTH_LIMIT 1024 CACHE STRING
+    "Depth limit for reading arrays, objects, tags and metadata, 0 for unlimited")
+set(FRED_WRITER_DEPTH_LIMIT 0 CACHE STRING
+    "Depth limit for writing arrays, objects, tags and metadata, 0 for unlimited")
 
 
 # ------------------------------------------------------------------------------
@@ -63,9 +60,6 @@ endif()
 if(FRED_DISABLE_WRITER)
     target_compile_definitions(fred PUBLIC FRED_DISABLE_WRITER)
 endif()
-if(FRED_DISABLE_INCR_READER)
-    target_compile_definitions(fred PUBLIC FRED_DISABLE_INCR_READER)
-endif()
 if(FRED_DISABLE_FILE)
     target_compile_definitions(fred PUBLIC FRED_DISABLE_FILE)
 endif()
@@ -75,31 +69,19 @@ endif()
 if(FRED_DISABLE_FAST_FP_CONV)
     target_compile_definitions(fred PUBLIC FRED_DISABLE_FAST_FP_CONV)
 endif()
-if(FRED_DISABLE_NON_STANDARD)
-    target_compile_definitions(fred PUBLIC FRED_DISABLE_NON_STANDARD)
-endif()
-if(FRED_DISABLE_UTF8_VALIDATION)
-    target_compile_definitions(fred PUBLIC FRED_DISABLE_UTF8_VALIDATION)
-endif()
 if(FRED_DISABLE_UNALIGNED_MEMORY_ACCESS)
     target_compile_definitions(fred PUBLIC FRED_DISABLE_UNALIGNED_MEMORY_ACCESS)
 endif()
 if(FRED_FREESTANDING)
     target_compile_definitions(fred PUBLIC FRED_FREESTANDING)
 endif()
-if(FRED_READER_DEPTH_LIMIT GREATER 0)
-    target_compile_definitions(fred PUBLIC FRED_READER_DEPTH_LIMIT=${FRED_READER_DEPTH_LIMIT})
-endif()
-if(FRED_WRITER_DEPTH_LIMIT GREATER 0)
-    target_compile_definitions(fred PUBLIC FRED_WRITER_DEPTH_LIMIT=${FRED_WRITER_DEPTH_LIMIT})
-endif()
-
+target_compile_definitions(fred PUBLIC
+    FRED_READER_DEPTH_LIMIT=${FRED_READER_DEPTH_LIMIT}
+    FRED_WRITER_DEPTH_LIMIT=${FRED_WRITER_DEPTH_LIMIT})
 
 
 # ------------------------------------------------------------------------------
 # Project Configuration
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-
 # Enable C++ for tests
 if(FRED_BUILD_TESTS)
     include(CheckLanguage)
@@ -109,26 +91,7 @@ if(FRED_BUILD_TESTS)
     endif()
 endif()
 
-if(XCODE)
-    # Flag string for Xcode property
-    include(XcodeProperty)
-    set(FRED_FLAGS "-Wall -Wextra -Werror -pedantic -pedantic-errors")
-    if(FRED_ENABLE_FASTMATH)
-        set(FRED_FLAGS "${FRED_FLAGS} -ffast-math")
-    endif()
-    
-    set_default_xcode_property(fred)
-    set_xcode_deployment_version(fred "10.13" "12.0" "12.0" "4.0")
-
-    set_xcode_property(fred GCC_C_LANGUAGE_STANDARD "c89")
-    set_xcode_property(fred CLANG_CXX_LANGUAGE_STANDARD "c++98")
-    
-    set_xcode_property(fred OTHER_CFLAGS[variant=Debug] ${FRED_FLAGS})
-    set_xcode_property(fred OTHER_CFLAGS[variant=MinSizeRel] ${FRED_FLAGS})
-    set_xcode_property(fred OTHER_CFLAGS[variant=RelWithDebInfo] ${FRED_FLAGS})
-    set_xcode_property(fred OTHER_CFLAGS[variant=Release] ${FRED_FLAGS})
-    
-elseif(MSVC)
+if(MSVC)
     # Flag list for MSVC
     set(FRED_FLAGS "/utf-8")
     if(FRED_ENABLE_FASTMATH)
@@ -190,10 +153,16 @@ if (FRED_INSTALL)
             FILE fred-config.cmake
             NAMESPACE fred::
             DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/fred")
+    include(CMakePackageConfigHelpers)
+    write_basic_package_version_file(
+            "${CMAKE_CURRENT_BINARY_DIR}/fred-config-version.cmake"
+            COMPATIBILITY SameMinorVersion)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/fred-config-version.cmake"
+            DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/fred")
     install(FILES src/fred.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 
-    configure_file(fred.pc.in ${CMAKE_BINARY_DIR}/fred.pc @ONLY)
-    install(FILES ${CMAKE_BINARY_DIR}/fred.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+    configure_file(fred.pc.in ${CMAKE_CURRENT_BINARY_DIR}/fred.pc @ONLY)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/fred.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
 endif()
 
 
@@ -203,193 +172,129 @@ endif()
 if(FRED_BUILD_TESTS)
     enable_testing()
 
-    if(XCODE)
-        # Config XCTest
-        find_package(XCTest REQUIRED)
-        set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO")
-        set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED "NO")
-        set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "")
-        set(FRED_TEST_DATA ${CMAKE_CURRENT_SOURCE_DIR}/test/data)
-        
-        # CMake 4.0+ requires CMAKE_OSX_SYSROOT to be set manually
-        if(NOT CMAKE_OSX_SYSROOT OR CMAKE_OSX_SYSROOT STREQUAL "")
-            execute_process(
-                COMMAND xcrun --sdk macosx --show-sdk-path
-                OUTPUT_VARIABLE MACOSX_SYSROOT
-                OUTPUT_STRIP_TRAILING_WHITESPACE
+    # Check valgrind command
+    if (FRED_ENABLE_VALGRIND)
+        find_program(MEMORYCHECK_COMMAND valgrind)
+        if ("${MEMORYCHECK_COMMAND}" MATCHES "MEMORYCHECK_COMMAND-NOTFOUND")
+            message(FATAL_ERROR "Valgrind not found")
+        else()
+            message(STATUS "Valgrind found: ${MEMORYCHECK_COMMAND}")
+            set(MEMORYCHECK_COMMAND_OPTIONS
+                --tool=memcheck
+                --leak-check=full
+                --show-leak-kinds=all
+                --trace-children=yes
+                --error-exitcode=1
             )
-            set(CMAKE_OSX_SYSROOT "${MACOSX_SYSROOT}")
         endif()
-
-        # Add all test cases to XCTest: c files prefixed with 'test_'
-        file(GLOB FRED_TEST_SOURCE
-            "test/test_*.c"
-        )
-        set(FRED_TEST_LINES "")
-        foreach(SRC_FILE ${FRED_TEST_SOURCE})
-            string(REGEX REPLACE "(^.*/|\\.[^.]*$)" "" SRC_NAME ${SRC_FILE})
-            set(FRED_TEST_LINES "${FRED_TEST_LINES}- (void)${SRC_NAME} {\n")
-            set(FRED_TEST_LINES "${FRED_TEST_LINES}    extern void ${SRC_NAME}(void);\n")
-            set(FRED_TEST_LINES "${FRED_TEST_LINES}    ${SRC_NAME}();\n")
-            set(FRED_TEST_LINES "${FRED_TEST_LINES}}\n\n")
-        endforeach()
-        configure_file(
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/xctest/yy_xctest.m.in"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/xctest/yy_xctest.m"
-            @ONLY
-        )
-        unset(FRED_TEST_LINES)
-        
-        # Add source files and search path to XCTest
-        file(GLOB FRED_TEST_SOURCE
-            "test/test_*.c"
-            "test/util/*.h"
-            "test/util/*.c"
-            "test/xctest/*"
-        )
-        xctest_add_bundle(fred_tests fred
-            ${FRED_TEST_SOURCE}
-            ${FRED_TEST_DATA}
-        )
-        set_target_properties(fred_tests PROPERTIES
-            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/test/xctest/Info.plist
-            RESOURCE ${FRED_TEST_DATA}
-        )
-        target_include_directories(fred_tests PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}/test/util
-            ${CMAKE_CURRENT_SOURCE_DIR}/test/xctest
-        )
-        xctest_add_test(XCTest.fred fred_tests)
-        
-        set_default_xcode_property(fred_tests)
-        set_xcode_deployment_version(fred_tests "10.13" "12.0" "12.0" "4.0")
-        
-    else()
-        # Check valgrind command
-        if (FRED_ENABLE_VALGRIND)
-            find_program(MEMORYCHECK_COMMAND valgrind)
-            if ("${MEMORYCHECK_COMMAND}" MATCHES "MEMORYCHECK_COMMAND-NOTFOUND")
-                message(FATAL_ERROR "Valgrind not found")
-            else()
-                message(STATUS "Valgrind found: ${MEMORYCHECK_COMMAND}")
-                set(MEMORYCHECK_COMMAND_OPTIONS
-                    --tool=memcheck
-                    --leak-check=full
-                    --show-leak-kinds=all
-                    --trace-children=yes
-                    --error-exitcode=1
-                )
-            endif()
-        endif()
-        
-        # Copy test data
-        file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/test/data" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
-        
-        # Add dependency
-        add_library(fred_test_utils
-            test/util/yy_test_utils.c
-            test/util/goo_double_conv.c
-        )
-        target_include_directories(fred_test_utils PUBLIC test/util)
-        target_compile_definitions(fred_test_utils PUBLIC
-            FRED_TEST_DATA_PATH="${CMAKE_CURRENT_BINARY_DIR}")
-        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-            target_compile_options(fred_test_utils PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=c99>)
-        endif()
-        
-        # Add all test cases: c files prefixed with 'test_'
-        file(GLOB FRED_TEST_SOURCE
-            "test/test_*.c"
-        )
-        foreach(SRC_FILE ${FRED_TEST_SOURCE})
-            string(REGEX REPLACE "(^.*/|\\.[^.]*$)" "" SRC_NAME ${SRC_FILE})
-            add_executable(${SRC_NAME} ${SRC_FILE})
-            target_link_libraries(${SRC_NAME} PRIVATE fred fred_test_utils)
-            
-            if(MSVC)
-                target_compile_options(${SRC_NAME} PRIVATE $<$<C_COMPILER_ID:MSVC>:/utf-8>)
-                target_compile_options(${SRC_NAME} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-            endif()
-            
-            if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-                target_compile_options(${SRC_NAME} PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=c99>)
-            endif()
-            
-            if(MEMORYCHECK_COMMAND)
-                add_test(NAME ${SRC_NAME}
-                         COMMAND "${MEMORYCHECK_COMMAND}" ${MEMORYCHECK_COMMAND_OPTIONS} "${CMAKE_CURRENT_BINARY_DIR}/${SRC_NAME}")
-            else()
-                add_test(${SRC_NAME} ${SRC_NAME})
-            endif()
-            
-            set_tests_properties(${SRC_NAME} PROPERTIES TIMEOUT 600)
-            message(STATUS "Add test: ${SRC_NAME}")
-        endforeach()
-        
-        # Add code coverage and sanitize
-        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-            if (FRED_ENABLE_COVERAGE)
-                if(CMAKE_C_COMPILER_ID MATCHES "Clang")
-                    set(COVERAGE_FLAGS -fprofile-instr-generate -fcoverage-mapping)
-                else()
-                    set(COVERAGE_FLAGS --coverage)
-                endif()
-                target_compile_options(fred PRIVATE ${COVERAGE_FLAGS})
-                target_link_options(fred INTERFACE ${COVERAGE_FLAGS})
-                foreach(SRC_FILE ${FRED_TEST_SOURCE})
-                    string(REGEX REPLACE "(^.*/|\\.[^.]*$)" "" SRC_NAME ${SRC_FILE})
-                    target_compile_options(${SRC_NAME} PRIVATE ${COVERAGE_FLAGS})
-                endforeach()
-            endif()
-            set(SANITIZE_FLAGS)
-            set(SANITIZE_LINK_FLAGS)
-
-            string(TOLOWER "${FRED_SANITIZER}" FRED_SANITIZER_LOWER)
-            if (FRED_SANITIZER_LOWER STREQUAL "")
-                # Sanitizer disabled.
-            elseif (FRED_SANITIZER_LOWER STREQUAL "address")
-                list(APPEND SANITIZE_FLAGS -fsanitize=address)
-                list(APPEND SANITIZE_LINK_FLAGS -fsanitize=address)
-                if (CMAKE_SYSTEM_NAME MATCHES "Linux")
-                    list(APPEND SANITIZE_FLAGS -fsanitize=leak)
-                    list(APPEND SANITIZE_LINK_FLAGS -fsanitize=leak)
-                endif()
-            elseif (FRED_SANITIZER_LOWER STREQUAL "undefined")
-                list(APPEND SANITIZE_FLAGS -fsanitize=undefined)
-                list(APPEND SANITIZE_LINK_FLAGS -fsanitize=undefined)
-            elseif (FRED_SANITIZER_LOWER STREQUAL "memory")
-                if (NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
-                    message(FATAL_ERROR "FRED_SANITIZER=memory requires Clang")
-                endif()
-                if (NOT CMAKE_SYSTEM_NAME MATCHES "Linux")
-                    message(FATAL_ERROR "FRED_SANITIZER=memory requires Linux")
-                endif()
-                list(APPEND SANITIZE_FLAGS -fsanitize=memory -fsanitize-memory-track-origins=2)
-                list(APPEND SANITIZE_LINK_FLAGS -fsanitize=memory -fsanitize-memory-track-origins=2)
-            else()
-                message(FATAL_ERROR "Invalid FRED_SANITIZER value: '${FRED_SANITIZER}'. Valid values: address, undefined, memory")
-            endif()
-
-            if (SANITIZE_FLAGS)
-                list(APPEND SANITIZE_FLAGS
-                    -fno-omit-frame-pointer
-                    -fno-optimize-sibling-calls
-                    -O1
-                    -g
-                )
-                target_compile_options(fred PRIVATE ${SANITIZE_FLAGS})
-                target_compile_options(fred_test_utils PRIVATE ${SANITIZE_FLAGS})
-                target_link_options(fred INTERFACE ${SANITIZE_LINK_FLAGS})
-                foreach(SRC_FILE ${FRED_TEST_SOURCE})
-                    string(REGEX REPLACE "(^.*/|\\.[^.]*$)" "" SRC_NAME ${SRC_FILE})
-                    target_compile_options(${SRC_NAME} PRIVATE ${SANITIZE_FLAGS})
-                endforeach()
-            endif()
-        endif()
-
     endif()
     
+    # The shared suites of the repository
+    set(FRED_TEST_SUITE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../test-suite" CACHE PATH
+        "Directory of the shared test suites")
+    if(NOT EXISTS "${FRED_TEST_SUITE_PATH}/fred/valid")
+        message(FATAL_ERROR "No test suites in ${FRED_TEST_SUITE_PATH}")
+    endif()
     
+    # Add dependency
+    add_library(fred_test_utils
+        test/util/yy_test_utils.c
+        test/util/goo_double_conv.c
+    )
+    target_include_directories(fred_test_utils PUBLIC test/util)
+    target_compile_definitions(fred_test_utils PUBLIC
+        FRED_TEST_DATA_PATH="${CMAKE_CURRENT_SOURCE_DIR}/test"
+        FRED_TEST_SUITE_PATH="${FRED_TEST_SUITE_PATH}")
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(fred_test_utils PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=c99>)
+    endif()
+    
+    # Add all test cases: c files prefixed with 'test_'
+    file(GLOB FRED_TEST_SOURCE
+        "test/test_*.c"
+    )
+    foreach(SRC_FILE ${FRED_TEST_SOURCE})
+        string(REGEX REPLACE "(^.*/|\\.[^.]*$)" "" SRC_NAME ${SRC_FILE})
+        add_executable(${SRC_NAME} ${SRC_FILE})
+        target_link_libraries(${SRC_NAME} PRIVATE fred fred_test_utils)
+        
+        if(MSVC)
+            target_compile_options(${SRC_NAME} PRIVATE $<$<C_COMPILER_ID:MSVC>:/utf-8>)
+            target_compile_options(${SRC_NAME} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+        endif()
+        
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(${SRC_NAME} PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=c99>)
+        endif()
+        
+        if(MEMORYCHECK_COMMAND)
+            add_test(NAME ${SRC_NAME}
+                     COMMAND "${MEMORYCHECK_COMMAND}" ${MEMORYCHECK_COMMAND_OPTIONS} "${CMAKE_CURRENT_BINARY_DIR}/${SRC_NAME}")
+        else()
+            add_test(${SRC_NAME} ${SRC_NAME})
+        endif()
+        
+        set_tests_properties(${SRC_NAME} PROPERTIES TIMEOUT 600)
+        message(STATUS "Add test: ${SRC_NAME}")
+    endforeach()
+    
+    # Add code coverage and sanitize
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        if (FRED_ENABLE_COVERAGE)
+            if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+                set(COVERAGE_FLAGS -fprofile-instr-generate -fcoverage-mapping)
+            else()
+                set(COVERAGE_FLAGS --coverage)
+            endif()
+            target_compile_options(fred PRIVATE ${COVERAGE_FLAGS})
+            target_link_options(fred INTERFACE ${COVERAGE_FLAGS})
+            foreach(SRC_FILE ${FRED_TEST_SOURCE})
+                string(REGEX REPLACE "(^.*/|\\.[^.]*$)" "" SRC_NAME ${SRC_FILE})
+                target_compile_options(${SRC_NAME} PRIVATE ${COVERAGE_FLAGS})
+            endforeach()
+        endif()
+        set(SANITIZE_FLAGS)
+        set(SANITIZE_LINK_FLAGS)
+
+        string(TOLOWER "${FRED_SANITIZER}" FRED_SANITIZER_LOWER)
+        if (FRED_SANITIZER_LOWER STREQUAL "")
+            # Sanitizer disabled.
+        elseif (FRED_SANITIZER_LOWER STREQUAL "address")
+            list(APPEND SANITIZE_FLAGS -fsanitize=address,undefined -fno-sanitize-recover=all)
+            list(APPEND SANITIZE_LINK_FLAGS -fsanitize=address,undefined)
+        elseif (FRED_SANITIZER_LOWER STREQUAL "undefined")
+            list(APPEND SANITIZE_FLAGS -fsanitize=undefined -fno-sanitize-recover=all)
+            list(APPEND SANITIZE_LINK_FLAGS -fsanitize=undefined)
+        elseif (FRED_SANITIZER_LOWER STREQUAL "memory")
+            if (NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
+                message(FATAL_ERROR "FRED_SANITIZER=memory requires Clang")
+            endif()
+            if (NOT CMAKE_SYSTEM_NAME MATCHES "Linux")
+                message(FATAL_ERROR "FRED_SANITIZER=memory requires Linux")
+            endif()
+            list(APPEND SANITIZE_FLAGS -fsanitize=memory -fsanitize-memory-track-origins=2)
+            list(APPEND SANITIZE_LINK_FLAGS -fsanitize=memory -fsanitize-memory-track-origins=2)
+        else()
+            message(FATAL_ERROR "Invalid FRED_SANITIZER value: '${FRED_SANITIZER}'. Valid values: address, undefined, memory")
+        endif()
+
+        if (SANITIZE_FLAGS)
+            list(APPEND SANITIZE_FLAGS
+                -fno-omit-frame-pointer
+                -fno-optimize-sibling-calls
+                -O1
+                -g
+            )
+            target_compile_options(fred PRIVATE ${SANITIZE_FLAGS})
+            target_compile_options(fred_test_utils PRIVATE ${SANITIZE_FLAGS})
+            target_link_options(fred INTERFACE ${SANITIZE_LINK_FLAGS})
+            foreach(SRC_FILE ${FRED_TEST_SOURCE})
+                string(REGEX REPLACE "(^.*/|\\.[^.]*$)" "" SRC_NAME ${SRC_FILE})
+                target_compile_options(${SRC_NAME} PRIVATE ${SANITIZE_FLAGS})
+            endforeach()
+        endif()
+    endif()
+
     # Test compatibility
     if(MSVC)
         add_executable(test_compile_ansi_c test/compile_ansi.c)
@@ -538,76 +443,3 @@ if(FRED_BUILD_TESTS)
     
 endif()
 
-
-
-# ------------------------------------------------------------------------------
-# Fuzzing
-if (FRED_BUILD_FUZZER)
-    if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
-        enable_testing()
-        file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/fuzzer.dict" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
-        file(GLOB FRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/test/data/json/**/*.json")
-        file(COPY ${FRED_FILES} DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/corpus")
-        
-        set(COMPILE_FLAGS -fsanitize=fuzzer,address -O1 -g)
-        target_compile_options(fred PRIVATE ${COMPILE_FLAGS})
-        target_link_libraries(fred INTERFACE ${COMPILE_FLAGS})
-
-        add_executable(fuzzer "fuzz/fuzzer.c")
-        target_link_libraries(fuzzer fred)
-        add_test(test_fuzzer ${CMAKE_CURRENT_BINARY_DIR}/fuzzer -dict=fuzzer.dict -max_total_time=300 ${CMAKE_CURRENT_BINARY_DIR}/corpus)
-        set_tests_properties(test_fuzzer PROPERTIES TIMEOUT 600)
-    else()
-        message(WARNING "LibFuzzer requires LLVM Clang as compiler")
-    endif()
-endif()
-
-
-
-# ------------------------------------------------------------------------------
-# Miscellaneous
-if(FRED_BUILD_MISC)
-    # jsoninfo
-    add_executable(jsoninfo "misc/jsoninfo.c")
-    target_link_libraries(jsoninfo PRIVATE fred)
-    if(XCODE)
-        set_default_xcode_property(jsoninfo)
-    endif()
-
-    # make tables
-    add_executable(make_tables "misc/make_tables.c")
-    if(XCODE)
-        set_default_xcode_property(make_tables)
-    endif()
-
-    # depth-limit experiment; only does anything if a DEPTH_LIMIT is set
-    add_executable(experiment_depth_limit "misc/experiment_depth_limit.c")
-    target_link_libraries(experiment_depth_limit PRIVATE fred)
-    if(XCODE)
-        set_default_xcode_property(experiment_depth_limit)
-    endif()
-endif()
-
-
-
-# ------------------------------------------------------------------------------
-# Doxygen
-if(FRED_BUILD_DOC)
-    find_package(Doxygen)
-    if(DOXYGEN_FOUND)
-        message(STATUS "Doxygen found")
-        
-        set(DOXYGEN_IN "${CMAKE_CURRENT_SOURCE_DIR}/doc/doxygen/Doxyfile.in")
-        set(DOXYGEN_OUT "${CMAKE_CURRENT_BINARY_DIR}/Doxyfile")
-        configure_file(${DOXYGEN_IN} ${DOXYGEN_OUT} @ONLY)
-        message(STATUS "Doxygen will output to ${CMAKE_CURRENT_BINARY_DIR}/doxygen/html")
-        
-        add_custom_target(fred_doc ALL
-            COMMAND ${DOXYGEN_EXECUTABLE} "${CMAKE_CURRENT_BINARY_DIR}/Doxyfile"
-            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-            COMMENT "Generating documentation with Doxygen"
-            VERBATIM)
-    else()
-        message(WARNING "Doxygen not found")
-    endif()
-endif()

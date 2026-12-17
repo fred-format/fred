@@ -558,7 +558,6 @@ static void validate_real_output(const char *str,
     yy_assert(fred_is_real(val));
     
     /// global flag
-    bool allow_inf_nan = (flg & FRED_WRITE_ALLOW_INF_AND_NAN) != 0;
     bool inf_nan_to_null = (flg & FRED_WRITE_INF_AND_NAN_AS_NULL) != 0;
     bool to_float = (flg & FRED_WRITE_FP_TO_FLOAT) != 0;
     u32 to_fixed = flg >> (32 - FRED_WRITE_FP_PREC_BITS);
@@ -621,19 +620,12 @@ static void validate_real_output(const char *str,
         if (inf_nan_to_null) {
             expect(!strcmp(str, "null"));
         }
-#if !FRED_DISABLE_NON_STANDARD
-        else if (allow_inf_nan) {
-            if (f64_isnan(num)) {
-                expect(!strcmp(str, "NaN"));
-            } else if (num > 0) {
-                expect(!strcmp(str, "Infinity"));
-            } else {
-                expect(!strcmp(str, "-Infinity"));
-            }
-        }
-#endif
-        else {
-            expect(!str);
+        else if (f64_isnan(num)) {
+            expect(!strcmp(str, "nan"));
+        } else if (num > 0) {
+            expect(!strcmp(str, "inf"));
+        } else {
+            expect(!strcmp(str, "-inf"));
         }
     }
 #undef expect
@@ -691,60 +683,29 @@ static void test_num_read(num_info info, fred_read_flag flg) {
     fred_doc *doc = fred_read(str, len, flg);
     fred_val *val = fred_doc_get_root(doc);
     
-#if FRED_DISABLE_NON_STANDARD
-    bool non_std = false;
-#else
-    bool non_std = true;
-#endif
-    bool flg_big_raw = (flg & FRED_READ_BIGNUM_AS_RAW) != 0;
     bool flg_num_raw = (flg & FRED_READ_NUMBER_AS_RAW) != 0;
-    bool flg_inf_nan = (flg & FRED_READ_ALLOW_INF_AND_NAN) != 0;
-    bool flg_ext     = (flg & FRED_READ_ALLOW_EXT_NUMBER) != 0;
     
-    if (info.type == NUM_TYPE_FAIL || (info.ext && (!flg_ext || !non_std))) {
-        /// not a valid number
+    if (str[0] == '.' && fred_is_tag(val)) {
+        /// the name of a tag, such as `.Inf`
+        fred_doc_free(doc);
+        return;
+    }
+    if (info.type == NUM_TYPE_FAIL || info.type == NUM_TYPE_LITERAL || info.ext) {
+        /// not a valid number (the data has `Infinity` and `NaN`, not `inf` and `nan`)
         expect(val == NULL);
-        
-    } else if (info.type == NUM_TYPE_LITERAL) {
-        /// nan/inf literal
-        if (flg_inf_nan && non_std) {
-            if (flg_num_raw) {
-                expect(fred_is_raw(val) && !strcmp(fred_get_raw(val), str));
-            } else if (f64_isnan(info.f)) {
-                expect(fred_is_real(val) && f64_isnan(fred_get_real(val)));
-            } else {
-                expect(fred_is_real(val) && fred_get_real(val) == info.f);
-            }
-        } else {
-            expect(val == NULL);
-        }
         
     } else if (flg_num_raw) {
         /// uint/sint/real -> raw
         expect(fred_is_raw(val) && !strcmp(fred_get_raw(val), str));
         
-    } else if (info.real_overflow) {
-        /// uint/sint/real -> overflow
-        if (flg_big_raw) {
-            expect(fred_is_raw(val) && !strcmp(fred_get_raw(val), str));
-        } else if (non_std && flg_inf_nan) {
-            expect(fred_is_real(val) && fred_get_real(val) == info.f);
-        } else {
-            expect(val == NULL);
-        }
-        
     } else if (info.int_overflow) {
-        /// uint/sint overflow -> real
-        if (flg_big_raw) {
-            expect(fred_is_raw(val) && !strcmp(fred_get_raw(val), str));
-        } else {
-            if (strchr(info.str, 'x') || strchr(info.str, 'X')) {
-                // Hex, do not read as float
-                expect(val == NULL);
-            } else {
-                expect(fred_is_real(val) && fred_get_real(val) == info.f);
-            }
-        }
+        /// uint/sint overflow -> bigint
+        expect(fred_is_bigint(val) && !strcmp(fred_get_bigint(val), str));
+        expect(fred_get_num(val) == info.f || info.real_overflow);
+        
+    } else if (info.real_overflow) {
+        /// real -> overflow
+        expect(val == NULL);
         
     } else if (info.type == NUM_TYPE_UINT) {
         /// uint
@@ -777,27 +738,15 @@ static void test_num_read(num_info info, fred_read_flag flg) {
 /// Test number read and write.
 static void test_num_info(num_info info) {
     /// test read
-    test_num_read(info, FRED_READ_NOFLAG);
-    test_num_read(info, FRED_READ_BIGNUM_AS_RAW);
+    test_num_read(info, 0);
     test_num_read(info, FRED_READ_NUMBER_AS_RAW);
-    test_num_read(info, FRED_READ_ALLOW_INF_AND_NAN);
-    test_num_read(info, FRED_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, FRED_READ_ALLOW_INF_AND_NAN | FRED_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, FRED_READ_BIGNUM_AS_RAW | FRED_READ_ALLOW_INF_AND_NAN);
-    test_num_read(info, FRED_READ_NUMBER_AS_RAW | FRED_READ_ALLOW_INF_AND_NAN);
-    test_num_read(info, FRED_READ_BIGNUM_AS_RAW | FRED_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, FRED_READ_NUMBER_AS_RAW | FRED_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, FRED_READ_BIGNUM_AS_RAW | FRED_READ_ALLOW_INF_AND_NAN | FRED_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, FRED_READ_NUMBER_AS_RAW | FRED_READ_ALLOW_INF_AND_NAN | FRED_READ_ALLOW_EXT_NUMBER);
     
     /// test write
     test_num_write(info, FRED_WRITE_NOFLAG);
-    test_num_write(info, FRED_WRITE_ALLOW_INF_AND_NAN);
     test_num_write(info, FRED_WRITE_INF_AND_NAN_AS_NULL);
     
     /// test write fp format
     test_num_write(info, FRED_WRITE_FP_TO_FLOAT);
-    test_num_write(info, FRED_WRITE_FP_TO_FLOAT | FRED_WRITE_ALLOW_INF_AND_NAN);
     test_num_write(info, FRED_WRITE_FP_TO_FLOAT | FRED_WRITE_INF_AND_NAN_AS_NULL);
     for (int i = 1; i <= 15; i++) {
         test_num_write(info, FRED_WRITE_FP_TO_FIXED(i));
@@ -949,7 +898,8 @@ static void test_real_fast(f64 num, fred_alc *alc,
         fred_val val_out = { 0 };
         const char *end = fred_read_number(str, &val_out, 0, alc, NULL);
         yy_assert(end && *end == '\0');
-        yy_assert(val_out.uni.f64 == val.uni.f64);
+        yy_assert(val_out.uni.f64 == val.uni.f64 ||
+                  (f64_isnan(num) && f64_isnan(val_out.uni.f64)));
         alc->free(alc->ctx, str);
     }
     
@@ -965,6 +915,7 @@ static void test_real_fast(f64 num, fred_alc *alc,
             
             f64 num2;
             f64_read(str, &num2);
+            if (f64_isnan(num)) num2 = val2.uni.f64 = 0;
             yy_assert(val2.uni.f64 == num2);
             alc->free(alc->ctx, str);
         }
@@ -983,7 +934,8 @@ static void test_real_fast(f64 num, fred_alc *alc,
                 
                 f64 num2;
                 f64_read(str, &num2);
-                yy_assert(val2.uni.f64 == num2);
+                if (f64_isnan(num)) num2 = val2.uni.f64 = 0;
+            yy_assert(val2.uni.f64 == num2);
                 alc->free(alc->ctx, str);
             }
         }
@@ -1146,16 +1098,19 @@ static void test_read_flags(void) {
         "123e999", // real overflow
         "-123e999", // real overflow
         
-        "NaN", // nan
-        "+NaN", // nan
-        "-NaN", // nan
-        "Inf", // inf
-        "+Infinity", // -inf
-        "-Infinity", // -inf
+        "nan", // nan
+        "inf", // inf
+        "-inf", // -inf
         
-        "0x123", // hex
-        "-0x123", // hex
-        "+0X000123" // hex
+        "NaN", // not FRED
+        "+nan", // not FRED
+        "-nan", // not FRED
+        "Inf", // not FRED
+        "+inf", // not FRED
+        "-Infinity", // not FRED
+        
+        "-0x123", // not FRED
+        "+0X000123" // not FRED
         
         "+123", // ext number
         ".123", // ext number
@@ -1170,9 +1125,6 @@ static void test_read_flags(void) {
     /// all number flags
     fred_read_flag flag_arr[] = {
         FRED_READ_NUMBER_AS_RAW,
-        FRED_READ_BIGNUM_AS_RAW,
-        FRED_READ_ALLOW_INF_AND_NAN,
-        FRED_READ_ALLOW_EXT_NUMBER,
     };
     
     /// test number type
@@ -1186,6 +1138,10 @@ static void test_read_flags(void) {
             type = get_num_type(num_str, true);
             if (type != NUM_TYPE_FAIL) ext = true;
         }
+        
+        bool literal = !strcmp(num_str, "nan") || !strcmp(num_str, "inf") ||
+                       !strcmp(num_str, "-inf");
+        if (type == NUM_TYPE_LITERAL && !literal) type = NUM_TYPE_FAIL;
         
         /// test flag combination
         u32 flag_count = (u32)yy_nelems(flag_arr);
@@ -1245,22 +1201,15 @@ static void test_read_flags(void) {
                 free(buf);
             }
             
-#if FRED_DISABLE_NON_STANDARD
-            flg &= ~FRED_READ_ALLOW_INF_AND_NAN;
-            flg &= ~FRED_READ_ALLOW_EXT_NUMBER;
-#endif
-            if (type == NUM_TYPE_FAIL || (ext && !(flg & FRED_READ_ALLOW_EXT_NUMBER))) {
+            if (type == NUM_TYPE_FAIL || ext) {
                 /// invalid number format
                 yy_assert(!doc);
+            } else if (type == NUM_TYPE_LITERAL) {
+                yy_assert(fred_is_real(val));
             } else if (flg & FRED_READ_NUMBER_AS_RAW) {
                 /// all number should be raw
-                if (type == NUM_TYPE_LITERAL &&
-                    !(flg & FRED_READ_ALLOW_INF_AND_NAN)) {
-                    yy_assert(!doc);
-                } else {
-                    yy_assert(fred_is_raw(val));
-                    yy_assert(!strcmp(num_str, fred_get_raw(val)));
-                }
+                yy_assert(fred_is_raw(val));
+                yy_assert(!strcmp(num_str, fred_get_raw(val)));
             } else switch (type) {
                 case NUM_TYPE_SINT:
                 case NUM_TYPE_UINT: {
@@ -1268,24 +1217,10 @@ static void test_read_flags(void) {
                     if (!check_int_overflow(num_str, type)) {
                         /// integer number not overflow
                         yy_assert(fred_is_int(val));
-                    } else if (!check_real_overflow(num_str, type)) {
-                        /// integer number overflow, but real number not overflow
-                        if (flg & FRED_READ_BIGNUM_AS_RAW) {
-                            yy_assert(fred_is_raw(val));
-                            yy_assert(!strcmp(num_str, fred_get_raw(val)));
-                        } else {
-                            yy_assert(fred_is_real(val));
-                        }
                     } else {
-                        /// real number overflow
-                        if (flg & FRED_READ_BIGNUM_AS_RAW) {
-                            yy_assert(fred_is_raw(val));
-                            yy_assert(!strcmp(num_str, fred_get_raw(val)));
-                        } else if (flg & FRED_READ_ALLOW_INF_AND_NAN) {
-                            yy_assert(fred_is_real(val));
-                        } else {
-                            yy_assert(!doc);
-                        }
+                        /// integer number overflow
+                        yy_assert(fred_is_bigint(val));
+                        yy_assert(!strcmp(num_str, fred_get_bigint(val)));
                     }
                     break;
                 }
@@ -1296,21 +1231,6 @@ static void test_read_flags(void) {
                         yy_assert(fred_is_real(val));
                     } else {
                         /// real number overflow
-                        if (flg & FRED_READ_BIGNUM_AS_RAW) {
-                            yy_assert(fred_is_raw(val));
-                            yy_assert(!strcmp(num_str, fred_get_raw(val)));
-                        } else if (flg & FRED_READ_ALLOW_INF_AND_NAN) {
-                            yy_assert(fred_is_real(val));
-                        } else {
-                            yy_assert(!doc);
-                        }
-                    }
-                    break;
-                }
-                case NUM_TYPE_LITERAL: {
-                    if ((flg & FRED_READ_ALLOW_INF_AND_NAN)) {
-                        yy_assert(fred_is_real(val));
-                    } else {
                         yy_assert(!doc);
                     }
                     break;
@@ -1329,7 +1249,6 @@ static void test_read_flags(void) {
 static void test_write_flags(void) {
     const u32 prec = 3;
     fred_write_flag flag_arr[] = {
-        FRED_WRITE_ALLOW_INF_AND_NAN,
         FRED_WRITE_INF_AND_NAN_AS_NULL,
         FRED_WRITE_FP_TO_FLOAT,
         FRED_WRITE_FP_TO_FIXED(3),
@@ -1343,7 +1262,6 @@ static void test_write_flags(void) {
         for (u32 f = 0; f < flag_count; f++) {
             if (c & (1 << f)) flg |= flag_arr[f];
         }
-        bool allow_inf_nan = (flg & FRED_WRITE_ALLOW_INF_AND_NAN);
         bool inf_nan_as_null = (flg & FRED_WRITE_INF_AND_NAN_AS_NULL);
         bool to_float = (flg & FRED_WRITE_FP_TO_FLOAT) != 0;
         bool to_fixed = (flg >> (32 - FRED_WRITE_FP_PREC_BITS)) != 0;
@@ -1563,14 +1481,11 @@ static void test_write_flags(void) {
         /// inf
         memset(&val, 0, sizeof(val));
         fred_set_double(&val, INFINITY);
-        str = fred_val_write(&val, FRED_WRITE_ALLOW_INF_AND_NAN, NULL);
+        str = fred_val_write(&val, 0, NULL);
         end = fred_write_number(&val, flt_buf);
-        if (str) {
-            yy_assert(!strcmp(str, flt_buf));
-            yy_assert((usize)(end - flt_buf) == strlen(str));
-        } else {
-            yy_assert(!end);
-        }
+        yy_assert(!strcmp(str, "inf"));
+        yy_assert(!strcmp(str, flt_buf));
+        yy_assert((usize)(end - flt_buf) == strlen(str));
         free(str);
         
         free(int_buf);

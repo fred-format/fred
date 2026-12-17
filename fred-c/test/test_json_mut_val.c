@@ -1326,20 +1326,19 @@ static void validate_mut_obj(fred_mut_val *obj,
             const char *str = keys[i];
             usize str_len = key_lens[i];
 
-            i64 first_val = -9999;
+            i64 last_val = -9999;
             for (usize t = 0; t < len; t++) {
                 if (str_len == key_lens[t] && memcmp(str, keys[t], str_len) == 0) {
-                    first_val = vals[t];
-                    break;
+                    last_val = vals[t];
                 }
             }
             
             if (strlen(str) == str_len) { // no '\0' inside string
                 val = fred_mut_obj_get(obj, str);
-                yy_assert(fred_mut_get_int(val) == first_val);
+                yy_assert(fred_mut_get_int(val) == last_val);
             }
             val = fred_mut_obj_getn(obj, str, str_len);
-            yy_assert(fred_mut_get_int(val) == first_val);
+            yy_assert(fred_mut_get_int(val) == last_val);
         }
         
         // test all key-val pairs

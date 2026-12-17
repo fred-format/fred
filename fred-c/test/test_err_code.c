@@ -108,16 +108,6 @@ static void test_read_err_code(void) {
     yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CONTENT);
     yy_assert(err.pos == strlen(str) - 1);
     
-#if !FRED_DISABLE_NON_STANDARD
-    str = "[1],";
-    //        ^ unexpected content after document
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str),
-                                     FRED_READ_ALLOW_TRAILING_COMMAS, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CONTENT);
-    yy_assert(err.pos == strlen(str) - 1);
-#endif
-    
     
     
     // -------------------------------------------------------------------------
@@ -158,45 +148,32 @@ static void test_read_err_code(void) {
         memset(&err, -1, sizeof(err));
         fred_doc_free(fred_read_opts((char *)buf, len + 1, 0, NULL, &err));
         if (is_alphabet(*buf)) {
-            yy_assert(err.code == FRED_READ_ERROR_LITERAL);
-            yy_assert(err.pos == 0);
+            // the name of a tag, before its value
+            yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
+            yy_assert(err.pos == len + 1);
         } else {
             yy_assert(err.code == FRED_READ_ERROR_INVALID_NUMBER);
             yy_assert(err.pos == len);
         }
     }
     
-    // test truncated nan/inf value
-    const char *truncated_nan_inf_values[] = {
-        "na",
-        "-na",
-        "in",
-        "-in",
-        "In",
-        "-In",
-        "infi",
-        "-infi",
-        "Infi",
-        "-Infi",
-        "Infinit",
-        "-Infinit",
-    };
-    for (usize i = 0; i < yy_nelems(truncated_nan_inf_values); i++) {
-        // check unexpected end
-        str = truncated_nan_inf_values[i];
+    // `-inf` is the only token that begins with `-` and a letter
+    const char *truncated_inf_values[] = { "-i", "-in" };
+    for (usize i = 0; i < yy_nelems(truncated_inf_values); i++) {
+        str = truncated_inf_values[i];
         len = strlen(str);
         memset(&err, -1, sizeof(err));
         fred_doc_free(fred_read_opts((char *)str, len, 0, NULL, &err));
-        yy_assert(err.code);
-        yy_assert(err.code != FRED_READ_ERROR_UNEXPECTED_END);
-        
-#if !FRED_DISABLE_NON_STANDARD
-        memset(&err, -1, sizeof(err));
-        fred_doc_free(fred_read_opts((char *)str, strlen(str),
-                                         FRED_READ_ALLOW_INF_AND_NAN, NULL, &err));
         yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
         yy_assert(err.pos == len);
-#endif
+    }
+    const char *invalid_inf_values[] = { "-n", "-nan", "-In", "-infi", "-Inf" };
+    for (usize i = 0; i < yy_nelems(invalid_inf_values); i++) {
+        str = invalid_inf_values[i];
+        memset(&err, -1, sizeof(err));
+        fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_INVALID_NUMBER ||
+                  err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
     }
     
     // test truncated JSON
@@ -214,6 +191,9 @@ static void test_read_err_code(void) {
         "[[[{}]]]",
         "[\n  [\n    [\n      {}\n    ]\n  ]\n]",
         "{\"name\":\"Harry\",\"id\":123,\"star\":[1,2,3]}",
+        "[x-1 (a=1 b=[2]) {c:3}, .y (d=`e`)]",
+        "{a:2026-12-11T10:30:00.5Z}",
+        "{a:#\"aGk=\"}",
         "{\n  \"name\": \"Harry\",\n  \"id\": 123,\n  \"star\": [\n    1,\n    2,\n    3\n  ]\n}",
     };
     for (usize i = 0; i < yy_nelems(valid_jsons); i++) {
@@ -234,9 +214,10 @@ static void test_read_err_code(void) {
     
     // test with `JSONTestSuite` files
     char dir[YY_MAX_PATH];
-    yy_path_combine(dir, FRED_TEST_DATA_PATH, "data", "json", "test_parsing", NULL);
+    yy_path_combine(dir, FRED_TEST_SUITE_PATH, "json", "jsontestsuite", "test_parsing", NULL);
     int count;
     char **names = yy_dir_read(dir, &count);
+    yy_assertf(names && count, "read dir fail: %s", dir);
     for (int i = 0; i < count; i++) {
         char *name = names[i];
         char path[YY_MAX_PATH];
@@ -267,78 +248,40 @@ static void test_read_err_code(void) {
     }
     yy_dir_free(names);
     
-    // Both 'Infinity' and 'Inf' are valid literals here.
-#if !FRED_DISABLE_NON_STANDARD
-    str = "-Infini";
-    //        ^ unexpected end of data
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str),
-                                     FRED_READ_ALLOW_INF_AND_NAN, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
-    yy_assert(err.pos == strlen(str));
-#endif
-    
+
     
     
     // -------------------------------------------------------------------------
     // Unexpected character inside the document, such as `[abc]`.
-    str = "[abc]";
-    //      ^ unexpected character
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
-    yy_assert(err.pos == 1);
-    
-    str = "inf";
-    //     ^ unexpected character
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
-    yy_assert(err.pos == 0);
-    
-    
-    
-    // -------------------------------------------------------------------------
-    // Invalid JSON structure, such as `[1,]`.
-    str = "[1,]";
-    //       ^ trailing comma is not allowed
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_JSON_STRUCTURE);
-    yy_assert(err.pos == strlen(str) - 2);
-    
-    
-    
-    // -------------------------------------------------------------------------
-    // Special case: object member is an array with a trailing comma
-    str = "{\"array\":[1,],\"integer\":35}";
-    //                  ^ trailing comma is not allowed
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_JSON_STRUCTURE);
-    yy_assert(err.pos == strlen(str) - 16);
-    
-    
-    
-    // -------------------------------------------------------------------------
-    // Invalid comment, such as unclosed multi-line comment.
-#if !FRED_DISABLE_NON_STANDARD
-    str = "[123]/*";
-    //          ^ unclosed multiline comment
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str),
-                                     FRED_READ_ALLOW_COMMENTS, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
-    yy_assert(err.pos == strlen(str));
-    
-    str = "[123/*";
-    //         ^ unclosed multiline comment
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str),
-                                     FRED_READ_ALLOW_COMMENTS, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
-    yy_assert(err.pos == strlen(str));
-#endif
+    const struct { const char *str; fred_read_code code; usize pos; } errs[] = {
+        { "[abc]", FRED_READ_ERROR_INVALID_TAG, 4 }, // no value
+        { "'a'", FRED_READ_ERROR_UNEXPECTED_CHARACTER, 0 },
+        { "{1:2}", FRED_READ_ERROR_UNEXPECTED_CHARACTER, 1 },
+        { "[,]", FRED_READ_ERROR_UNEXPECTED_CHARACTER, 1 },
+        { "[1,,2]", FRED_READ_ERROR_UNEXPECTED_CHARACTER, 3 },
+        { "[123]/*", FRED_READ_ERROR_UNEXPECTED_CHARACTER, 5 },
+        { "[123/*", FRED_READ_ERROR_UNEXPECTED_CHARACTER, 4 },
+        { "{a 1}", FRED_READ_ERROR_UNEXPECTED_CHARACTER, 3 },
+        { "x (a:1) 2", FRED_READ_ERROR_UNEXPECTED_CHARACTER, 4 },
+        { "[2026-02-30]", FRED_READ_ERROR_INVALID_TEMPORAL, 9 },
+        { "[24:00:00]", FRED_READ_ERROR_INVALID_TEMPORAL, 1 },
+        { "[#\"a\"]", FRED_READ_ERROR_INVALID_STRING, 4 },
+        { "[`a", FRED_READ_ERROR_UNEXPECTED_END, 3 },
+        { "[0x]", FRED_READ_ERROR_INVALID_NUMBER, 3 },
+        { "[1_]", FRED_READ_ERROR_INVALID_NUMBER, 3 },
+        { "[1e999]", FRED_READ_ERROR_INVALID_NUMBER, 1 },
+        { "[.true]", FRED_READ_ERROR_INVALID_TAG, 2 },
+        { "[true\"a\"]", FRED_READ_ERROR_LITERAL, 5 },
+        { "1 * 2", FRED_READ_ERROR_UNEXPECTED_CONTENT, 2 },
+    };
+    for (usize i = 0; i < yy_nelems(errs); i++) {
+        memset(&err, -1, sizeof(err));
+        fred_doc_free(fred_read_opts((char *)errs[i].str, strlen(errs[i].str),
+                                     0, NULL, &err));
+        yy_assertf(err.code == errs[i].code && err.pos == errs[i].pos,
+                   "%s: code %d, pos %d", errs[i].str, (int)err.code,
+                   (int)err.pos);
+    }
     
     
     
@@ -376,7 +319,6 @@ static void test_read_err_code(void) {
     
     // -------------------------------------------------------------------------
     // Invalid string, such as invalid escaped character inside a string.
-#if !FRED_DISABLE_UTF8_VALIDATION
     
     str = "\"\\uD800\"";
     //              ^ no low surrogate in string
@@ -518,7 +460,6 @@ static void test_read_err_code(void) {
         yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
         yy_assert(err.pos == 1);
     }
-#endif
     
     
     
@@ -527,43 +468,16 @@ static void test_read_err_code(void) {
     buf[0] = 0xEF;
     buf[1] = 0xBB;
     buf[2] = 0xBF;
-    memcpy(buf + 3, "abcde", 6);
+    memcpy(buf + 3, "]bcde", 6);
     memset(&err, -1, sizeof(err));
     fred_doc_free(fred_read_opts((char *)buf, strlen(buf), 0, NULL, &err));
     yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
     yy_assert(err.pos == 0);
     
-#if !FRED_DISABLE_NON_STANDARD
     memset(&err, -1, sizeof(err));
     fred_doc_free(fred_read_opts((char *)buf, strlen(buf), FRED_READ_ALLOW_BOM, NULL, &err));
     yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
     yy_assert(err.pos == 3);
-#endif
-    
-    
-    // -------------------------------------------------------------------------
-    // Invalid JSON literal, such as `truu`.
-    str = "[truu]";
-    //      ^ invalid literal
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_LITERAL);
-    yy_assert(err.pos == 1);
-    
-    str = "truu";
-    //     ^ invalid literal
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_LITERAL);
-    yy_assert(err.pos == 0);
-    
-    str = "nan";
-    //     ^ invalid literal
-    memset(&err, -1, sizeof(err));
-    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == FRED_READ_ERROR_LITERAL);
-    yy_assert(err.pos == 0);
-    
     
     
 #if !FRED_DISABLE_FILE
@@ -577,7 +491,8 @@ static void test_read_err_code(void) {
     yy_assert(err.pos == 0);
     
     // Failed to parse a file.
-    yy_path_combine(dir, FRED_TEST_DATA_PATH, "data", "json", "test_fred", "comment_multiline_empty(fail).json", NULL);
+    yy_path_combine(dir, FRED_TEST_SUITE_PATH, "json", "jsontestsuite",
+                    "test_parsing", "n_structure_single_star.json", NULL);
     memset(&err, -1, sizeof(err));
     fred_doc_free(fred_read_file(dir, 0, NULL, &err));
     yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
@@ -666,19 +581,6 @@ static void test_write_err_code(void) {
     yy_assert(json == NULL);
     fred_mut_doc_free(doc);
     yy_assert(err.code == FRED_WRITE_ERROR_INVALID_VALUE_TYPE);
-    
-    
-    
-    // -------------------------------------------------------------------------
-    // NaN or Infinity number occurs.
-    memset(&err, -1, sizeof(err));
-    doc = fred_mut_doc_new(NULL);
-    val = fred_mut_real(doc, INFINITY);
-    fred_mut_doc_set_root(doc, val);
-    json = fred_mut_write_opts(doc, 0, NULL, NULL, &err);
-    yy_assert(json == NULL);
-    fred_mut_doc_free(doc);
-    yy_assert(err.code == FRED_WRITE_ERROR_NAN_OR_INF);
     
     
     

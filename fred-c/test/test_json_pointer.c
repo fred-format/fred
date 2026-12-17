@@ -5,14 +5,6 @@
 
 #if !FRED_DISABLE_READER && !FRED_DISABLE_WRITER && !FRED_DISABLE_UTILS
 
-#if defined(__clang__)
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-#elif defined(__GNUC__)
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#elif defined(_MSC_VER)
-#pragma warning(disable:4996)
-#endif
-
 // JSON pointer operation
 typedef enum {
     PTR_OP_GET,
@@ -165,15 +157,11 @@ static void test_ptr_op(ptr_data data) {
         if (data.ptr_len == 0) {
             iret = fred_doc_ptr_get(idoc, ptr);
             assert_val_eq(iret, data.val);
-            iret = fred_doc_get_pointer(idoc, ptr); // deprecated
-            assert_val_eq(iret, data.val);
         }
         
         iret = fred_doc_ptr_getn(NULL, NULL, ptr_len);
         yy_assert(iret == NULL);
         iret = fred_doc_ptr_getn(idoc, ptr, ptr_len);
-        assert_val_eq(iret, data.val);
-        iret = fred_doc_get_pointern(idoc, ptr, ptr_len); // deprecated
         assert_val_eq(iret, data.val);
         
         iret = fred_doc_ptr_getx(NULL, NULL, ptr_len, NULL);
@@ -198,20 +186,12 @@ static void test_ptr_op(ptr_data data) {
         if (data.ptr_len == 0) {
             iret = fred_ptr_get(iroot, ptr);
             assert_val_eq(iret, data.val);
-            iret = fred_get_pointer(iroot, ptr); // deprecated
-            assert_val_eq(iret, data.val);
         }
         
         iret = fred_ptr_getn(NULL, NULL, ptr_len);
         assert_val_eq(iret, NULL);
         iret = fred_ptr_getn(iroot, ptr, ptr_len);
         assert_val_eq(iret, data.val);
-        iret = fred_get_pointern(iroot, ptr, ptr_len); // deprecated
-        assert_val_eq(iret, data.val);
-        if (iroot && ptr && ptr_len && *ptr == '/') {
-            iret = unsafe_fred_get_pointer(iroot, ptr, ptr_len); // deprecated
-            assert_val_eq(iret, data.val);
-        }
         
         iret = fred_ptr_getx(NULL, NULL, ptr_len, NULL);
         assert_val_eq(iret, NULL);
@@ -239,15 +219,11 @@ static void test_ptr_op(ptr_data data) {
         if (data.ptr_len == 0) {
             ret = fred_mut_doc_ptr_get(mdoc, ptr);
             assert_mut_val_eq(ret, data.val);
-            ret = fred_mut_doc_get_pointer(mdoc, ptr); // deprecated
-            assert_mut_val_eq(ret, data.val);
         }
         
         ret = fred_mut_doc_ptr_getn(NULL, NULL, ptr_len);
         yy_assert(ret == NULL);
         ret = fred_mut_doc_ptr_getn(mdoc, ptr, ptr_len);
-        assert_mut_val_eq(ret, data.val);
-        ret = fred_mut_doc_get_pointern(mdoc, ptr, ptr_len); // deprecated
         assert_mut_val_eq(ret, data.val);
         
         ret = fred_mut_doc_ptr_getx(NULL, NULL, ptr_len, NULL, NULL);
@@ -278,20 +254,12 @@ static void test_ptr_op(ptr_data data) {
         if (data.ptr_len == 0) {
             ret = fred_mut_ptr_get(mroot, ptr);
             assert_mut_val_eq(ret, data.val);
-            ret = fred_mut_get_pointer(mroot, ptr); // deprecated
-            assert_mut_val_eq(ret, data.val);
         }
         
         ret = fred_mut_ptr_getn(NULL, NULL, ptr_len);
         yy_assert(ret == NULL);
         ret = fred_mut_ptr_getn(mroot, ptr, ptr_len);
         assert_mut_val_eq(ret, data.val);
-        ret = fred_mut_get_pointern(mroot, ptr, ptr_len); // deprecated
-        assert_mut_val_eq(ret, data.val);
-        if (mroot && ptr && ptr_len && *ptr == '/') {
-            ret = unsafe_fred_mut_get_pointer(mroot, ptr, ptr_len); // deprecated
-            assert_mut_val_eq(ret, data.val);
-        }
         
         ret = fred_mut_ptr_getx(NULL, NULL, ptr_len, NULL, NULL);
         yy_assert(ret == NULL);

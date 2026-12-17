@@ -4,7 +4,7 @@ libdir=@CMAKE_INSTALL_FULL_LIBDIR@
 includedir=@CMAKE_INSTALL_FULL_INCLUDEDIR@
 
 Name: fred
-Description: Fastest JSON library in C
+Description: Reader and writer for FRED, a superset of JSON
 Version: @PROJECT_VERSION@
 Libs: -L${libdir} -lfred
 Cflags: -I${includedir}
