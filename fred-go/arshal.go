@@ -107,8 +107,11 @@ var export = fredtext.Internal.Export(&internal.AllowInternalUse)
 //
 //   - A Go string is encoded as a FRED string.
 //
-//   - A Go []byte or [N]byte is encoded as a FRED string containing
-//     a binary value using Base 64 Encoding per RFC 4648, section 4.
+//   - A Go []byte or [N]byte is encoded as FRED bytes (e.g., #"AQI=").
+//     As a FRED object name, it is a FRED string
+//     with the Base 64 Encoding per RFC 4648, section 4.
+//
+//   - A Go [math/big.Int] is encoded as a FRED number, like a Go integer.
 //
 //   - A Go integer is encoded as a FRED number without fractions or exponents.
 //     If [StringifyNumbers] is specified or encoding a FRED object name,
@@ -117,7 +120,9 @@ var export = fredtext.Internal.Export(&internal.AllowInternalUse)
 //   - A Go float is encoded as a FRED number.
 //     If [StringifyNumbers] is specified or encoding a FRED object name,
 //     then the FRED number is encoded within a FRED string.
-//     Encoding a NaN or ±Inf results in a [SemanticError].
+//     A NaN or ±Inf is encoded as nan, inf, or -inf.
+//     A float above 1<<53 always has an exponent, so that it cannot
+//     be taken for an exact integer.
 //
 //   - A Go map is encoded as a FRED object, where each Go map key and value
 //     is recursively encoded as a name and value pair in the FRED object.
@@ -146,8 +151,15 @@ var export = fredtext.Internal.Export(&internal.AllowInternalUse)
 //   - A Go interface is encoded as a FRED null if nil, otherwise it is
 //     the recursively FRED-encoded representation of the underlying value.
 //
-//   - A Go [time.Time] is encoded as a FRED string containing the timestamp
-//     formatted in RFC 3339 with nanosecond precision.
+//   - A Go [time.Time] is encoded as a FRED date-time with a UTC offset
+//     and nanosecond precision, and [LocalDateTime], [LocalDate], and
+//     [LocalTime] as the FRED value of the same name.
+//     As FRED object names, they are FRED strings with the same text.
+//     It fails with a [SemanticError] if the year is not from 0 to 9999
+//     or if the UTC offset has seconds.
+//
+//   - A Go [Tag] is encoded as its value with the tag.
+//     The zero Tag is encoded as a FRED null.
 //
 //   - A Go [time.Duration] currently has no default representation and
 //     results in a [SemanticError].
@@ -283,6 +295,11 @@ func marshalEncode(out *fredtext.Encoder, in any, mo *jsonopts.Struct) (err erro
 //   - Otherwise, the FRED value is decoded according to the value's type
 //     as described in detail below.
 //
+// A type that does not read the tag of a value ignores it:
+// the rules below are about the value without its tags.
+// Only [Tag], the Go interface types, [fredtext.Value], and types
+// with their own UnmarshalFREDFrom or UnmarshalFRED method get the tag.
+//
 // Most Go types have a default FRED representation.
 // A FRED null may be decoded into every supported Go value where
 // it is equivalent to storing the zero value of the Go value.
@@ -296,14 +313,14 @@ func marshalEncode(out *fredtext.Encoder, in any, mo *jsonopts.Struct) (err erro
 //
 //   - A Go string is decoded from a FRED string.
 //
-//   - A Go []byte or [N]byte is decoded from a FRED string containing
-//     a binary value using Base 64 Encoding per RFC 4648, section 4.
+//   - A Go []byte or [N]byte is decoded from FRED bytes or from a FRED string
+//     containing a binary value using Base 64 Encoding per RFC 4648, section 4.
 //     When decoding into a non-nil []byte, the slice length is reset to zero
 //     and the decoded input is appended to it.
 //     When decoding into a [N]byte, the input must decode to exactly N bytes,
 //     otherwise it fails with a [SemanticError].
 //
-//   - A Go integer is decoded from a FRED number.
+//   - A Go integer or [math/big.Int] is decoded from a FRED number.
 //     It must be decoded from a FRED string containing a FRED number
 //     if [StringifyNumbers] is specified or decoding a FRED object name.
 //     It fails with a [SemanticError] if the FRED number
@@ -314,15 +331,15 @@ func marshalEncode(out *fredtext.Encoder, in any, mo *jsonopts.Struct) (err erro
 //     It must be decoded from a FRED string containing a FRED number
 //     if [StringifyNumbers] is specified or decoding a FRED object name.
 //     It fails if it overflows the representation of the Go float type.
-//     Since FRED lacks a native representation for a NaN or ±Inf,
-//     such values cannot be the result of decoding.
+//     The FRED numbers nan, inf, and -inf are decoded as a NaN or ±Inf.
 //
 //   - A Go map is decoded from a FRED object,
 //     where each FRED object name and value pair is recursively decoded
 //     as the Go map key and value. Maps are not cleared.
 //     If the Go map is nil, then a new map is allocated to decode into.
 //     If the decoded key matches an existing Go map entry, the entry value
-//     is reused by decoding the FRED object value into it.
+//     is reused by decoding the FRED object value into it, except for
+//     an entry that comes from the same FRED object, which is replaced.
 //
 //   - A Go struct is decoded from a FRED object.
 //     See the “FRED Representation of Go structs” section
@@ -349,6 +366,10 @@ func marshalEncode(out *fredtext.Encoder, in any, mo *jsonopts.Struct) (err erro
 //     Otherwise, a nil interface value of an empty interface type is initialized
 //     with a zero Go bool, string, float64, map[string]any, or []any if the
 //     input is a FRED boolean, string, number, object, or array, respectively.
+//     For the other FRED values, it is initialized with a zero []byte for bytes,
+//     [time.Time], [LocalDateTime], [LocalDate], or [LocalTime] for a date,
+//     [Tag] for a value with a tag, and *[math/big.Int] for a number without fraction
+//     or exponent that a float64 cannot represent exactly.
 //     If the interface value is still nil, then this fails with a [SemanticError]
 //     since decoding could not determine an appropriate Go type to decode into.
 //     For example, unmarshaling into a nil io.Reader fails since
@@ -356,8 +377,15 @@ func marshalEncode(out *fredtext.Encoder, in any, mo *jsonopts.Struct) (err erro
 //     Otherwise an underlying value exists and it recursively decodes
 //     the FRED input into it.
 //
-//   - A Go [time.Time] is decoded from a FRED string containing the time
-//     formatted in RFC 3339 with nanosecond precision.
+//   - A Go [time.Time] is decoded from a FRED date-time with a UTC offset, and
+//     [LocalDateTime], [LocalDate], and [LocalTime] from the FRED value of
+//     the same name. All are also decoded from a FRED string with the same text.
+//     It fails with a [SemanticError] if the time has more precision than
+//     nanoseconds, or if a time.Time has the second 60.
+//
+//   - A Go [Tag] is decoded from a value with a tag. The value is decoded
+//     into the Value field. It fails with a [SemanticError]
+//     if the value has no tag and is not null.
 //
 //   - A Go [time.Duration] currently has no default representation and
 //     results in a [SemanticError].
@@ -370,6 +398,7 @@ func marshalEncode(out *fredtext.Encoder, in any, mo *jsonopts.Struct) (err erro
 // for any FRED kind other than an object.
 // For FRED objects, the input object is merged into the destination value
 // where matching object members recursively apply merge semantics.
+// A member that replaces another in the same input does not merge with it.
 func Unmarshal(in []byte, out any, opts ...Options) (err error) {
 	dec := export.GetBufferedDecoder(in, opts...)
 	defer export.PutBufferedDecoder(dec)

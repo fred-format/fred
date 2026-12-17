@@ -52,6 +52,11 @@ func (s *IntSet) MarshalFREDTo(enc *fredtext.Encoder) error {
 
 // UnmarshalFREDFrom decodes a FRED array from dec into s.
 func (s *IntSet) UnmarshalFREDFrom(dec *fredtext.Decoder) error {
+	// The value may have a tag, such as `IntSet [1, 2]`. Ignore it.
+	if _, err := fred.ReadTag(dec, nil); err != nil {
+		return err
+	}
+
 	// Consume start of array.
 	if k := dec.PeekKind(); k != '[' {
 		// The [fred] package automatically populates relevant fields

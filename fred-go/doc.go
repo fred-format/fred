@@ -2,12 +2,15 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Package json implements semantic processing of FRED as specified in RFC 8259.
-// FRED is a simple data interchange format that can represent
-// primitive data types such as booleans, strings, and numbers,
-// in addition to structured data types such as objects and arrays.
+// Package fred implements semantic processing of FRED
+// (Flexible REpresentation of Data), a data interchange format that
+// extends JSON (RFC 8259) with dates, bytes, tags, comments and a lighter
+// syntax. Every JSON text is also FRED. The specification is at
+// https://github.com/fred-format/fred/blob/main/spec/fred.md.
 //
-// See the [Working with FRED] tutorial for an introduction to this package.
+// The package is a fork of [encoding/json/v2], with the same API: a program
+// that uses Marshal and Unmarshal only changes the import. The section
+// “Differences from encoding/json/v2” lists the rest.
 //
 // [Marshal] and [Unmarshal] encode and decode Go values
 // to/from FRED text contained within a []byte.
@@ -26,6 +29,8 @@
 // a FRED boolean corresponds with a Go bool,
 // a FRED string corresponds with a Go string,
 // a FRED number corresponds with a Go int, uint or float,
+// FRED bytes correspond with a Go []byte,
+// a FRED date-time corresponds with a Go [time.Time],
 // a FRED array corresponds with a Go slice or array, and
 // a FRED object corresponds with a Go struct or map.
 // See the documentation on [Marshal] and [Unmarshal] for a comprehensive list
@@ -40,6 +45,43 @@
 // This provides callers of FRED functionality with control over
 // how any arbitrary type is serialized as FRED.
 //
+// # Tags
+//
+// A FRED value may have a tag with a name and metadata, such as
+// `Circle (unit="cm") {"r": 1}`. The value `.None` is a tag on a null.
+//
+// Unmarshal gives a [Tag] to a target of type any or Tag. For any other type it
+// ignores the tag, so `Some 3` unmarshals into an int.
+//
+// A type that needs the tag implements [UnmarshalerFrom] and starts with
+// [ReadTag], and [MarshalerTo] and starts with [WriteTag].
+// The same works in a [MarshalToFunc] or [UnmarshalFromFunc], which can choose
+// the concrete type of an interface by the name of the tag.
+// See the example of ReadTag.
+//
+// # Differences from encoding/json/v2
+//
+//   - The struct tag is `fred`. A field without one uses its `json` tag.
+//
+//   - The methods are MarshalFRED, MarshalFREDTo, UnmarshalFRED, and
+//     UnmarshalFREDFrom. MarshalJSON and the other methods for JSON are never
+//     called, since what they write does not have to be what a
+//     FRED document needs. The methods of [encoding.TextMarshaler] are.
+//
+//   - Marshal writes what JSON lacks as FRED: []byte as #"AQI=", [time.Time]
+//     as 2026-12-17T12:30:00Z, and NaN and the infinities as nan, inf, and
+//     -inf. Other data comes out as JSON. With the [fredtext.BareKeys]
+//     option, Marshal writes the names that are identifiers without quotes.
+//
+//   - Unmarshal into an any value gives a *[math/big.Int] for an integer
+//     that a float64 cannot represent exactly. See [Unmarshal].
+//
+//   - A member that replaces an earlier one, because it comes from an append
+//     stream or because [fredtext.AllowDuplicateNames] is set,
+//     does not merge with it.
+//
+//   - The compatibility layer for the v1 package does not exist.
+//
 // # FRED Representation of Go structs
 //
 // A Go struct is naturally represented as a FRED object,
@@ -53,8 +95,9 @@
 // if [RejectUnknownMembers] is specified.
 //
 // The representation of each struct field can be customized in the
-// "json" struct field tag, where the tag is a comma-separated list of options.
-// As a special case, if the entire tag is `json:"-"`,
+// "fred" struct field tag, where the tag is a comma-separated list of options.
+// A field without a "fred" tag uses its "json" tag, with the same meaning.
+// As a special case, if the entire tag is `fred:"-"`,
 // then the field is ignored with regard to its FRED representation.
 // Some options also have equivalent behavior controlled by a caller-specified [Options].
 // Field-specified options take precedence over caller-specified options.
@@ -145,9 +188,9 @@
 //
 // Marshaling or unmarshaling a non-empty struct
 // without any FRED-representable fields results in a [SemanticError],
-// unless the Go struct has a field with an explicit `json` tag,
+// unless the Go struct has a field with an explicit `fred` or `json` tag,
 // which signals that the type has a valid FRED representation (even if empty).
-// Unexported fields must not have any `json` tags except for `json:"-"`.
+// Unexported fields must not have any of those tags except for `fred:"-"`.
 //
 // # Security Considerations
 //
@@ -165,83 +208,43 @@
 // it could bypass the authenticator with valid credentials for one user,
 // but maliciously perform an action on behalf of a different user.
 //
-// According to RFC 8259, there unfortunately exist many FRED texts
-// that are syntactically valid but semantically ambiguous.
-// For example, the standard does not define how to interpret duplicate
-// names within an object.
+// FRED leaves some texts to each implementation, as JSON does.
+// This package makes these choices:
 //
-// The v1 [encoding/json] and [encoding/json/v2] packages
-// interpret some inputs in different ways. In particular:
+//   - Invalid UTF-8 is an error, and so is an escaped surrogate without its
+//     pair. The [fredtext.AllowInvalidUTF8] option replaces them
+//     with the Unicode replacement character, which alters the strings.
 //
-//   - The standard specifies that FRED must be encoded using UTF-8.
-//     By default, v1 replaces invalid bytes of UTF-8 in FRED strings
-//     with the Unicode replacement character,
-//     while v2 rejects inputs with invalid UTF-8.
-//     To change the default, specify the [fredtext.AllowInvalidUTF8] option.
-//     The replacement of invalid UTF-8 is a form of data corruption
-//     that alters the precise meaning of strings.
+//   - Duplicate names within an object are an error. With the
+//     [fredtext.AllowDuplicateNames] option, the last member wins.
+//     An item `* name: value` of an append stream is not a duplicate:
+//     the language defines that it replaces an earlier member.
 //
-//   - The standard does not specify a particular behavior when
-//     duplicate names are encountered within a FRED object,
-//     which means that different implementations may behave differently.
-//     By default, v1 allows for the presence of duplicate names,
-//     while v2 rejects duplicate names.
-//     To change the default, specify the [fredtext.AllowDuplicateNames] option.
-//     If allowed, object members are processed in the order they are observed,
-//     meaning that later values will replace or be merged into prior values,
-//     depending on the Go value type.
+//   - The order of the members of an object has no meaning. It can be observed
+//     with the [fredtext] package, but no application should depend on it.
 //
-//   - The standard defines a FRED object as an unordered collection of name/value pairs.
-//     While ordering can be observed through the underlying [jsontext] API,
-//     both v1 and v2 generally avoid exposing the ordering.
-//     No application should semantically depend on the order of object members.
-//     Allowing duplicate names is a vector through which ordering of members
-//     can accidentally be observed and depended upon.
+//   - The match of an object name with a struct field is case-sensitive.
+//     To change that, specify the [MatchCaseInsensitiveNames] option.
+//     That is another way for duplicate names to occur, and most other
+//     implementations would interpret the object differently.
 //
-//   - The standard suggests that FRED object names are typically compared
-//     based on equality of the sequence of Unicode code points,
-//     which implies that comparing names is often case-sensitive.
-//     When unmarshaling a FRED object into a Go struct,
-//     by default, v1 uses a (loose) case-insensitive match on the name,
-//     while v2 uses a (strict) case-sensitive match on the name.
-//     To change the default, specify the [MatchCaseInsensitiveNames] option.
-//     The use of case-insensitive matching provides another vector through
-//     which duplicate names can occur. Allowing case-insensitive matching
-//     means that v1 or v2 might interpret FRED objects differently from most
-//     other FRED implementations (which typically use a case-sensitive match).
+//   - Unmarshal ignores an unknown name in an object for a Go struct.
+//     To change that, specify the [RejectUnknownMembers] option.
 //
-//   - The standard does not specify a particular behavior when
-//     an unknown name in a FRED object is encountered.
-//     When unmarshaling a FRED object into a Go struct, by default
-//     both v1 and v2 ignore unknown names and their corresponding values.
-//     To change the default, specify the [RejectUnknownMembers] option.
+//   - Unmarshal ignores a tag if the Go type has no place for it. A program
+//     for which the tag matters must read it.
 //
-//   - The standard suggests that implementations may use a float64
-//     to represent a FRED number. Consequently, large FRED integers
-//     may lose precision when stored as a floating-point type.
-//     Both v1 and v2 correctly preserve precision when marshaling and
-//     unmarshaling a concrete integer type. However, even if v1 and v2
-//     preserve precision for concrete types, other FRED implementations
-//     may not be able to preserve precision for outputs produced by v1 or v2.
-//     The `string` tag option can be used to specify that an integer type
-//     is to be quoted within a FRED string to avoid loss of precision.
-//     Furthermore, v1 and v2 may still lose precision when unmarshaling
-//     into an any interface value, where unmarshal uses a float64
-//     by default to represent a FRED number.
-//     To change the default, specify the [WithUnmarshalers] option
-//     with a custom unmarshaler that pre-populates the interface value
-//     with a concrete Go type that can preserve precision.
+//   - A value that the Go type cannot hold is an error: a number out of
+//     range, or a time with more digits than nanoseconds.
+//     The exception is a number with a fraction or an exponent, which is
+//     rounded to the nearest float.
 //
-// RFC 8785 specifies a canonical form for any FRED text,
-// which explicitly defines specific behaviors that RFC 8259 leaves undefined.
-// In theory, if a text can successfully [fredtext.Value.Canonicalize]
-// without changing the semantic meaning of the data, then it provides a
-// greater degree of confidence that the data is more secure and interoperable.
+//   - The nesting of arrays, objects, tags and metadata has a limit of 10000.
 //
-// The v2 API generally chooses more secure defaults than v1,
-// but care should still be taken with large integers or unknown members.
+// Integers above 1<<53 are exact in this package, but other implementations
+// of JSON may read them as a float64. The `string` tag option can be
+// used to specify that an integer type is to be quoted within a string.
 //
-// [Working with FRED]: https://go.dev/doc/tutorial/json
 // [For example, suppose we have two micro-services.]: https://www.youtube.com/watch?v=avilmOcHKHE&t=1057s
 package fred
 

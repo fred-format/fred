@@ -59,7 +59,8 @@ type Marshaler interface {
 // then MarshalerTo takes precedence. In such a case, both implementations
 // should aim to have equivalent behavior for the default marshal options.
 //
-// The implementation must write only one FRED value to the Encoder.
+// The implementation must write only one FRED value to the Encoder,
+// which may start with [WriteTag].
 // Alternatively, it may return [errors.ErrUnsupported] without mutating
 // the Encoder. The "fred" package calling the method will
 // use the next available FRED representation for the receiver type,
@@ -125,6 +126,8 @@ type Unmarshaler interface {
 // should aim to have equivalent behavior for the default unmarshal options.
 //
 // The implementation must read only one FRED value from the Decoder.
+// If the value has a tag, that is the first token of the value.
+// Call [ReadTag] first, also to ignore the tag.
 // It is recommended that UnmarshalFREDFrom implement merge semantics when
 // unmarshaling into a pre-populated value, as described in [Unmarshal].
 // Alternatively, it may return [errors.ErrUnsupported] without mutating
