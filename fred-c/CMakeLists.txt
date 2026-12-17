@@ -246,6 +246,32 @@ if(FRED_BUILD_TESTS)
     target_link_libraries(conform PRIVATE fred fred_test_utils)
     list(APPEND FRED_TEST_SOURCE "test/conform.c")
 
+    # The example of the README: its first block is the program, the second one
+    # is what it prints
+    file(READ README.md README_TEXT)
+    string(REGEX REPLACE "\r" "" README_TEXT "${README_TEXT}")
+    foreach(BLOCK c text)
+        string(FIND "${README_TEXT}" "```${BLOCK}\n" BLOCK_POS)
+        if(BLOCK_POS LESS 0)
+            message(FATAL_ERROR "README.md has no block of ${BLOCK}")
+        endif()
+        string(SUBSTRING "${README_TEXT}" ${BLOCK_POS} -1 README_TEXT)
+        string(FIND "${README_TEXT}" "\n" BLOCK_POS)
+        math(EXPR BLOCK_POS "${BLOCK_POS} + 1")
+        string(SUBSTRING "${README_TEXT}" ${BLOCK_POS} -1 README_TEXT)
+        string(FIND "${README_TEXT}" "```" BLOCK_POS)
+        string(SUBSTRING "${README_TEXT}" 0 ${BLOCK_POS} BLOCK_TEXT)
+        file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/readme_example.${BLOCK}" "${BLOCK_TEXT}")
+    endforeach()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS README.md)
+    add_executable(readme_example "${CMAKE_CURRENT_BINARY_DIR}/readme_example.c")
+    target_link_libraries(readme_example PRIVATE fred)
+    list(APPEND FRED_TEST_SOURCE "readme_example.c")
+    add_test(NAME test_readme COMMAND ${CMAKE_COMMAND}
+        "-DEXAMPLE=$<TARGET_FILE:readme_example>"
+        "-DEXPECTED=${CMAKE_CURRENT_BINARY_DIR}/readme_example.text"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test/readme.cmake")
+
     # Add code coverage and sanitize
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         if (FRED_ENABLE_COVERAGE)

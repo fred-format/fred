@@ -32,6 +32,12 @@ Each implementation is its own project; run its commands from its folder.
   generated documents; `MAVEN_REPOSITORY` is the local repository when it is
   not `~/.m2/repository`. `./mvnw test-compile exec:exec` runs the
   benchmarks (`-Djmh.args=...` for the options of JMH).
+- `fred-c/`: `cmake -S . -B build -DFRED_BUILD_TESTS=ON`, `cmake --build
+  build`, then `ctest --test-dir build` (shared suites, unit tests and the
+  example of the README). `-DFRED_SANITIZER=address` adds ASan and UBSan.
+  `FRED_CONFORM=$PWD/build/conform uv run --project ../fred-ref --with
+  hypothesis pytest test/differential.py` compares it with `fred-ref` on
+  generated documents.
 - `fred-rs/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
   sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
   benchmark corpus into `fred-rs/data/` before `cargo bench`.
@@ -69,6 +75,11 @@ Each implementation is its own project; run its commands from its folder.
   holds what is not JSON, shared by the byte and the char parser. The
   generators extend those of jackson-core, and `FredMapper` reads and writes
   tags as native type ids.
+- `fred-c/`: the everyday C implementation, a fork of yyjson 0.13.0 imported
+  unchanged in `bd837bd` and renamed in `00ca1e8` (ADR 0017), so the FRED work
+  is the diff after that. `src/fred.h` and `src/fred.c` are the whole library.
+  `test/util/fred_roundtrip.h` holds the checks that the suites and the fuzzer
+  (`fuzz/fuzzer.c`) share; `bench/bench.c` compares it with yyjson.
 - `fred-<lang>/`: the pattern for every implementation (ADR 0012): based
   on the usual JSON library of the language, published as `fred-format`.
 - `spec/`: the language definition. `fred.md` is the specification,
