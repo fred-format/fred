@@ -297,8 +297,13 @@ func (m *stateMachine) Nesting() int {
 	if m.tagTotal == 0 {
 		return m.Depth()
 	}
-	return m.nestingWithTags() // apart, so that this is inlined
+	return m.nestingWithTags()
 }
+
+// nestingWithTags is the slow part of Nesting, which is inlined only
+// if this is not.
+//
+//go:noinline
 func (m *stateMachine) nestingWithTags() int {
 	if !m.Last.HasTag() {
 		m.dropTags(m.Depth()) // of the previous value
