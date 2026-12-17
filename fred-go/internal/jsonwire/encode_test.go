@@ -2,8 +2,6 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build goexperiment.jsonv2
-
 package jsonwire
 
 import (
@@ -22,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"encoding/json/internal/jsonflags"
+	"github.com/fred-format/fred/fred-go/internal/jsonflags"
 )
 
 func TestAppendQuote(t *testing.T) {

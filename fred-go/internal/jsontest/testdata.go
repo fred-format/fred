@@ -2,16 +2,14 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build goexperiment.jsonv2
-
 // Package jsontest contains functionality to assist in testing JSON.
 package jsontest
 
 import (
 	"bytes"
+	"compress/gzip"
 	"embed"
 	"errors"
-	"internal/zstd"
 	"io"
 	"io/fs"
 	"path"
@@ -31,7 +29,7 @@ import (
 // importable package rather than a test, to avoid breaking that case we must
 // not actually name the directory testdata.
 //
-//go:embed _embed/*.json.zst
+//go:embed _embed/*.json.gz
 var testdataFS embed.FS
 
 type Entry struct {
@@ -55,7 +53,7 @@ var Data = func() (entries []Entry) {
 		var entry Entry
 
 		// Convert snake_case file name to CamelCase.
-		words := strings.Split(strings.TrimSuffix(fi.Name(), ".json.zst"), "_")
+		words := strings.Split(strings.TrimSuffix(fi.Name(), ".json.gz"), "_")
 		for i := range words {
 			words[i] = strings.Title(words[i])
 		}
@@ -65,7 +63,7 @@ var Data = func() (entries []Entry) {
 		entry.Data = sync.OnceValue(func() []byte {
 			filePath := path.Join("_embed", fi.Name())
 			b := mustGet(fs.ReadFile(testdataFS, filePath))
-			zr := zstd.NewReader(bytes.NewReader(b))
+			zr := mustGet(gzip.NewReader(bytes.NewReader(b)))
 			return mustGet(io.ReadAll(zr))
 		})
 

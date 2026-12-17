@@ -2,18 +2,16 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build goexperiment.jsonv2
-
 package jsonopts_test
 
 import (
 	"reflect"
 	"testing"
 
-	"encoding/json/internal/jsonflags"
-	. "encoding/json/internal/jsonopts"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
+	"github.com/fred-format/fred/fred-go"
+	"github.com/fred-format/fred/fred-go/fredtext"
+	"github.com/fred-format/fred/fred-go/internal/jsonflags"
+	. "github.com/fred-format/fred/fred-go/internal/jsonopts"
 )
 
 func makeFlags(f ...jsonflags.Bools) (fs jsonflags.Flags) {
