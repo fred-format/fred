@@ -3,8 +3,8 @@ exec_prefix=@CMAKE_INSTALL_PREFIX@
 libdir=@CMAKE_INSTALL_FULL_LIBDIR@
 includedir=@CMAKE_INSTALL_FULL_INCLUDEDIR@
 
-Name: yyjson
+Name: fred
 Description: Fastest JSON library in C
 Version: @PROJECT_VERSION@
-Libs: -L${libdir} -lyyjson
+Libs: -L${libdir} -lfred
 Cflags: -I${includedir}

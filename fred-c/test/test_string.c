@@ -1,7 +1,7 @@
 // This file is used to test string processing and Unicode encoding validation.
 // This file must be compiled with UTF-8 encoding.
 
-#include "yyjson.h"
+#include "fred.h"
 #include "yy_test_utils.h"
 
 
@@ -29,49 +29,49 @@ typedef struct {
  *============================================================================*/
 
 /// Validate roundtrip: `write(read(str)) == str`.
-static void validate_roundtrip(char *str, usize len, yyjson_write_flag flg) {
-#if !YYJSON_DISABLE_READER && !YYJSON_DISABLE_WRITER
-#if YYJSON_DISABLE_UTF8_VALIDATION
+static void validate_roundtrip(char *str, usize len, fred_write_flag flg) {
+#if !FRED_DISABLE_READER && !FRED_DISABLE_WRITER
+#if FRED_DISABLE_UTF8_VALIDATION
     if (str && !yy_str_is_utf8(str, len)) return;
 #endif
     
-    yyjson_doc *doc;
+    fred_doc *doc;
     usize ret_len = 0;
     char *ret;
     
     // str == write(read(str))
-    doc = yyjson_read(str, len, YYJSON_READ_ALLOW_INVALID_UNICODE);
-    ret = yyjson_write(doc, flg, &ret_len);
+    doc = fred_read(str, len, FRED_READ_ALLOW_INVALID_UNICODE);
+    ret = fred_write(doc, flg, &ret_len);
     yy_assert(ret);
     yy_assert(ret_len == len);
     yy_assert(memcmp(ret, str, len) == 0);
     free(ret);
-    yyjson_doc_free(doc);
+    fred_doc_free(doc);
     
     // test no read/write flag
-    doc = yyjson_read(str, len, 0);
-    ret = yyjson_write(doc, flg, NULL);
+    doc = fred_read(str, len, 0);
+    ret = fred_write(doc, flg, NULL);
     free(ret);
-    yyjson_doc_free(doc);
+    fred_doc_free(doc);
     
     // test no write flag
-    doc = yyjson_read(str, len, YYJSON_READ_ALLOW_INVALID_UNICODE);
-    ret = yyjson_write(doc, 0, NULL);
+    doc = fred_read(str, len, FRED_READ_ALLOW_INVALID_UNICODE);
+    ret = fred_write(doc, 0, NULL);
     free(ret);
-    yyjson_doc_free(doc);
+    fred_doc_free(doc);
     
     // test pretty flag
-    doc = yyjson_read(str, len, YYJSON_READ_ALLOW_INVALID_UNICODE);
-    ret = yyjson_write(doc, YYJSON_WRITE_PRETTY, NULL);
+    doc = fred_read(str, len, FRED_READ_ALLOW_INVALID_UNICODE);
+    ret = fred_write(doc, FRED_WRITE_PRETTY, NULL);
     free(ret);
-    yyjson_doc_free(doc);
+    fred_doc_free(doc);
 #endif
 }
 
 /// Validate read: `read(src) == dst`.
-static void validate_str_read(string_val *src, string_val *dst, yyjson_read_flag flg) {
-#if !YYJSON_DISABLE_READER
-#if YYJSON_DISABLE_UTF8_VALIDATION
+static void validate_str_read(string_val *src, string_val *dst, fred_read_flag flg) {
+#if !FRED_DISABLE_READER
+#if FRED_DISABLE_UTF8_VALIDATION
     if (src->str && !yy_str_is_utf8(src->str, src->len)) return;
 #endif
     
@@ -85,34 +85,34 @@ static void validate_str_read(string_val *src, string_val *dst, yyjson_read_flag
     memcpy(buf + 1, src->str, src->len);
     buf[buf_len - 1] = '"';
     
-    yyjson_doc *doc = yyjson_read(buf, buf_len, flg);
+    fred_doc *doc = fred_read(buf, buf_len, flg);
     if (dst->str) {
         yy_assertf(doc,
                    "read fail,\ninput: \"%s\" len:%u\nexpect:\"%s\" len:%u\noutput:NULL doc\n",
                    src->str, (u32)src->len, dst->str, (u32)dst->len);
-        yyjson_val *val = yyjson_doc_get_root(doc);
-        yy_assertf(yyjson_is_str(val),
+        fred_val *val = fred_doc_get_root(doc);
+        yy_assertf(fred_is_str(val),
                    "read fail,\ninput: \"%s\" len:%u\nexpect:\"%s\" len:%u\noutput:root not string\n",
                    src->str, (u32)src->len, dst->str, (u32)dst->len);
-        yy_assertf(yyjson_equals_strn(val, dst->str, dst->len),
+        yy_assertf(fred_equals_strn(val, dst->str, dst->len),
                    "read fail,\ninput: \"%s\" len:%u\nexpect:\"%s\" len:%u\noutput:\"%s\" len:%u\n",
                    src->str, (u32)src->len, dst->str, (u32)dst->len,
-                   yyjson_get_str(val), (u32)yyjson_get_len(val));
+                   fred_get_str(val), (u32)fred_get_len(val));
     } else {
         yy_assertf(!doc,
                    "input string should be rejected by reader, but accepted: \"%s\"\n",
                    src->str);
     }
     free(buf);
-    yyjson_doc_free(doc);
+    fred_doc_free(doc);
     
 #endif
 }
 
 /// Validate write: `write(src) == dst`.
-static void validate_str_write(string_val *src, string_val *dst, yyjson_write_flag flg) {
-#if !YYJSON_DISABLE_WRITER
-#if YYJSON_DISABLE_UTF8_VALIDATION
+static void validate_str_write(string_val *src, string_val *dst, fred_write_flag flg) {
+#if !FRED_DISABLE_WRITER
+#if FRED_DISABLE_UTF8_VALIDATION
     if (src->str && !yy_str_is_utf8(src->str, src->len)) return;
 #endif
     
@@ -123,13 +123,13 @@ static void validate_str_write(string_val *src, string_val *dst, yyjson_write_fl
     char *buf = src->len ? malloc(src->len) : (char *)1;
     memcpy(buf, src->str, src->len);
     
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
-    yyjson_mut_val *val = yyjson_mut_strn(doc, buf, src->len);
-    yyjson_mut_doc_set_root(doc, val);
+    fred_mut_doc *doc = fred_mut_doc_new(NULL);
+    fred_mut_val *val = fred_mut_strn(doc, buf, src->len);
+    fred_mut_doc_set_root(doc, val);
     
     // single value
     usize ret_len = 0;
-    char *ret = yyjson_mut_write_opts(doc, flg, NULL, &ret_len, NULL);
+    char *ret = fred_mut_write_opts(doc, flg, NULL, &ret_len, NULL);
     if (dst->str) {
         yy_assertf(ret,
                    "write fail,\ninput: \"%s\" len:%u\nexpect:\"%s\" len:%u\noutput:NULL\n",
@@ -146,10 +146,10 @@ static void validate_str_write(string_val *src, string_val *dst, yyjson_write_fl
     }
     
     // string in array (minify)
-    yyjson_mut_val *arr = yyjson_mut_arr(doc);
-    yyjson_mut_arr_append(arr, val);
-    yyjson_mut_doc_set_root(doc, arr);
-    ret = yyjson_mut_write_opts(doc, flg, NULL, &ret_len, NULL);
+    fred_mut_val *arr = fred_mut_arr(doc);
+    fred_mut_arr_append(arr, val);
+    fred_mut_doc_set_root(doc, arr);
+    ret = fred_mut_write_opts(doc, flg, NULL, &ret_len, NULL);
     if (dst->str) {
         yy_assertf(ret,
                    "write fail,\ninput: \"%s\" len:%u\nexpect:\"%s\" len:%u\noutput:NULL\n",
@@ -166,7 +166,7 @@ static void validate_str_write(string_val *src, string_val *dst, yyjson_write_fl
     }
     
     // string in array (pretty)
-    ret = yyjson_mut_write_opts(doc, flg | YYJSON_WRITE_PRETTY, NULL, &ret_len, NULL);
+    ret = fred_mut_write_opts(doc, flg | FRED_WRITE_PRETTY, NULL, &ret_len, NULL);
     if (dst->str) {
         yy_assertf(ret,
                    "write fail,\ninput: \"%s\" len:%u\nexpect:\"%s\" len:%u\noutput:NULL\n",
@@ -174,7 +174,7 @@ static void validate_str_write(string_val *src, string_val *dst, yyjson_write_fl
         yy_assertf((ret_len == dst->len + 10) && (memcmp(ret + 7, dst->str, dst->len) == 0),
                    "write fail,\ninput: \"%s\" len:%u\nexpect:\"%s\" len:%u\noutput:%s len:%u\n",
                    src->str, (u32)src->len, dst->str, (u32)dst->len, ret, (u32)ret_len - 10);
-        validate_roundtrip(ret, ret_len, flg | YYJSON_WRITE_PRETTY);
+        validate_roundtrip(ret, ret_len, flg | FRED_WRITE_PRETTY);
         free((void *)ret);
     } else {
         yy_assertf(!ret,
@@ -183,7 +183,7 @@ static void validate_str_write(string_val *src, string_val *dst, yyjson_write_fl
     }
     
     
-    yyjson_mut_doc_free(doc);
+    fred_mut_doc_free(doc);
     if (src->len) free(buf);
 #endif
 }
@@ -194,12 +194,12 @@ static void validate_str_write(string_val *src, string_val *dst, yyjson_write_fl
 ///     `read(esc_uni) -> str`
 ///     `read(esc_all) -> str`
 static void validate_read(string_set set) {
-    yyjson_read_flag flg = YYJSON_READ_ALLOW_INVALID_UNICODE;
+    fred_read_flag flg = FRED_READ_ALLOW_INVALID_UNICODE;
     
     if (set.invalid_unicode) {
         validate_str_read(&set.esc_non, NULL, 0);
         validate_str_read(&set.esc_sla, NULL, 0);
-#if YYJSON_DISABLE_NON_STANDARD
+#if FRED_DISABLE_NON_STANDARD
         validate_str_read(&set.esc_non, NULL, flg);
         validate_str_read(&set.esc_sla, NULL, flg);
 #else
@@ -227,18 +227,18 @@ static void validate_read(string_set set) {
 ///     `write(str) -> esc_uni (ESCAPE_UNICODE)`
 ///     `write(str) -> esc_all (ESCAPE_SLASHES | ESCAPE_UNICODE)`
 static void validate_write(string_set set) {
-    yyjson_write_flag flg_non = YYJSON_WRITE_NOFLAG;
-    yyjson_write_flag flg_sla = YYJSON_WRITE_ESCAPE_SLASHES;
-    yyjson_write_flag flg_uni = YYJSON_WRITE_ESCAPE_UNICODE;
-    yyjson_write_flag flg_all = YYJSON_WRITE_ESCAPE_UNICODE | YYJSON_WRITE_ESCAPE_SLASHES;
-    yyjson_write_flag flg_inv = YYJSON_WRITE_ALLOW_INVALID_UNICODE;
+    fred_write_flag flg_non = FRED_WRITE_NOFLAG;
+    fred_write_flag flg_sla = FRED_WRITE_ESCAPE_SLASHES;
+    fred_write_flag flg_uni = FRED_WRITE_ESCAPE_UNICODE;
+    fred_write_flag flg_all = FRED_WRITE_ESCAPE_UNICODE | FRED_WRITE_ESCAPE_SLASHES;
+    fred_write_flag flg_inv = FRED_WRITE_ALLOW_INVALID_UNICODE;
     
     if (set.invalid_unicode) {
         validate_str_write(&set.str, NULL, flg_non);
         validate_str_write(&set.str, NULL, flg_sla);
         validate_str_write(&set.str, NULL, flg_uni);
         validate_str_write(&set.str, NULL, flg_all);
-#if YYJSON_DISABLE_NON_STANDARD
+#if FRED_DISABLE_NON_STANDARD
         validate_str_write(&set.str, NULL, flg_non | flg_inv);
         validate_str_write(&set.str, NULL, flg_sla | flg_inv);
         validate_str_write(&set.str, NULL, flg_uni | flg_inv);
@@ -775,13 +775,13 @@ static void test_read_write(void) {
  *============================================================================*/
 
 /// Validate unquoted key: `read(set.str) == set.esc_non`.
-static void validate_str_esc(char quote, string_set set, yyjson_read_flag flg) {
-#if !YYJSON_DISABLE_READER && !YYJSON_DISABLE_NON_STANDARD
+static void validate_str_esc(char quote, string_set set, fred_read_flag flg) {
+#if !FRED_DISABLE_READER && !FRED_DISABLE_NON_STANDARD
     
     string_val *src = &set.str;
     string_val *dst = &set.esc_non;
     
-#if YYJSON_DISABLE_UTF8_VALIDATION
+#if FRED_DISABLE_UTF8_VALIDATION
     if (src->str && !yy_str_is_utf8(src->str, src->len)) return;
 #endif
     
@@ -791,16 +791,16 @@ static void validate_str_esc(char quote, string_set set, yyjson_read_flag flg) {
     memcpy(buf + 1, src->str, src->len);
     buf[buf_len - 1] = quote;
     
-    yyjson_doc *doc = yyjson_read(buf, buf_len, flg);
-    yyjson_val *val = yyjson_doc_get_root(doc);
+    fred_doc *doc = fred_read(buf, buf_len, flg);
+    fred_val *val = fred_doc_get_root(doc);
     if (dst->str) {
-        yy_assert(yyjson_equals_strn(val, dst->str, dst->len) &&
+        yy_assert(fred_equals_strn(val, dst->str, dst->len) &&
                   val->uni.str[dst->len] == '\0');
     } else {
         yy_assert(!doc);
     }
     free(buf);
-    yyjson_doc_free(doc);
+    fred_doc_free(doc);
 #endif
 }
 
@@ -815,7 +815,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\\"xy", 6 },
         { "ab\"xy", 5 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\\'xy", 6 },
@@ -824,7 +824,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\\'xy", 6 },
         { "ab\'xy", 5 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\", 3 },
@@ -833,7 +833,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\", 3 },
         { NULL, 0 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     
     // ----------------------------------
@@ -841,29 +841,29 @@ static void test_extended_escape(void) {
     validate_str_esc('\'', (string_set) {
         { "ab\\\"xy", 6 },
         { "ab\"xy", 5 }
-    }, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR);
+    }, FRED_READ_ALLOW_SINGLE_QUOTED_STR);
     validate_str_esc('\'', (string_set) {
         { "ab\\\"xy", 6 },
         { "ab\"xy", 5 }
-    }, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR | YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_SINGLE_QUOTED_STR | FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\'', (string_set) {
         { "ab\\\'xy", 6 },
         { "ab\'xy", 5 }
-    }, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR);
+    }, FRED_READ_ALLOW_SINGLE_QUOTED_STR);
     validate_str_esc('\'', (string_set) {
         { "ab\\\'xy", 6 },
         { "ab\'xy", 5 }
-    }, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR | YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_SINGLE_QUOTED_STR | FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\'', (string_set) {
         { "ab\\", 3 },
         { NULL, 0 }
-    }, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR);
+    }, FRED_READ_ALLOW_SINGLE_QUOTED_STR);
     validate_str_esc('\'', (string_set) {
         { "ab\\", 3 },
         { NULL, 0 }
-    }, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR | YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_SINGLE_QUOTED_STR | FRED_READ_ALLOW_EXT_ESCAPE);
     
     
     // ----------------------------------
@@ -876,7 +876,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\axy", 6 },
         { "ab\axy", 5 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\exy", 6 },
@@ -885,7 +885,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\exy", 6 },
         { "ab\x1Bxy", 5 } // this is not standard C escape
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\vxy", 6 },
@@ -894,7 +894,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\vxy", 6 },
         { "ab\vxy", 5 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\?xy", 6 },
@@ -903,7 +903,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\?xy", 6 },
         { "ab\?xy", 5 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\0xy", 6 },
@@ -912,7 +912,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\0xy", 6 },
         { "ab\x00xy", 5 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\012xy", 8 },
@@ -921,7 +921,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\012xy", 8 }, // oct not allowed
         { NULL, 0 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     
     // ----------------------------------
@@ -934,7 +934,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\x00xy", 8 },
         { "ab\x00xy", 5 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\x7Fxy", 8 },
@@ -943,7 +943,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\x7Fxy", 8 }, // max ascii
         { "ab\x7Fxy", 5 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\x80xy", 8 },
@@ -952,7 +952,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\x80xy", 8 }, // 2-byte utf8
         { "ab\xC2\x80xy", 6 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\xFFxy", 8 },
@@ -961,7 +961,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\xFFxy", 8 }, // 2-byte utf8
         { "abÿxy", 6 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\xPPxy", 8 }, // not hex
@@ -970,7 +970,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\xPPxy", 8 }, // not hex
         { NULL, 0 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\X7Fxy", 8 },
@@ -979,7 +979,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\X7Fxy", 8 }, // `X` not `x`
         { "abX7Fxy", 7 } // just ignore '\'
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     
     // ----------------------------------
@@ -992,7 +992,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\U1234xy", 10 },
         { "abU1234xy", 9 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\😀xy", 9 },
@@ -1001,7 +1001,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\😀xy", 9 },
         { "ab😀xy", 8 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\1xy", 6 },
@@ -1010,7 +1010,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\1xy", 6 },
         { NULL, 0 } // oct not allow
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     
     // ----------------------------------
@@ -1023,7 +1023,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\\nxy", 6 },
         { "abxy", 4 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\\rxy", 6 },
@@ -1032,7 +1032,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\\rxy", 6 },
         { "abxy", 4 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\\r\nxy", 7 },
@@ -1041,7 +1041,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\\r\nxy", 7 },
         { "abxy", 4 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\\n\rxy", 7 },
@@ -1050,7 +1050,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\\n\rxy", 7 },
         { NULL, 0 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\\xE2\x80\xA8xy", 8 }, // <LS>
@@ -1059,7 +1059,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\\xE2\x80\xA8xy", 8 }, // <LS>
         { "abxy", 4 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
     
     validate_str_esc('\"', (string_set) {
         { "ab\\\xE2\x80\xA9xy", 8 }, // <PS>
@@ -1068,7 +1068,7 @@ static void test_extended_escape(void) {
     validate_str_esc('\"', (string_set) {
         { "ab\\\xE2\x80\xA9xy", 8 }, // <PS>
         { "abxy", 4 }
-    }, YYJSON_READ_ALLOW_EXT_ESCAPE);
+    }, FRED_READ_ALLOW_EXT_ESCAPE);
 }
 
 
@@ -1079,20 +1079,20 @@ static void test_extended_escape(void) {
 
 /// Validate single-quoted string: `read(set.str) == set.esc_non`.
 static void validate_str_sq(string_set set) {
-#if !YYJSON_DISABLE_READER && !YYJSON_DISABLE_NON_STANDARD
+#if !FRED_DISABLE_READER && !FRED_DISABLE_NON_STANDARD
     
     string_val *src = &set.str;
     string_val *dst = &set.esc_non;
     
-#if YYJSON_DISABLE_UTF8_VALIDATION
+#if FRED_DISABLE_UTF8_VALIDATION
     if (src->str && !yy_str_is_utf8(src->str, src->len)) return;
 #endif
     
     usize buf_len;
     char *buf, *cur;
-    yyjson_doc *doc;
-    yyjson_val *key, *val, *arr, *obj;
-    yyjson_obj_iter iter;
+    fred_doc *doc;
+    fred_val *key, *val, *arr, *obj;
+    fred_obj_iter iter;
     
     // single str
     buf_len = src->len + 2;
@@ -1101,27 +1101,27 @@ static void validate_str_sq(string_set set) {
     memcpy(cur, src->str, src->len); cur += src->len;
     cur[0] = '\''; cur += 1;
     
-    doc = yyjson_read(buf, buf_len, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR);
-    val = yyjson_doc_get_root(doc);
+    doc = fred_read(buf, buf_len, FRED_READ_ALLOW_SINGLE_QUOTED_STR);
+    val = fred_doc_get_root(doc);
     if (dst->str) {
-        yy_assert(yyjson_equals_strn(val, dst->str, dst->len) &&
+        yy_assert(fred_equals_strn(val, dst->str, dst->len) &&
                   val->uni.str[dst->len] == '\0');
         
-#if !YYJSON_DISABLE_WRITER
+#if !FRED_DISABLE_WRITER
         // write again
         usize ret_len;
-        char *ret = yyjson_write(doc, 0, &ret_len);
-        yyjson_doc *ret_doc = yyjson_read(ret, ret_len, 0);
-        val = yyjson_doc_get_root(ret_doc);
-        yy_assert(yyjson_equals_strn(val, dst->str, dst->len));
+        char *ret = fred_write(doc, 0, &ret_len);
+        fred_doc *ret_doc = fred_read(ret, ret_len, 0);
+        val = fred_doc_get_root(ret_doc);
+        yy_assert(fred_equals_strn(val, dst->str, dst->len));
         free(ret);
-        yyjson_doc_free(ret_doc);
+        fred_doc_free(ret_doc);
 #endif
     } else {
         yy_assert(!doc);
     }
     free(buf);
-    yyjson_doc_free(doc);
+    fred_doc_free(doc);
     
     
     // str in array
@@ -1134,18 +1134,18 @@ static void validate_str_sq(string_set set) {
         memcpy(cur, src->str, src->len); cur += src->len;
         memcpy(cur, "']", 2); cur += 2;
         
-        doc = yyjson_read(buf, buf_len, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR);
-        arr = yyjson_doc_get_root(doc);
-        val = yyjson_arr_get(arr, 0);
+        doc = fred_read(buf, buf_len, FRED_READ_ALLOW_SINGLE_QUOTED_STR);
+        arr = fred_doc_get_root(doc);
+        val = fred_arr_get(arr, 0);
         if (dst->str) {
-            yy_assert(yyjson_equals_strn(val, dst->str, dst->len) &&
+            yy_assert(fred_equals_strn(val, dst->str, dst->len) &&
                       val->uni.str[dst->len] == '\0' &&
-                      yyjson_equals(val, yyjson_arr_get(arr, 1)));
+                      fred_equals(val, fred_arr_get(arr, 1)));
         } else {
             yy_assert(!doc);
         }
         free(buf);
-        yyjson_doc_free(doc);
+        fred_doc_free(doc);
     }
     
     
@@ -1159,19 +1159,19 @@ static void validate_str_sq(string_set set) {
         memset(cur, ' ', src->len); cur += src->len;
         memcpy(cur, "'}", 2); cur += 2;
         
-        doc = yyjson_read(buf, buf_len, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR);
-        obj = yyjson_doc_get_root(doc);
-        iter = yyjson_obj_iter_with(obj);
-        key = yyjson_obj_iter_next(&iter);
-        val = yyjson_obj_iter_get_val(key);
+        doc = fred_read(buf, buf_len, FRED_READ_ALLOW_SINGLE_QUOTED_STR);
+        obj = fred_doc_get_root(doc);
+        iter = fred_obj_iter_with(obj);
+        key = fred_obj_iter_next(&iter);
+        val = fred_obj_iter_get_val(key);
         if (dst->str) {
-            yy_assert(yyjson_equals_strn(key, dst->str, dst->len) &&
+            yy_assert(fred_equals_strn(key, dst->str, dst->len) &&
                       key->uni.str[dst->len] == '\0');
         } else {
             yy_assert(!doc);
         }
         free(buf);
-        yyjson_doc_free(doc);
+        fred_doc_free(doc);
     }
     
     // str in object value
@@ -1184,19 +1184,19 @@ static void validate_str_sq(string_set set) {
         memcpy(cur, src->str, src->len); cur += src->len;
         memcpy(cur, "'}", 2); cur += 2;
         
-        doc = yyjson_read(buf, buf_len, YYJSON_READ_ALLOW_SINGLE_QUOTED_STR);
-        obj = yyjson_doc_get_root(doc);
-        iter = yyjson_obj_iter_with(obj);
-        key = yyjson_obj_iter_next(&iter);
-        val = yyjson_obj_iter_get_val(key);
+        doc = fred_read(buf, buf_len, FRED_READ_ALLOW_SINGLE_QUOTED_STR);
+        obj = fred_doc_get_root(doc);
+        iter = fred_obj_iter_with(obj);
+        key = fred_obj_iter_next(&iter);
+        val = fred_obj_iter_get_val(key);
         if (dst->str) {
-            yy_assert(yyjson_equals_strn(val, dst->str, dst->len) &&
+            yy_assert(fred_equals_strn(val, dst->str, dst->len) &&
                       val->uni.str[dst->len] == '\0');
         } else {
             yy_assert(!doc);
         }
         free(buf);
-        yyjson_doc_free(doc);
+        fred_doc_free(doc);
     }
 #endif
 }
@@ -1239,21 +1239,21 @@ static void test_single_quoted_string(void) {
  *============================================================================*/
 
 /// Validate unquoted key: `read(set.str) == set.esc_non`.
-static void validate_str_uq(string_set set, yyjson_read_flag flg) {
-#if !YYJSON_DISABLE_READER && !YYJSON_DISABLE_NON_STANDARD
+static void validate_str_uq(string_set set, fred_read_flag flg) {
+#if !FRED_DISABLE_READER && !FRED_DISABLE_NON_STANDARD
     
     string_val *src = &set.str;
     string_val *dst = &set.esc_non;
     
-#if YYJSON_DISABLE_UTF8_VALIDATION
+#if FRED_DISABLE_UTF8_VALIDATION
     if (src->str && !yy_str_is_utf8(src->str, src->len)) return;
 #endif
     
     usize buf_len;
     char *buf, *cur;
-    yyjson_doc *doc;
-    yyjson_val *key, *val, *arr, *obj;
-    yyjson_obj_iter iter;
+    fred_doc *doc;
+    fred_val *key, *val, *arr, *obj;
+    fred_obj_iter iter;
     
     // str in object key
     for (int pretty = 0; pretty <= 1; pretty++) {
@@ -1264,20 +1264,20 @@ static void validate_str_uq(string_set set, yyjson_read_flag flg) {
         memcpy(cur, pretty ? " " : "", pretty); cur += pretty;
         memcpy(cur, ":0}", 3);
         
-        flg |= YYJSON_READ_ALLOW_UNQUOTED_KEY;
-        doc = yyjson_read(buf, buf_len, flg);
-        obj = yyjson_doc_get_root(doc);
-        iter = yyjson_obj_iter_with(obj);
-        key = yyjson_obj_iter_next(&iter);
-        val = yyjson_obj_iter_get_val(key);
+        flg |= FRED_READ_ALLOW_UNQUOTED_KEY;
+        doc = fred_read(buf, buf_len, flg);
+        obj = fred_doc_get_root(doc);
+        iter = fred_obj_iter_with(obj);
+        key = fred_obj_iter_next(&iter);
+        val = fred_obj_iter_get_val(key);
         if (dst->str) {
-            yy_assert(yyjson_equals_strn(key, dst->str, dst->len) &&
+            yy_assert(fred_equals_strn(key, dst->str, dst->len) &&
                       key->uni.str[dst->len] == '\0');
         } else {
             yy_assert(!doc);
         }
         free(buf);
-        yyjson_doc_free(doc);
+        fred_doc_free(doc);
     }
 #endif
 }
@@ -1352,7 +1352,7 @@ static void test_unquoted_key(void) {
     validate_str_uq((string_set) {
         { "abc\f", 4 }, // extended space <FF> with flag
         { "abc", 3 }
-    }, YYJSON_READ_ALLOW_EXT_WHITESPACE);
+    }, FRED_READ_ALLOW_EXT_WHITESPACE);
     
     validate_str_uq((string_set) {
         { "abc\xC2\xA0", 5 }, // extended unicode space <NBSP>
@@ -1362,7 +1362,7 @@ static void test_unquoted_key(void) {
     validate_str_uq((string_set) {
         { "abc\xC2\xA0", 5 }, // extended unicode space <NBSP> with flag
         { "abc", 3 }
-    }, YYJSON_READ_ALLOW_EXT_WHITESPACE);
+    }, FRED_READ_ALLOW_EXT_WHITESPACE);
     
     validate_str_uq((string_set) {
         { "\\u679Cabc\xC2\xA0", 11 }, // extended unicode space <NBSP>
@@ -1372,7 +1372,7 @@ static void test_unquoted_key(void) {
     validate_str_uq((string_set) {
         { "\\u679Cabc\xC2\xA0", 11 }, // extended unicode space <NBSP> with flag
         { "果abc", 6 }
-    }, YYJSON_READ_ALLOW_EXT_WHITESPACE);
+    }, FRED_READ_ALLOW_EXT_WHITESPACE);
     
     validate_str_uq((string_set) {
         { "ab\\nc", 4 }, // single escape
@@ -1447,7 +1447,7 @@ static void test_unquoted_key(void) {
     validate_str_uq((string_set) {
         { "\x80PPPPPQQQQQ\\u00E9PPPPPQQQQQ\x80", 28 }, //  invalid UTF-8
         { "\x80PPPPPQQQQQéPPPPPQQQQQ\x80", 24 }
-    }, YYJSON_READ_ALLOW_INVALID_UNICODE);
+    }, FRED_READ_ALLOW_INVALID_UNICODE);
 }
 
 

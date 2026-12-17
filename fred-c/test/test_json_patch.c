@@ -1,15 +1,15 @@
 // This file is used to test the `JSON Patch` functions.
 
-#include "yyjson.h"
+#include "fred.h"
 #include "yy_test_utils.h"
 
-#if !YYJSON_DISABLE_READER && !YYJSON_DISABLE_WRITER && !YYJSON_DISABLE_UTILS
+#if !FRED_DISABLE_READER && !FRED_DISABLE_WRITER && !FRED_DISABLE_UTILS
 
 typedef struct {
     const char *src;
     const char *patch;
     const char *dst;
-    yyjson_patch_err err;
+    fred_patch_err err;
 } patch_data;
 
 // -----------------------------------------------------------------------------
@@ -22,14 +22,14 @@ static void assert_str_eq(const char *str, const char *exp) {
 }
 
 // assert (str(val) == json)
-static void assert_mut_val_eq(yyjson_mut_val *val, const char *json) {
-    char *str = yyjson_mut_val_write(val, 0, NULL);
+static void assert_mut_val_eq(fred_mut_val *val, const char *json) {
+    char *str = fred_mut_val_write(val, 0, NULL);
     assert_str_eq(str, json);
     if (str) free(str);
 }
 
 // assert (str(val) == json)
-static void assert_err_eq(yyjson_patch_err *err, patch_data *data) {
+static void assert_err_eq(fred_patch_err *err, patch_data *data) {
     yy_assert(err->code == data->err.code);
     yy_assert(err->idx == data->err.idx);
     yy_assert(err->ptr.code == data->err.ptr.code);
@@ -38,7 +38,7 @@ static void assert_err_eq(yyjson_patch_err *err, patch_data *data) {
     } else {
         yy_assert(err->msg == NULL);
     }
-    if (err->code == YYJSON_PATCH_ERROR_POINTER) {
+    if (err->code == FRED_PATCH_ERROR_POINTER) {
         yy_assert(err->ptr.code != 0);
         yy_assert(err->ptr.msg != NULL);
     } else {
@@ -50,35 +50,35 @@ static void assert_err_eq(yyjson_patch_err *err, patch_data *data) {
 // -----------------------------------------------------------------------------
 // test JSON patch
 static void test_patch(patch_data data) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
-    yyjson_doc *src_doc = yyjson_read(data.src, data.src ? strlen(data.src) : 0, 0);
-    yyjson_doc *pat_doc = yyjson_read(data.patch, data.patch ? strlen(data.patch) : 0, 0);
-    yyjson_val *src = yyjson_doc_get_root(src_doc);
-    yyjson_val *pat = yyjson_doc_get_root(pat_doc);
-    yyjson_mut_val *msrc = yyjson_val_mut_copy(doc, src);
-    yyjson_mut_val *mpat = yyjson_val_mut_copy(doc, pat);
-    yyjson_mut_val *ret;
-    yyjson_patch_err err;
+    fred_mut_doc *doc = fred_mut_doc_new(NULL);
+    fred_doc *src_doc = fred_read(data.src, data.src ? strlen(data.src) : 0, 0);
+    fred_doc *pat_doc = fred_read(data.patch, data.patch ? strlen(data.patch) : 0, 0);
+    fred_val *src = fred_doc_get_root(src_doc);
+    fred_val *pat = fred_doc_get_root(pat_doc);
+    fred_mut_val *msrc = fred_val_mut_copy(doc, src);
+    fred_mut_val *mpat = fred_val_mut_copy(doc, pat);
+    fred_mut_val *ret;
+    fred_patch_err err;
     
-    ret = yyjson_patch(doc, src, pat, NULL);
+    ret = fred_patch(doc, src, pat, NULL);
     assert_mut_val_eq(ret, data.dst);
     
     memset(&err, -1, sizeof(err));
-    ret = yyjson_patch(doc, src, pat, &err);
+    ret = fred_patch(doc, src, pat, &err);
     assert_mut_val_eq(ret, data.dst);
     assert_err_eq(&err, &data);
     
-    ret = yyjson_mut_patch(doc, msrc, mpat, NULL);
+    ret = fred_mut_patch(doc, msrc, mpat, NULL);
     assert_mut_val_eq(ret, data.dst);
     
     memset(&err, -1, sizeof(err));
-    ret = yyjson_mut_patch(doc, msrc, mpat, &err);
+    ret = fred_mut_patch(doc, msrc, mpat, &err);
     assert_mut_val_eq(ret, data.dst);
     assert_err_eq(&err, &data);
     
-    yyjson_mut_doc_free(doc);
-    yyjson_doc_free(src_doc);
-    yyjson_doc_free(pat_doc);
+    fred_mut_doc_free(doc);
+    fred_doc_free(src_doc);
+    fred_doc_free(pat_doc);
 }
 
 // -----------------------------------------------------------------------------
@@ -164,7 +164,7 @@ static void test_spec(void) {
             "{\"op\":\"test\",\"path\":\"/baz\",\"value\":\"bar\"}"
         "]",
         .err = {
-            .code = YYJSON_PATCH_ERROR_EQUAL,
+            .code = FRED_PATCH_ERROR_EQUAL,
             .idx = 0,
         },
     });
@@ -194,14 +194,14 @@ static void test_spec(void) {
             "{\"op\":\"add\",\"path\":\"/baz/bat\",\"value\":\"qux\"}"
         "]",
         .err = {
-            .code = YYJSON_PATCH_ERROR_POINTER,
+            .code = FRED_PATCH_ERROR_POINTER,
             .idx = 0,
-            .ptr = YYJSON_PTR_ERR_RESOLVE,
+            .ptr = FRED_PTR_ERR_RESOLVE,
         },
     });
     
     // A.13.  Invalid JSON Patch Document
-    // Note:  yyjson allows duplicate keys, here only the first "op" is taken
+    // Note:  fred allows duplicate keys, here only the first "op" is taken
     test_patch((patch_data){
         .src = "{\"foo\":\"bar\"}",
         .patch = "["
@@ -226,7 +226,7 @@ static void test_spec(void) {
             "{\"op\":\"test\",\"path\":\"/~01\",\"value\":\"10\"}"
         "]",
         .err = {
-            .code = YYJSON_PATCH_ERROR_EQUAL,
+            .code = FRED_PATCH_ERROR_EQUAL,
             .idx = 0,
         },
     });
@@ -248,28 +248,28 @@ static void test_more(void) {
         .src = "",
         .patch = "[]",
         .err = {
-            .code = YYJSON_PATCH_ERROR_INVALID_PARAMETER,
+            .code = FRED_PATCH_ERROR_INVALID_PARAMETER,
         }
     });
     test_patch((patch_data){
         .src = "[]",
         .patch = "",
         .err = {
-            .code = YYJSON_PATCH_ERROR_INVALID_PARAMETER,
+            .code = FRED_PATCH_ERROR_INVALID_PARAMETER,
         }
     });
     test_patch((patch_data){
         .src = "",
         .patch = "",
         .err = {
-            .code = YYJSON_PATCH_ERROR_INVALID_PARAMETER,
+            .code = FRED_PATCH_ERROR_INVALID_PARAMETER,
         }
     });
     test_patch((patch_data){
         .src = "[]",
         .patch = "{}",
         .err = {
-            .code = YYJSON_PATCH_ERROR_INVALID_PARAMETER,
+            .code = FRED_PATCH_ERROR_INVALID_PARAMETER,
         }
     });
     
@@ -283,7 +283,7 @@ static void test_more(void) {
             "123"
         "]",
         .err = {
-            .code = YYJSON_PATCH_ERROR_INVALID_OPERATION,
+            .code = FRED_PATCH_ERROR_INVALID_OPERATION,
             .idx = 2,
         }
     });
@@ -295,7 +295,7 @@ static void test_more(void) {
             "{\"op\":\"err\",\"path\":\"/-\",\"value\":1}"
         "]",
         .err = {
-            .code = YYJSON_PATCH_ERROR_INVALID_MEMBER,
+            .code = FRED_PATCH_ERROR_INVALID_MEMBER,
             .idx = 2,
         }
     });
@@ -307,7 +307,7 @@ static void test_more(void) {
             "{\"path\":\"/-\",\"value\":1}"
         "]",
         .err = {
-            .code = YYJSON_PATCH_ERROR_MISSING_KEY,
+            .code = FRED_PATCH_ERROR_MISSING_KEY,
             .idx = 2,
         }
     });
@@ -319,7 +319,7 @@ static void test_more(void) {
             "{\"op\":\"add\",\"value\":2}"
         "]",
         .err = {
-            .code = YYJSON_PATCH_ERROR_MISSING_KEY,
+            .code = FRED_PATCH_ERROR_MISSING_KEY,
             .idx = 2,
         }
     });
@@ -331,7 +331,7 @@ static void test_more(void) {
             "{\"op\":\"add\",\"path\":null,\"value\":2}"
         "]",
         .err = {
-            .code = YYJSON_PATCH_ERROR_INVALID_MEMBER,
+            .code = FRED_PATCH_ERROR_INVALID_MEMBER,
             .idx = 2,
         }
     });
@@ -341,37 +341,37 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":0,\"path\":\"/0\",\"value\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER, }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER, }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"\",\"path\":\"/0\",\"value\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER, }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER, }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"at\",\"path\":\"/0\",\"value\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER, }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER, }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"set\",\"path\":\"/0\",\"value\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER, }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER, }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"puts\",\"path\":\"/0\",\"value\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER, }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER, }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"delete\",\"path\":\"/0\",\"value\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER, }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER, }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"unknown\",\"path\":\"/0\",\"value\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER, }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER, }
     });
     
     // ---------------------------------
@@ -379,12 +379,12 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"add\",\"value\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[0]",
         .patch = "[{\"op\":\"add\",\"path\":\"/1\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[0]",
@@ -394,14 +394,14 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[0]",
         .patch = "[{\"op\":\"add\",\"path\":\"/2\",\"value\":1}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_RESOLVE } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_RESOLVE } }
     });
     test_patch((patch_data){
         .src = "[0]",
         .patch = "[{\"op\":\"add\",\"path\":\"/~2\",\"value\":1}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_SYNTAX } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_SYNTAX } }
     });
     test_patch((patch_data){
         .src = "[0]",
@@ -414,25 +414,25 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"remove\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"remove\",\"path\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER, }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER, }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"remove\",\"path\":\"\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_SET_ROOT }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_SET_ROOT }
         }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"remove\",\"path\":\"/-\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_RESOLVE, }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_RESOLVE, }
         }
     });
     test_patch((patch_data){
@@ -446,12 +446,12 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"replace\",\"value\":0}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[0]",
         .patch = "[{\"op\":\"replace\",\"path\":\"/1\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[0]",
@@ -461,14 +461,14 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[0]",
         .patch = "[{\"op\":\"replace\",\"path\":\"/1\",\"value\":1}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_RESOLVE } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_RESOLVE } }
     });
     test_patch((patch_data){
         .src = "[0]",
         .patch = "[{\"op\":\"replace\",\"path\":\"/~2\",\"value\":1}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_SYNTAX } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_SYNTAX } }
     });
     test_patch((patch_data){
         .src = "[0]",
@@ -481,12 +481,12 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"move\",\"from\":\"/0/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"move\",\"path\":\"/1/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
@@ -496,25 +496,25 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"move\",\"from\":0,\"path\":\"/1/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"move\",\"from\":\"/0/a\",\"path\":\"/1/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_RESOLVE } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_RESOLVE } }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"move\",\"from\":\"/0/0\",\"path\":\"/1/a\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_RESOLVE } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_RESOLVE } }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"move\",\"from\":\"/0/~\",\"path\":\"/1/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_SYNTAX } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_SYNTAX } }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
@@ -532,12 +532,12 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"copy\",\"from\":\"/0/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"copy\",\"path\":\"/1/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
@@ -547,25 +547,25 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"copy\",\"from\":0,\"path\":\"/1/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_INVALID_MEMBER }
+        .err = { .code = FRED_PATCH_ERROR_INVALID_MEMBER }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"copy\",\"from\":\"/0/a\",\"path\":\"/1/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_RESOLVE } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_RESOLVE } }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"copy\",\"from\":\"/0/0\",\"path\":\"/1/a\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_RESOLVE } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_RESOLVE } }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
         .patch = "[{\"op\":\"copy\",\"from\":\"/0/~\",\"path\":\"/1/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_SYNTAX } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_SYNTAX } }
     });
     test_patch((patch_data){
         .src = "[[1,2],[3,4]]",
@@ -583,12 +583,12 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"test\",\"value\":1}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"test\",\"path\":\"/0\"}]",
-        .err = { .code = YYJSON_PATCH_ERROR_MISSING_KEY, }
+        .err = { .code = FRED_PATCH_ERROR_MISSING_KEY, }
     });
     test_patch((patch_data){
         .src = "[1]",
@@ -598,19 +598,19 @@ static void test_more(void) {
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"test\",\"path\":\"/1\",\"value\":1}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_RESOLVE } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_RESOLVE } }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"test\",\"path\":\"/~2\",\"value\":1}]",
-        .err = { .code = YYJSON_PATCH_ERROR_POINTER,
-                 .ptr = { .code = YYJSON_PTR_ERR_SYNTAX } }
+        .err = { .code = FRED_PATCH_ERROR_POINTER,
+                 .ptr = { .code = FRED_PTR_ERR_SYNTAX } }
     });
     test_patch((patch_data){
         .src = "[1]",
         .patch = "[{\"op\":\"test\",\"path\":\"\",\"value\":2}]",
-        .err = { .code = YYJSON_PATCH_ERROR_EQUAL }
+        .err = { .code = FRED_PATCH_ERROR_EQUAL }
     });
     
     // ---------------------------------

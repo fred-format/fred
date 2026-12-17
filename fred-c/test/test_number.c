@@ -3,18 +3,18 @@
 // boundary cases. The results are compared with google/double-conversion to
 // ensure accuracy.
 
-#include "yyjson.h"
+#include "fred.h"
 #include "yy_test_utils.h"
 #include "goo_double_conv.h"
 #include <locale.h>
 
-#if !YYJSON_DISABLE_READER && !YYJSON_DISABLE_WRITER
+#if !FRED_DISABLE_READER && !FRED_DISABLE_WRITER
 
 // Whether IEEE 754 binary floating-point format is used.
 #define FP_IEEE_754 GOO_HAS_IEEE_754
 
-// Whether yyjson use libc's strtod/sprintf instead of its built-in functions.
-#define FP_USE_LIBC (!FP_IEEE_754 || YYJSON_DISABLE_FAST_FP_CONV)
+// Whether fred use libc's strtod/sprintf instead of its built-in functions.
+#define FP_USE_LIBC (!FP_IEEE_754 || FRED_DISABLE_FAST_FP_CONV)
 
 // The decimal precision required to read/write a floating-point value.
 #ifndef FLT_DECIMAL_DIG
@@ -551,21 +551,21 @@ static yy_inline bool check_num_compact(const char *str, num_type type) {
 
 /// Validate a real number's output.
 static void validate_real_output(const char *str,
-                                 void *val_ptr, yyjson_write_flag flg) {
+                                 void *val_ptr, fred_write_flag flg) {
 #define expect(expr) yy_assertf(expr, "num: %.17g, flg: %u, out: [%s]", num, flg, str)
     
-    yyjson_val *val = val_ptr;
-    yy_assert(yyjson_is_real(val));
+    fred_val *val = val_ptr;
+    yy_assert(fred_is_real(val));
     
     /// global flag
-    bool allow_inf_nan = (flg & YYJSON_WRITE_ALLOW_INF_AND_NAN) != 0;
-    bool inf_nan_to_null = (flg & YYJSON_WRITE_INF_AND_NAN_AS_NULL) != 0;
-    bool to_float = (flg & YYJSON_WRITE_FP_TO_FLOAT) != 0;
-    u32 to_fixed = flg >> (32 - YYJSON_WRITE_FP_PREC_BITS);
+    bool allow_inf_nan = (flg & FRED_WRITE_ALLOW_INF_AND_NAN) != 0;
+    bool inf_nan_to_null = (flg & FRED_WRITE_INF_AND_NAN_AS_NULL) != 0;
+    bool to_float = (flg & FRED_WRITE_FP_TO_FLOAT) != 0;
+    u32 to_fixed = flg >> (32 - FRED_WRITE_FP_PREC_BITS);
     
     /// value flag, should override global flag
-    bool val_to_float = ((u32)(val->tag >> 32) & YYJSON_WRITE_FP_TO_FLOAT) != 0;
-    u32 val_to_fixed = (u32)(val->tag >> 32) >> (32 - YYJSON_WRITE_FP_PREC_BITS);
+    bool val_to_float = ((u32)(val->tag >> 32) & FRED_WRITE_FP_TO_FLOAT) != 0;
+    u32 val_to_fixed = (u32)(val->tag >> 32) >> (32 - FRED_WRITE_FP_PREC_BITS);
     if (val_to_fixed) to_fixed = val_to_fixed;
     if (val_to_float) to_float = val_to_float;
     
@@ -621,7 +621,7 @@ static void validate_real_output(const char *str,
         if (inf_nan_to_null) {
             expect(!strcmp(str, "null"));
         }
-#if !YYJSON_DISABLE_NON_STANDARD
+#if !FRED_DISABLE_NON_STANDARD
         else if (allow_inf_nan) {
             if (f64_isnan(num)) {
                 expect(!strcmp(str, "NaN"));
@@ -640,21 +640,21 @@ static void validate_real_output(const char *str,
 }
 
 /// Test number write with info and flag.
-static void test_num_write(num_info info, yyjson_write_flag flg) {
+static void test_num_write(num_info info, fred_write_flag flg) {
 #define expect(expr) yy_assertf(expr, "num str: [%s], flg: %u", info.str, flg)
     
-    bool to_float = (flg & YYJSON_WRITE_FP_TO_FLOAT) != 0;
-    u32 to_fixed = flg >> (32 - YYJSON_WRITE_FP_PREC_BITS);
+    bool to_float = (flg & FRED_WRITE_FP_TO_FLOAT) != 0;
+    u32 to_fixed = flg >> (32 - FRED_WRITE_FP_PREC_BITS);
     
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    fred_mut_doc *doc = fred_mut_doc_new(NULL);
     
     /// write as real number
     f64 num = info.f;
     if (to_float && !to_fixed) num = (f32)num;
     
-    yyjson_mut_val *val = yyjson_mut_real(doc, num);
-    yyjson_mut_doc_set_root(doc, val);
-    char *str = yyjson_mut_write(doc, flg, NULL);
+    fred_mut_val *val = fred_mut_real(doc, num);
+    fred_mut_doc_set_root(doc, val);
+    char *str = fred_mut_write(doc, flg, NULL);
     validate_real_output(str, val, flg);
     free(str);
     
@@ -662,44 +662,44 @@ static void test_num_write(num_info info, yyjson_write_flag flg) {
     if (info.type == NUM_TYPE_UINT && !info.int_overflow) {
         char buf[64];
         snprintf(buf, sizeof(buf), "%llu", (unsigned long long)info.u);
-        val = yyjson_mut_uint(doc, info.u);
-        yyjson_mut_doc_set_root(doc, val);
-        str = yyjson_mut_write(doc, flg, NULL);
+        val = fred_mut_uint(doc, info.u);
+        fred_mut_doc_set_root(doc, val);
+        str = fred_mut_write(doc, flg, NULL);
         expect(!strcmp(str, buf));
         free(str);
     } else if (info.type == NUM_TYPE_SINT && !info.int_overflow) {
         char buf[64];
         snprintf(buf, sizeof(buf), "%lld", (signed long long)info.i);
-        val = yyjson_mut_sint(doc, info.i);
-        yyjson_mut_doc_set_root(doc, val);
-        str = yyjson_mut_write(doc, flg, NULL);
+        val = fred_mut_sint(doc, info.i);
+        fred_mut_doc_set_root(doc, val);
+        str = fred_mut_write(doc, flg, NULL);
         expect(!strcmp(str, buf));
         free(str);
     }
     
-    yyjson_mut_doc_free(doc);
+    fred_mut_doc_free(doc);
     
 #undef expect
 }
 
 /// Test number read with info and flag.
-static void test_num_read(num_info info, yyjson_read_flag flg) {
+static void test_num_read(num_info info, fred_read_flag flg) {
 #define expect(expr) yy_assertf(expr, "num str: [%s], flg: %u", str, flg)
     
     const char *str = info.str;
     usize len = info.len;
-    yyjson_doc *doc = yyjson_read(str, len, flg);
-    yyjson_val *val = yyjson_doc_get_root(doc);
+    fred_doc *doc = fred_read(str, len, flg);
+    fred_val *val = fred_doc_get_root(doc);
     
-#if YYJSON_DISABLE_NON_STANDARD
+#if FRED_DISABLE_NON_STANDARD
     bool non_std = false;
 #else
     bool non_std = true;
 #endif
-    bool flg_big_raw = (flg & YYJSON_READ_BIGNUM_AS_RAW) != 0;
-    bool flg_num_raw = (flg & YYJSON_READ_NUMBER_AS_RAW) != 0;
-    bool flg_inf_nan = (flg & YYJSON_READ_ALLOW_INF_AND_NAN) != 0;
-    bool flg_ext     = (flg & YYJSON_READ_ALLOW_EXT_NUMBER) != 0;
+    bool flg_big_raw = (flg & FRED_READ_BIGNUM_AS_RAW) != 0;
+    bool flg_num_raw = (flg & FRED_READ_NUMBER_AS_RAW) != 0;
+    bool flg_inf_nan = (flg & FRED_READ_ALLOW_INF_AND_NAN) != 0;
+    bool flg_ext     = (flg & FRED_READ_ALLOW_EXT_NUMBER) != 0;
     
     if (info.type == NUM_TYPE_FAIL || (info.ext && (!flg_ext || !non_std))) {
         /// not a valid number
@@ -709,11 +709,11 @@ static void test_num_read(num_info info, yyjson_read_flag flg) {
         /// nan/inf literal
         if (flg_inf_nan && non_std) {
             if (flg_num_raw) {
-                expect(yyjson_is_raw(val) && !strcmp(yyjson_get_raw(val), str));
+                expect(fred_is_raw(val) && !strcmp(fred_get_raw(val), str));
             } else if (f64_isnan(info.f)) {
-                expect(yyjson_is_real(val) && f64_isnan(yyjson_get_real(val)));
+                expect(fred_is_real(val) && f64_isnan(fred_get_real(val)));
             } else {
-                expect(yyjson_is_real(val) && yyjson_get_real(val) == info.f);
+                expect(fred_is_real(val) && fred_get_real(val) == info.f);
             }
         } else {
             expect(val == NULL);
@@ -721,14 +721,14 @@ static void test_num_read(num_info info, yyjson_read_flag flg) {
         
     } else if (flg_num_raw) {
         /// uint/sint/real -> raw
-        expect(yyjson_is_raw(val) && !strcmp(yyjson_get_raw(val), str));
+        expect(fred_is_raw(val) && !strcmp(fred_get_raw(val), str));
         
     } else if (info.real_overflow) {
         /// uint/sint/real -> overflow
         if (flg_big_raw) {
-            expect(yyjson_is_raw(val) && !strcmp(yyjson_get_raw(val), str));
+            expect(fred_is_raw(val) && !strcmp(fred_get_raw(val), str));
         } else if (non_std && flg_inf_nan) {
-            expect(yyjson_is_real(val) && yyjson_get_real(val) == info.f);
+            expect(fred_is_real(val) && fred_get_real(val) == info.f);
         } else {
             expect(val == NULL);
         }
@@ -736,40 +736,40 @@ static void test_num_read(num_info info, yyjson_read_flag flg) {
     } else if (info.int_overflow) {
         /// uint/sint overflow -> real
         if (flg_big_raw) {
-            expect(yyjson_is_raw(val) && !strcmp(yyjson_get_raw(val), str));
+            expect(fred_is_raw(val) && !strcmp(fred_get_raw(val), str));
         } else {
             if (strchr(info.str, 'x') || strchr(info.str, 'X')) {
                 // Hex, do not read as float
                 expect(val == NULL);
             } else {
-                expect(yyjson_is_real(val) && yyjson_get_real(val) == info.f);
+                expect(fred_is_real(val) && fred_get_real(val) == info.f);
             }
         }
         
     } else if (info.type == NUM_TYPE_UINT) {
         /// uint
-        expect(yyjson_is_uint(val) && yyjson_get_uint(val) == info.u);
+        expect(fred_is_uint(val) && fred_get_uint(val) == info.u);
         
     } else if (info.type == NUM_TYPE_SINT) {
         /// sint
-        expect(yyjson_is_sint(val) && yyjson_get_sint(val) == info.i);
+        expect(fred_is_sint(val) && fred_get_sint(val) == info.i);
         
     } else if (info.type == NUM_TYPE_REAL) {
         /// real
-        expect(yyjson_is_real(val) && yyjson_get_real(val) == info.f);
+        expect(fred_is_real(val) && fred_get_real(val) == info.f);
         
     }
     
-    yyjson_val val_out = { 0 };
-    const char *ptr = yyjson_read_number(str, &val_out, flg, NULL, NULL);
+    fred_val val_out = { 0 };
+    const char *ptr = fred_read_number(str, &val_out, flg, NULL, NULL);
     if (val) {
-        expect(yyjson_equals(val, &val_out));
+        expect(fred_equals(val, &val_out));
         expect(ptr == str + len);
     } else {
         expect(ptr != str + len);
     }
     
-    yyjson_doc_free(doc);
+    fred_doc_free(doc);
     
 #undef expect
 }
@@ -777,30 +777,30 @@ static void test_num_read(num_info info, yyjson_read_flag flg) {
 /// Test number read and write.
 static void test_num_info(num_info info) {
     /// test read
-    test_num_read(info, YYJSON_READ_NOFLAG);
-    test_num_read(info, YYJSON_READ_BIGNUM_AS_RAW);
-    test_num_read(info, YYJSON_READ_NUMBER_AS_RAW);
-    test_num_read(info, YYJSON_READ_ALLOW_INF_AND_NAN);
-    test_num_read(info, YYJSON_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, YYJSON_READ_ALLOW_INF_AND_NAN | YYJSON_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, YYJSON_READ_BIGNUM_AS_RAW | YYJSON_READ_ALLOW_INF_AND_NAN);
-    test_num_read(info, YYJSON_READ_NUMBER_AS_RAW | YYJSON_READ_ALLOW_INF_AND_NAN);
-    test_num_read(info, YYJSON_READ_BIGNUM_AS_RAW | YYJSON_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, YYJSON_READ_NUMBER_AS_RAW | YYJSON_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, YYJSON_READ_BIGNUM_AS_RAW | YYJSON_READ_ALLOW_INF_AND_NAN | YYJSON_READ_ALLOW_EXT_NUMBER);
-    test_num_read(info, YYJSON_READ_NUMBER_AS_RAW | YYJSON_READ_ALLOW_INF_AND_NAN | YYJSON_READ_ALLOW_EXT_NUMBER);
+    test_num_read(info, FRED_READ_NOFLAG);
+    test_num_read(info, FRED_READ_BIGNUM_AS_RAW);
+    test_num_read(info, FRED_READ_NUMBER_AS_RAW);
+    test_num_read(info, FRED_READ_ALLOW_INF_AND_NAN);
+    test_num_read(info, FRED_READ_ALLOW_EXT_NUMBER);
+    test_num_read(info, FRED_READ_ALLOW_INF_AND_NAN | FRED_READ_ALLOW_EXT_NUMBER);
+    test_num_read(info, FRED_READ_BIGNUM_AS_RAW | FRED_READ_ALLOW_INF_AND_NAN);
+    test_num_read(info, FRED_READ_NUMBER_AS_RAW | FRED_READ_ALLOW_INF_AND_NAN);
+    test_num_read(info, FRED_READ_BIGNUM_AS_RAW | FRED_READ_ALLOW_EXT_NUMBER);
+    test_num_read(info, FRED_READ_NUMBER_AS_RAW | FRED_READ_ALLOW_EXT_NUMBER);
+    test_num_read(info, FRED_READ_BIGNUM_AS_RAW | FRED_READ_ALLOW_INF_AND_NAN | FRED_READ_ALLOW_EXT_NUMBER);
+    test_num_read(info, FRED_READ_NUMBER_AS_RAW | FRED_READ_ALLOW_INF_AND_NAN | FRED_READ_ALLOW_EXT_NUMBER);
     
     /// test write
-    test_num_write(info, YYJSON_WRITE_NOFLAG);
-    test_num_write(info, YYJSON_WRITE_ALLOW_INF_AND_NAN);
-    test_num_write(info, YYJSON_WRITE_INF_AND_NAN_AS_NULL);
+    test_num_write(info, FRED_WRITE_NOFLAG);
+    test_num_write(info, FRED_WRITE_ALLOW_INF_AND_NAN);
+    test_num_write(info, FRED_WRITE_INF_AND_NAN_AS_NULL);
     
     /// test write fp format
-    test_num_write(info, YYJSON_WRITE_FP_TO_FLOAT);
-    test_num_write(info, YYJSON_WRITE_FP_TO_FLOAT | YYJSON_WRITE_ALLOW_INF_AND_NAN);
-    test_num_write(info, YYJSON_WRITE_FP_TO_FLOAT | YYJSON_WRITE_INF_AND_NAN_AS_NULL);
+    test_num_write(info, FRED_WRITE_FP_TO_FLOAT);
+    test_num_write(info, FRED_WRITE_FP_TO_FLOAT | FRED_WRITE_ALLOW_INF_AND_NAN);
+    test_num_write(info, FRED_WRITE_FP_TO_FLOAT | FRED_WRITE_INF_AND_NAN_AS_NULL);
     for (int i = 1; i <= 15; i++) {
-        test_num_write(info, YYJSON_WRITE_FP_TO_FIXED(i));
+        test_num_write(info, FRED_WRITE_FP_TO_FIXED(i));
     }
 }
 
@@ -808,7 +808,7 @@ static void test_num_info(num_info info) {
 static void test_all_files(void) {
     /// get all files in the /test/data/num directory
     char dir[YY_MAX_PATH];
-    yy_path_combine(dir, YYJSON_TEST_DATA_PATH, "data", "num", NULL);
+    yy_path_combine(dir, FRED_TEST_DATA_PATH, "data", "num", NULL);
     int count;
     char **names = yy_dir_read(dir, &count);
     yy_assertf(names != NULL && count != 0, "read dir fail:%s\n", dir);
@@ -932,22 +932,22 @@ static void test_random_int(void) {
 }
 
 /// Test real number read/write fast (do not test all flags).
-static void test_real_fast(f64 num, yyjson_alc *alc,
+static void test_real_fast(f64 num, fred_alc *alc,
                            bool test_to_float,
                            bool test_to_fixed) {
     char buf[64] = { 0 };
     char *str;
     usize len;
     
-    yyjson_val val = { 0 };
-    yyjson_set_real(&val, num);
+    fred_val val = { 0 };
+    fred_set_real(&val, num);
     
     /// double to shortest
-    str = yyjson_val_write_opts(&val, 0, alc, &len, NULL);
+    str = fred_val_write_opts(&val, 0, alc, &len, NULL);
     validate_real_output(str, &val, 0);
     if (str) {
-        yyjson_val val_out = { 0 };
-        const char *end = yyjson_read_number(str, &val_out, 0, alc, NULL);
+        fred_val val_out = { 0 };
+        const char *end = fred_read_number(str, &val_out, 0, alc, NULL);
         yy_assert(end && *end == '\0');
         yy_assert(val_out.uni.f64 == val.uni.f64);
         alc->free(alc->ctx, str);
@@ -955,12 +955,12 @@ static void test_real_fast(f64 num, yyjson_alc *alc,
     
     /// float to shortest
     if (test_to_float) {
-        yyjson_write_flag flg = YYJSON_WRITE_FP_TO_FLOAT;
-        str = yyjson_val_write_opts(&val, flg, alc, &len, NULL);
+        fred_write_flag flg = FRED_WRITE_FP_TO_FLOAT;
+        str = fred_val_write_opts(&val, flg, alc, &len, NULL);
         validate_real_output(str, &val, flg);
         if (str) {
-            yyjson_val val2 = { 0 };
-            const char *end = yyjson_read_number(str, &val2, 0, alc, NULL);
+            fred_val val2 = { 0 };
+            const char *end = fred_read_number(str, &val2, 0, alc, NULL);
             yy_assert(end && *end == '\0');
             
             f64 num2;
@@ -973,12 +973,12 @@ static void test_real_fast(f64 num, yyjson_alc *alc,
     /// double to fixed
     if (test_to_fixed) {
         for (int prec = 1; prec <= 15; prec++) {
-            yyjson_write_flag flg = YYJSON_WRITE_FP_TO_FIXED(prec);
-            str = yyjson_val_write_opts(&val, flg, alc, &len, NULL);
+            fred_write_flag flg = FRED_WRITE_FP_TO_FIXED(prec);
+            str = fred_val_write_opts(&val, flg, alc, &len, NULL);
             validate_real_output(str, &val, flg);
             if (str) {
-                yyjson_val val2 = { 0 };
-                const char *end = yyjson_read_number(str, &val2, 0, alc, NULL);
+                fred_val val2 = { 0 };
+                const char *end = fred_read_number(str, &val2, 0, alc, NULL);
                 yy_assert(end && *end == '\0');
                 
                 f64 num2;
@@ -994,8 +994,8 @@ static void test_real_fast(f64 num, yyjson_alc *alc,
 static void test_random_real(void) {
     int count = 10000;
     char alc_buf[4096];
-    yyjson_alc alc;
-    yyjson_alc_pool_init(&alc, alc_buf, sizeof(alc_buf));
+    fred_alc alc;
+    fred_alc_pool_init(&alc, alc_buf, sizeof(alc_buf));
     
     yy_rand_reset(0);
     for (int i = 0; i < count; i++) {
@@ -1015,8 +1015,8 @@ static void test_random_real(void) {
 /// Test some special real number read/write
 static void test_special_real(void) {
     char alc_buf[4096];
-    yyjson_alc alc;
-    yyjson_alc_pool_init(&alc, alc_buf, sizeof(alc_buf));
+    fred_alc alc;
+    fred_alc_pool_init(&alc, alc_buf, sizeof(alc_buf));
     
     // short digits
     for (int sig = 1; sig <= 200; sig++) {
@@ -1048,8 +1048,8 @@ static void test_special_real(void) {
 /// It takes about 13 minutes on Apple M1/M2 (release build).
 static void test_all_float(void) {
     char alc_buf[4096];
-    yyjson_alc alc;
-    yyjson_alc_pool_init(&alc, alc_buf, sizeof(alc_buf));
+    fred_alc alc;
+    fred_alc_pool_init(&alc, alc_buf, sizeof(alc_buf));
     
     printf("--- begin test all float ---\n");
     f64 begin_time = yy_get_time();
@@ -1079,22 +1079,22 @@ static void test_all_float(void) {
 
 /// Test reader with different parameters.
 static void test_read_params(void) {
-    yyjson_val ival;
-    yyjson_mut_val mval;
+    fred_val ival;
+    fred_mut_val mval;
     const char *ptr;
     
-    ptr = yyjson_read_number(NULL, &ival, 0, NULL, NULL);
+    ptr = fred_read_number(NULL, &ival, 0, NULL, NULL);
     yy_assertf(ptr == NULL, "read line NULL should fail\n");
-    ptr = yyjson_read_number("123", NULL, 0, NULL, NULL);
+    ptr = fred_read_number("123", NULL, 0, NULL, NULL);
     yy_assertf(ptr == NULL, "read val NULL should fail\n");
-    ptr = yyjson_read_number(NULL, NULL, 0, NULL, NULL);
+    ptr = fred_read_number(NULL, NULL, 0, NULL, NULL);
     yy_assertf(ptr == NULL, "read line and val NULL should fail\n");
     
-    ptr = yyjson_mut_read_number(NULL, &mval, 0, NULL, NULL);
+    ptr = fred_mut_read_number(NULL, &mval, 0, NULL, NULL);
     yy_assertf(ptr == NULL, "read line NULL should fail\n");
-    ptr = yyjson_mut_read_number("123", NULL, 0, NULL, NULL);
+    ptr = fred_mut_read_number("123", NULL, 0, NULL, NULL);
     yy_assertf(ptr == NULL, "read val NULL should fail\n");
-    ptr = yyjson_mut_read_number(NULL, NULL, 0, NULL, NULL);
+    ptr = fred_mut_read_number(NULL, NULL, 0, NULL, NULL);
     yy_assertf(ptr == NULL, "read line and val NULL should fail\n");
 }
 
@@ -1168,11 +1168,11 @@ static void test_read_flags(void) {
     };
     
     /// all number flags
-    yyjson_read_flag flag_arr[] = {
-        YYJSON_READ_NUMBER_AS_RAW,
-        YYJSON_READ_BIGNUM_AS_RAW,
-        YYJSON_READ_ALLOW_INF_AND_NAN,
-        YYJSON_READ_ALLOW_EXT_NUMBER,
+    fred_read_flag flag_arr[] = {
+        FRED_READ_NUMBER_AS_RAW,
+        FRED_READ_BIGNUM_AS_RAW,
+        FRED_READ_ALLOW_INF_AND_NAN,
+        FRED_READ_ALLOW_EXT_NUMBER,
     };
     
     /// test number type
@@ -1191,30 +1191,30 @@ static void test_read_flags(void) {
         u32 flag_count = (u32)yy_nelems(flag_arr);
         u32 comb_count = 1 << flag_count;
         for (u32 c = 0; c < comb_count; c++) {
-            yyjson_read_flag flg = 0;
+            fred_read_flag flg = 0;
             for (u32 f = 0; f < flag_count; f++) {
                 if (c & (1 << f)) flg |= flag_arr[f];
             }
             
             /// doc read
-            yyjson_doc *doc = yyjson_read(num_str, num_len, flg);
-            yyjson_val *val = yyjson_doc_get_root(doc);
+            fred_doc *doc = fred_read(num_str, num_len, flg);
+            fred_val *val = fred_doc_get_root(doc);
             
             {   /// val read
-                yyjson_val val2;
-                const char *end = yyjson_read_number(num_str, &val2, flg, NULL, NULL);
+                fred_val val2;
+                const char *end = fred_read_number(num_str, &val2, flg, NULL, NULL);
                 if (val) {
-                    yy_assert(yyjson_equals(val, &val2));
+                    yy_assert(fred_equals(val, &val2));
                     yy_assert(end && *end == '\0');
                 } else {
                     yy_assert(end != num_str);
                 }
             }
             {   /// mut val read
-                yyjson_mut_val val2;
-                const char *end = yyjson_mut_read_number(num_str, &val2, flg, NULL, NULL);
+                fred_mut_val val2;
+                const char *end = fred_mut_read_number(num_str, &val2, flg, NULL, NULL);
                 if (val) {
-                    yy_assert(yyjson_equals(val, (yyjson_val *)&val2));
+                    yy_assert(fred_equals(val, (fred_val *)&val2));
                     yy_assert(end && *end == '\0');
                 } else {
                     yy_assert(end != num_str);
@@ -1226,10 +1226,10 @@ static void test_read_flags(void) {
                 buf[0] = '[';
                 memcpy(buf + 1, num_str, num_len);
                 buf[num_len + 1] = ']';
-                yyjson_doc *doc2 = yyjson_read(buf, buf_len, flg);
-                yyjson_val *val2 = yyjson_arr_get_first(yyjson_doc_get_root(doc2));
-                yy_assert(val == val2 || yyjson_equals(val, val2));
-                yyjson_doc_free(doc2);
+                fred_doc *doc2 = fred_read(buf, buf_len, flg);
+                fred_val *val2 = fred_arr_get_first(fred_doc_get_root(doc2));
+                yy_assert(val == val2 || fred_equals(val, val2));
+                fred_doc_free(doc2);
                 free(buf);
             }
             {   /// pretty format read
@@ -1238,28 +1238,28 @@ static void test_read_flags(void) {
                 memcpy(buf, "[\n  ", 4);
                 memcpy(buf + 4, num_str, num_len);
                 memcpy(buf + 4 + num_len, "\n]", 2);
-                yyjson_doc *doc2 = yyjson_read(buf, buf_len, flg);
-                yyjson_val *val2 = yyjson_arr_get_first(yyjson_doc_get_root(doc2));
-                yy_assert(val == val2 || yyjson_equals(val, val2));
-                yyjson_doc_free(doc2);
+                fred_doc *doc2 = fred_read(buf, buf_len, flg);
+                fred_val *val2 = fred_arr_get_first(fred_doc_get_root(doc2));
+                yy_assert(val == val2 || fred_equals(val, val2));
+                fred_doc_free(doc2);
                 free(buf);
             }
             
-#if YYJSON_DISABLE_NON_STANDARD
-            flg &= ~YYJSON_READ_ALLOW_INF_AND_NAN;
-            flg &= ~YYJSON_READ_ALLOW_EXT_NUMBER;
+#if FRED_DISABLE_NON_STANDARD
+            flg &= ~FRED_READ_ALLOW_INF_AND_NAN;
+            flg &= ~FRED_READ_ALLOW_EXT_NUMBER;
 #endif
-            if (type == NUM_TYPE_FAIL || (ext && !(flg & YYJSON_READ_ALLOW_EXT_NUMBER))) {
+            if (type == NUM_TYPE_FAIL || (ext && !(flg & FRED_READ_ALLOW_EXT_NUMBER))) {
                 /// invalid number format
                 yy_assert(!doc);
-            } else if (flg & YYJSON_READ_NUMBER_AS_RAW) {
+            } else if (flg & FRED_READ_NUMBER_AS_RAW) {
                 /// all number should be raw
                 if (type == NUM_TYPE_LITERAL &&
-                    !(flg & YYJSON_READ_ALLOW_INF_AND_NAN)) {
+                    !(flg & FRED_READ_ALLOW_INF_AND_NAN)) {
                     yy_assert(!doc);
                 } else {
-                    yy_assert(yyjson_is_raw(val));
-                    yy_assert(!strcmp(num_str, yyjson_get_raw(val)));
+                    yy_assert(fred_is_raw(val));
+                    yy_assert(!strcmp(num_str, fred_get_raw(val)));
                 }
             } else switch (type) {
                 case NUM_TYPE_SINT:
@@ -1267,22 +1267,22 @@ static void test_read_flags(void) {
                     /// integer number format
                     if (!check_int_overflow(num_str, type)) {
                         /// integer number not overflow
-                        yy_assert(yyjson_is_int(val));
+                        yy_assert(fred_is_int(val));
                     } else if (!check_real_overflow(num_str, type)) {
                         /// integer number overflow, but real number not overflow
-                        if (flg & YYJSON_READ_BIGNUM_AS_RAW) {
-                            yy_assert(yyjson_is_raw(val));
-                            yy_assert(!strcmp(num_str, yyjson_get_raw(val)));
+                        if (flg & FRED_READ_BIGNUM_AS_RAW) {
+                            yy_assert(fred_is_raw(val));
+                            yy_assert(!strcmp(num_str, fred_get_raw(val)));
                         } else {
-                            yy_assert(yyjson_is_real(val));
+                            yy_assert(fred_is_real(val));
                         }
                     } else {
                         /// real number overflow
-                        if (flg & YYJSON_READ_BIGNUM_AS_RAW) {
-                            yy_assert(yyjson_is_raw(val));
-                            yy_assert(!strcmp(num_str, yyjson_get_raw(val)));
-                        } else if (flg & YYJSON_READ_ALLOW_INF_AND_NAN) {
-                            yy_assert(yyjson_is_real(val));
+                        if (flg & FRED_READ_BIGNUM_AS_RAW) {
+                            yy_assert(fred_is_raw(val));
+                            yy_assert(!strcmp(num_str, fred_get_raw(val)));
+                        } else if (flg & FRED_READ_ALLOW_INF_AND_NAN) {
+                            yy_assert(fred_is_real(val));
                         } else {
                             yy_assert(!doc);
                         }
@@ -1293,14 +1293,14 @@ static void test_read_flags(void) {
                     /// real number
                     if (!check_real_overflow(num_str, type)) {
                         /// real number not overflow
-                        yy_assert(yyjson_is_real(val));
+                        yy_assert(fred_is_real(val));
                     } else {
                         /// real number overflow
-                        if (flg & YYJSON_READ_BIGNUM_AS_RAW) {
-                            yy_assert(yyjson_is_raw(val));
-                            yy_assert(!strcmp(num_str, yyjson_get_raw(val)));
-                        } else if (flg & YYJSON_READ_ALLOW_INF_AND_NAN) {
-                            yy_assert(yyjson_is_real(val));
+                        if (flg & FRED_READ_BIGNUM_AS_RAW) {
+                            yy_assert(fred_is_raw(val));
+                            yy_assert(!strcmp(num_str, fred_get_raw(val)));
+                        } else if (flg & FRED_READ_ALLOW_INF_AND_NAN) {
+                            yy_assert(fred_is_real(val));
                         } else {
                             yy_assert(!doc);
                         }
@@ -1308,8 +1308,8 @@ static void test_read_flags(void) {
                     break;
                 }
                 case NUM_TYPE_LITERAL: {
-                    if ((flg & YYJSON_READ_ALLOW_INF_AND_NAN)) {
-                        yy_assert(yyjson_is_real(val));
+                    if ((flg & FRED_READ_ALLOW_INF_AND_NAN)) {
+                        yy_assert(fred_is_real(val));
                     } else {
                         yy_assert(!doc);
                     }
@@ -1320,7 +1320,7 @@ static void test_read_flags(void) {
                 }
             }
             
-            yyjson_doc_free(doc);
+            fred_doc_free(doc);
         }
     }
 }
@@ -1328,150 +1328,150 @@ static void test_read_flags(void) {
 /// Test all combinations of number types and flags.
 static void test_write_flags(void) {
     const u32 prec = 3;
-    yyjson_write_flag flag_arr[] = {
-        YYJSON_WRITE_ALLOW_INF_AND_NAN,
-        YYJSON_WRITE_INF_AND_NAN_AS_NULL,
-        YYJSON_WRITE_FP_TO_FLOAT,
-        YYJSON_WRITE_FP_TO_FIXED(3),
+    fred_write_flag flag_arr[] = {
+        FRED_WRITE_ALLOW_INF_AND_NAN,
+        FRED_WRITE_INF_AND_NAN_AS_NULL,
+        FRED_WRITE_FP_TO_FLOAT,
+        FRED_WRITE_FP_TO_FIXED(3),
     };
     
     /// test flag combination
     u32 flag_count = (u32)yy_nelems(flag_arr);
     u32 comb_count = 1 << flag_count;
     for (u32 c = 0; c < comb_count; c++) {
-        yyjson_write_flag flg = 0;
+        fred_write_flag flg = 0;
         for (u32 f = 0; f < flag_count; f++) {
             if (c & (1 << f)) flg |= flag_arr[f];
         }
-        bool allow_inf_nan = (flg & YYJSON_WRITE_ALLOW_INF_AND_NAN);
-        bool inf_nan_as_null = (flg & YYJSON_WRITE_INF_AND_NAN_AS_NULL);
-        bool to_float = (flg & YYJSON_WRITE_FP_TO_FLOAT) != 0;
-        bool to_fixed = (flg >> (32 - YYJSON_WRITE_FP_PREC_BITS)) != 0;
+        bool allow_inf_nan = (flg & FRED_WRITE_ALLOW_INF_AND_NAN);
+        bool inf_nan_as_null = (flg & FRED_WRITE_INF_AND_NAN_AS_NULL);
+        bool to_float = (flg & FRED_WRITE_FP_TO_FLOAT) != 0;
+        bool to_fixed = (flg >> (32 - FRED_WRITE_FP_PREC_BITS)) != 0;
         
         f64 num64 = 0.12345678901234567;
         f32 num32 = (f32)num64;
-        yyjson_val val = { 0 };
+        fred_val val = { 0 };
         char *str;
         
         /// int
-        yyjson_set_int(&val, 321);
-        str = yyjson_val_write(&val, flg, NULL);
+        fred_set_int(&val, 321);
+        str = fred_val_write(&val, flg, NULL);
         yy_assert(get_num_type(str, false) == NUM_TYPE_UINT);
         free(str);
         
         /// float
-        yyjson_set_float(&val, num32);
-        str = yyjson_val_write(&val, flg, NULL);
+        fred_set_float(&val, num32);
+        str = fred_val_write(&val, flg, NULL);
         validate_real_output(str, &val, flg);
         free(str);
         
         /// float to fixed
-        yyjson_set_float(&val, num32);
-        yyjson_set_fp_to_fixed(&val, prec + 1);
-        str = yyjson_val_write(&val, flg, NULL);
+        fred_set_float(&val, num32);
+        fred_set_fp_to_fixed(&val, prec + 1);
+        str = fred_val_write(&val, flg, NULL);
         validate_real_output(str, &val, flg);
         free(str);
         
         /// double
-        yyjson_set_double(&val, num64);
-        str = yyjson_val_write(&val, flg, NULL);
+        fred_set_double(&val, num64);
+        str = fred_val_write(&val, flg, NULL);
         validate_real_output(str, &val, flg);
         free(str);
         
         /// double to fixed
-        yyjson_set_double(&val, num64);
-        yyjson_set_fp_to_fixed(&val, prec + 1);
-        str = yyjson_val_write(&val, flg, NULL);
+        fred_set_double(&val, num64);
+        fred_set_fp_to_fixed(&val, prec + 1);
+        str = fred_val_write(&val, flg, NULL);
         validate_real_output(str, &val, flg);
         free(str);
         
         /// inf
         num64 = INFINITY;
-        yyjson_set_double(&val, num64);
-        str = yyjson_val_write(&val, flg, NULL);
+        fred_set_double(&val, num64);
+        str = fred_val_write(&val, flg, NULL);
         validate_real_output(str, &val, flg);
         free(str);
         
         /// inf to fixed
         num64 = INFINITY;
-        yyjson_set_double(&val, num64);
-        yyjson_set_fp_to_fixed(&val, prec + 1);
-        str = yyjson_val_write(&val, flg, NULL);
+        fred_set_double(&val, num64);
+        fred_set_fp_to_fixed(&val, prec + 1);
+        str = fred_val_write(&val, flg, NULL);
         validate_real_output(str, &val, flg);
         free(str);
         
         /// float inf
         num64 = 1e100;
-        yyjson_set_double(&val, num64);
-        str = yyjson_val_write(&val, flg, NULL);
+        fred_set_double(&val, num64);
+        str = fred_val_write(&val, flg, NULL);
         validate_real_output(str, &val, flg);
         free(str);
         
         /// float inf to fixed
         num64 = 1e100;
-        yyjson_set_double(&val, num64);
-        yyjson_set_fp_to_fixed(&val, prec + 1);
-        str = yyjson_val_write(&val, flg, NULL);
+        fred_set_double(&val, num64);
+        fred_set_fp_to_fixed(&val, prec + 1);
+        str = fred_val_write(&val, flg, NULL);
         validate_real_output(str, &val, flg);
         free(str);
     }
     
     {   /// set val format
-        yyjson_val val = { 0 };
+        fred_val val = { 0 };
         
         /// set float/double
-        yyjson_set_float(&val, (float)1.25);
-        yy_assert(yyjson_is_real(&val));
-        yy_assert((float)yyjson_get_real(&val) == (float)1.25);
-        yy_assert((val.tag >> 32) == YYJSON_WRITE_FP_TO_FLOAT);
-        yyjson_set_double(&val, 1.25);
-        yy_assert(yyjson_is_real(&val));
-        yy_assert(yyjson_get_real(&val) == 1.25);
+        fred_set_float(&val, (float)1.25);
+        yy_assert(fred_is_real(&val));
+        yy_assert((float)fred_get_real(&val) == (float)1.25);
+        yy_assert((val.tag >> 32) == FRED_WRITE_FP_TO_FLOAT);
+        fred_set_double(&val, 1.25);
+        yy_assert(fred_is_real(&val));
+        yy_assert(fred_get_real(&val) == 1.25);
         yy_assert((val.tag >> 32) == 0);
         
         /// set to fixed
-        yyjson_set_fp_to_fixed(&val, 12);
-        yy_assert(yyjson_is_real(&val));
-        yy_assert((val.tag >> 32) == YYJSON_WRITE_FP_TO_FIXED(12));
-        yyjson_set_fp_to_fixed(&val, 0);
-        yy_assert(yyjson_is_real(&val));
-        yy_assert((val.tag >> 32) == YYJSON_WRITE_FP_TO_FIXED(0));
+        fred_set_fp_to_fixed(&val, 12);
+        yy_assert(fred_is_real(&val));
+        yy_assert((val.tag >> 32) == FRED_WRITE_FP_TO_FIXED(12));
+        fred_set_fp_to_fixed(&val, 0);
+        yy_assert(fred_is_real(&val));
+        yy_assert((val.tag >> 32) == FRED_WRITE_FP_TO_FIXED(0));
         
         /// set to float
-        yyjson_set_fp_to_float(&val, true);
-        yy_assert(yyjson_is_real(&val));
-        yy_assert((val.tag >> 32) == YYJSON_WRITE_FP_TO_FLOAT);
-        yyjson_set_fp_to_float(&val, false);
-        yy_assert(yyjson_is_real(&val));
+        fred_set_fp_to_float(&val, true);
+        yy_assert(fred_is_real(&val));
+        yy_assert((val.tag >> 32) == FRED_WRITE_FP_TO_FLOAT);
+        fred_set_fp_to_float(&val, false);
+        yy_assert(fred_is_real(&val));
         yy_assert((val.tag >> 32) == 0);
     }
     {   /// set mut val format
-        yyjson_mut_val val = { 0 };
+        fred_mut_val val = { 0 };
         
         /// set float/double
-        yyjson_mut_set_float(&val, (float)1.25);
-        yy_assert(yyjson_mut_is_real(&val));
-        yy_assert((float)yyjson_mut_get_real(&val) == (float)1.25);
-        yy_assert((val.tag >> 32) == YYJSON_WRITE_FP_TO_FLOAT);
-        yyjson_mut_set_double(&val, 1.25);
-        yy_assert(yyjson_mut_is_real(&val));
-        yy_assert(yyjson_mut_get_real(&val) == 1.25);
+        fred_mut_set_float(&val, (float)1.25);
+        yy_assert(fred_mut_is_real(&val));
+        yy_assert((float)fred_mut_get_real(&val) == (float)1.25);
+        yy_assert((val.tag >> 32) == FRED_WRITE_FP_TO_FLOAT);
+        fred_mut_set_double(&val, 1.25);
+        yy_assert(fred_mut_is_real(&val));
+        yy_assert(fred_mut_get_real(&val) == 1.25);
         yy_assert((val.tag >> 32) == 0);
         
         /// set to fixed
-        yyjson_mut_set_fp_to_fixed(&val, 12);
-        yy_assert(yyjson_mut_is_real(&val));
-        yy_assert((val.tag >> 32) == YYJSON_WRITE_FP_TO_FIXED(12));
-        yyjson_mut_set_fp_to_fixed(&val, 0);
-        yy_assert(yyjson_mut_is_real(&val));
-        yy_assert((val.tag >> 32) == YYJSON_WRITE_FP_TO_FIXED(0));
+        fred_mut_set_fp_to_fixed(&val, 12);
+        yy_assert(fred_mut_is_real(&val));
+        yy_assert((val.tag >> 32) == FRED_WRITE_FP_TO_FIXED(12));
+        fred_mut_set_fp_to_fixed(&val, 0);
+        yy_assert(fred_mut_is_real(&val));
+        yy_assert((val.tag >> 32) == FRED_WRITE_FP_TO_FIXED(0));
         
         /// set to float
-        yyjson_mut_set_fp_to_float(&val, true);
-        yy_assert(yyjson_mut_is_real(&val));
-        yy_assert((val.tag >> 32) == YYJSON_WRITE_FP_TO_FLOAT);
-        yyjson_mut_set_fp_to_float(&val, false);
-        yy_assert(yyjson_mut_is_real(&val));
+        fred_mut_set_fp_to_float(&val, true);
+        yy_assert(fred_mut_is_real(&val));
+        yy_assert((val.tag >> 32) == FRED_WRITE_FP_TO_FLOAT);
+        fred_mut_set_fp_to_float(&val, false);
+        yy_assert(fred_mut_is_real(&val));
         yy_assert((val.tag >> 32) == 0);
     }
     
@@ -1481,90 +1481,90 @@ static void test_write_flags(void) {
         char *flt_buf = malloc(40);
         char *str, *end;
         
-        yyjson_val val = { 0 };
-        yyjson_mut_val mval = { 0 };
+        fred_val val = { 0 };
+        fred_mut_val mval = { 0 };
         
         /// input check
-        yyjson_set_int(&val, 0);
-        yyjson_mut_set_int(&mval, 0);
-        end = yyjson_write_number(NULL, int_buf);
+        fred_set_int(&val, 0);
+        fred_mut_set_int(&mval, 0);
+        end = fred_write_number(NULL, int_buf);
         yy_assert(!end);
-        end = yyjson_mut_write_number(NULL, int_buf);
+        end = fred_mut_write_number(NULL, int_buf);
         yy_assert(!end);
-        end = yyjson_write_number(&val, NULL);
+        end = fred_write_number(&val, NULL);
         yy_assert(!end);
-        end = yyjson_mut_write_number(&mval, NULL);
+        end = fred_mut_write_number(&mval, NULL);
         yy_assert(!end);
         
         /// type check
-        yyjson_set_null(&val);
-        yyjson_mut_set_null(&mval);
-        end = yyjson_write_number(&val, int_buf);
+        fred_set_null(&val);
+        fred_mut_set_null(&mval);
+        end = fred_write_number(&val, int_buf);
         yy_assert(!end);
-        end = yyjson_mut_write_number(&mval, int_buf);
+        end = fred_mut_write_number(&mval, int_buf);
         yy_assert(!end);
         
         /// uint
         memset(&val, 0, sizeof(val));
-        yyjson_set_uint(&val, UINT64_MAX);
-        str = yyjson_val_write(&val, 0, NULL);
-        end = yyjson_write_number(&val, int_buf);
+        fred_set_uint(&val, UINT64_MAX);
+        str = fred_val_write(&val, 0, NULL);
+        end = fred_write_number(&val, int_buf);
         yy_assert(!strcmp(str, int_buf));
         yy_assert((usize)(end - int_buf) == strlen(str));
         free(str);
         
         /// sint
         memset(&val, 0, sizeof(val));
-        yyjson_set_sint(&val, INT64_MAX);
-        str = yyjson_val_write(&val, 0, NULL);
-        end = yyjson_write_number(&val, int_buf);
+        fred_set_sint(&val, INT64_MAX);
+        str = fred_val_write(&val, 0, NULL);
+        end = fred_write_number(&val, int_buf);
         yy_assert(!strcmp(str, int_buf));
         yy_assert((usize)(end - int_buf) == strlen(str));
         free(str);
         
         /// float
         memset(&val, 0, sizeof(val));
-        yyjson_set_float(&val, 1.23456789f);
-        str = yyjson_val_write(&val, 0, NULL);
-        end = yyjson_write_number(&val, flt_buf);
+        fred_set_float(&val, 1.23456789f);
+        str = fred_val_write(&val, 0, NULL);
+        end = fred_write_number(&val, flt_buf);
         yy_assert(!strcmp(str, flt_buf));
         yy_assert((usize)(end - flt_buf) == strlen(str));
         free(str);
         
         /// double
         memset(&val, 0, sizeof(val));
-        yyjson_set_double(&val, 1.23456789);
-        str = yyjson_val_write(&val, 0, NULL);
-        end = yyjson_write_number(&val, flt_buf);
+        fred_set_double(&val, 1.23456789);
+        str = fred_val_write(&val, 0, NULL);
+        end = fred_write_number(&val, flt_buf);
         yy_assert(!strcmp(str, flt_buf));
         yy_assert((usize)(end - flt_buf) == strlen(str));
         free(str);
         
         /// fixed
         memset(&val, 0, sizeof(val));
-        yyjson_set_double(&val, 1.23456789);
-        yyjson_set_fp_to_fixed(&val, 2);
-        str = yyjson_val_write(&val, 0, NULL);
-        end = yyjson_write_number(&val, flt_buf);
+        fred_set_double(&val, 1.23456789);
+        fred_set_fp_to_fixed(&val, 2);
+        str = fred_val_write(&val, 0, NULL);
+        end = fred_write_number(&val, flt_buf);
         yy_assert(!strcmp(str, flt_buf));
         yy_assert((usize)(end - flt_buf) == strlen(str));
         free(str);
         
         /// extra flag bits
         memset(&val, 0, sizeof(val));
-        yyjson_set_double(&val, 1.23456789);
+        fred_set_double(&val, 1.23456789);
         val.tag |= (u64)1 << (64 - 6);
-        str = yyjson_val_write(&val, 0, NULL);
-        end = yyjson_write_number(&val, flt_buf);
+        str = fred_val_write(&val, 0, NULL);
+        end = fred_write_number(&val, flt_buf);
         yy_assert(!strcmp(str, flt_buf));
         yy_assert((usize)(end - flt_buf) == strlen(str));
         free(str);
         
         /// inf
         memset(&val, 0, sizeof(val));
-        yyjson_set_double(&val, INFINITY);
-        str = yyjson_val_write(&val, YYJSON_WRITE_ALLOW_INF_AND_NAN, NULL);
-        end = yyjson_write_number(&val, flt_buf);
+        fred_set_double(&val, INFINITY);
+        str = fred_val_write(&val, FRED_WRITE_ALLOW_INF_AND_NAN, NULL);
+        end = fred_write_number(&val, flt_buf);
         if (str) {
             yy_assert(!strcmp(str, flt_buf));
             yy_assert((usize)(end - flt_buf) == strlen(str));
@@ -1596,7 +1596,7 @@ static void test_number_extra(void) {
     test_random_real();
     test_special_real();
     
-#if YYJSON_TEST_ALL_FLOAT || 0
+#if FRED_TEST_ALL_FLOAT || 0
     test_all_float(); /// costs too much time, disabled for regular testing
 #endif
 }

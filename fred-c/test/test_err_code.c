@@ -1,7 +1,7 @@
 // This file is used to test the accuracy of the error codes of 
 // json_read and json_write.
 
-#include "yyjson.h"
+#include "fred.h"
 #include "yy_test_utils.h"
 
 
@@ -15,10 +15,10 @@
 
 
 static void test_read_err_code(void) {
-#if !YYJSON_DISABLE_READER
-    yyjson_read_err err;
+#if !FRED_DISABLE_READER
+    fred_read_err err;
     const char *str;
-    yyjson_alc alc;
+    fred_alc alc;
     char buf[1024];
     usize len;
     
@@ -29,8 +29,8 @@ static void test_read_err_code(void) {
     str = "[]";
     //     ^
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_SUCCESS);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_SUCCESS);
     yy_assert(err.pos == 0);
     
     
@@ -40,23 +40,23 @@ static void test_read_err_code(void) {
     str = "";
     //     ^ input length is 0
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, 0, 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_INVALID_PARAMETER);
+    fred_doc_free(fred_read_opts((char *)str, 0, 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_INVALID_PARAMETER);
     yy_assert(err.pos == 0);
     
     str = NULL;
     //    ^ input data is NULL
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, 0, 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_INVALID_PARAMETER);
+    fred_doc_free(fred_read_opts((char *)str, 0, 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_INVALID_PARAMETER);
     yy_assert(err.pos == 0);
     
-#if !YYJSON_DISABLE_FILE
+#if !FRED_DISABLE_FILE
     str = NULL;
     //    ^ input path is NULL
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_file(str, 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_INVALID_PARAMETER);
+    fred_doc_free(fred_read_file(str, 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_INVALID_PARAMETER);
     yy_assert(err.pos == 0);
 #endif
     
@@ -66,10 +66,10 @@ static void test_read_err_code(void) {
     // Memory allocation failure occurs.
     str = "[]";
     //     ^ memory allocation failed
-    yyjson_alc_pool_init(&alc, NULL, 0);
+    fred_alc_pool_init(&alc, NULL, 0);
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, &alc, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_MEMORY_ALLOCATION);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, &alc, &err));
+    yy_assert(err.code == FRED_READ_ERROR_MEMORY_ALLOCATION);
     yy_assert(err.pos == 0);
     
     
@@ -79,15 +79,15 @@ static void test_read_err_code(void) {
     str = " ";
     //     ^ input data is empty
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_EMPTY_CONTENT);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_EMPTY_CONTENT);
     yy_assert(err.pos == 0);
     
     str = "\n\n\r\n";
     //     ^ input data is empty
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_EMPTY_CONTENT);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_EMPTY_CONTENT);
     yy_assert(err.pos == 0);
     
     
@@ -97,24 +97,24 @@ static void test_read_err_code(void) {
     str = "[1]abc";
     //        ^ unexpected content after document
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_CONTENT);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CONTENT);
     yy_assert(err.pos == strlen(str) - 3);
     
     str = "[1],";
     //        ^ unexpected content after document
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_CONTENT);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CONTENT);
     yy_assert(err.pos == strlen(str) - 1);
     
-#if !YYJSON_DISABLE_NON_STANDARD
+#if !FRED_DISABLE_NON_STANDARD
     str = "[1],";
     //        ^ unexpected content after document
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str),
-                                     YYJSON_READ_ALLOW_TRAILING_COMMAS, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_CONTENT);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str),
+                                     FRED_READ_ALLOW_TRAILING_COMMAS, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CONTENT);
     yy_assert(err.pos == strlen(str) - 1);
 #endif
     
@@ -148,20 +148,20 @@ static void test_read_err_code(void) {
         str = truncated_single_values[i];
         len = strlen(str);
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)str, len, 0, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+        fred_doc_free(fred_read_opts((char *)str, len, 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
         yy_assert(err.pos == len);
         
         // add a space after invalid json
         memcpy(buf, str, len);
         memcpy(buf + len, " ", 2);
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len + 1, 0, NULL, &err));
+        fred_doc_free(fred_read_opts((char *)buf, len + 1, 0, NULL, &err));
         if (is_alphabet(*buf)) {
-            yy_assert(err.code == YYJSON_READ_ERROR_LITERAL);
+            yy_assert(err.code == FRED_READ_ERROR_LITERAL);
             yy_assert(err.pos == 0);
         } else {
-            yy_assert(err.code == YYJSON_READ_ERROR_INVALID_NUMBER);
+            yy_assert(err.code == FRED_READ_ERROR_INVALID_NUMBER);
             yy_assert(err.pos == len);
         }
     }
@@ -186,15 +186,15 @@ static void test_read_err_code(void) {
         str = truncated_nan_inf_values[i];
         len = strlen(str);
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)str, len, 0, NULL, &err));
+        fred_doc_free(fred_read_opts((char *)str, len, 0, NULL, &err));
         yy_assert(err.code);
-        yy_assert(err.code != YYJSON_READ_ERROR_UNEXPECTED_END);
+        yy_assert(err.code != FRED_READ_ERROR_UNEXPECTED_END);
         
-#if !YYJSON_DISABLE_NON_STANDARD
+#if !FRED_DISABLE_NON_STANDARD
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str),
-                                         YYJSON_READ_ALLOW_INF_AND_NAN, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+        fred_doc_free(fred_read_opts((char *)str, strlen(str),
+                                         FRED_READ_ALLOW_INF_AND_NAN, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
         yy_assert(err.pos == len);
 #endif
     }
@@ -221,12 +221,12 @@ static void test_read_err_code(void) {
         len = strlen(str);
         for (usize l = 1; l <= len; l++) {
             memset(&err, -1, sizeof(err));
-            yyjson_doc_free(yyjson_read_opts((char *)str, l, 0, NULL, &err));
+            fred_doc_free(fred_read_opts((char *)str, l, 0, NULL, &err));
             if (l == len) {
-                yy_assert(err.code == YYJSON_READ_SUCCESS);
+                yy_assert(err.code == FRED_READ_SUCCESS);
                 yy_assert(err.pos == 0);
             } else {
-                yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+                yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
                 yy_assert(err.pos == l);
             }
         }
@@ -234,7 +234,7 @@ static void test_read_err_code(void) {
     
     // test with `JSONTestSuite` files
     char dir[YY_MAX_PATH];
-    yy_path_combine(dir, YYJSON_TEST_DATA_PATH, "data", "json", "test_parsing", NULL);
+    yy_path_combine(dir, FRED_TEST_DATA_PATH, "data", "json", "test_parsing", NULL);
     int count;
     char **names = yy_dir_read(dir, &count);
     for (int i = 0; i < count; i++) {
@@ -255,11 +255,11 @@ static void test_read_err_code(void) {
         // but other truncated JSON should report `unexpected end` errors
         for (usize l = 1; l < len; l++) {
             memset(&err, -1, sizeof(err));
-            yyjson_doc_free(yyjson_read_opts((char *)str, l, 0, NULL, &err));
-            if (err.code == YYJSON_READ_SUCCESS) {
+            fred_doc_free(fred_read_opts((char *)str, l, 0, NULL, &err));
+            if (err.code == FRED_READ_SUCCESS) {
                 yy_assert(*str == '-' || ('0' <= *str && *str <= '9'));
             } else {
-                yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+                yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
                 yy_assert(err.pos == l);
             }
         }
@@ -268,13 +268,13 @@ static void test_read_err_code(void) {
     yy_dir_free(names);
     
     // Both 'Infinity' and 'Inf' are valid literals here.
-#if !YYJSON_DISABLE_NON_STANDARD
+#if !FRED_DISABLE_NON_STANDARD
     str = "-Infini";
     //        ^ unexpected end of data
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str),
-                                     YYJSON_READ_ALLOW_INF_AND_NAN, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str),
+                                     FRED_READ_ALLOW_INF_AND_NAN, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
     yy_assert(err.pos == strlen(str));
 #endif
     
@@ -285,15 +285,15 @@ static void test_read_err_code(void) {
     str = "[abc]";
     //      ^ unexpected character
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_CHARACTER);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
     yy_assert(err.pos == 1);
     
     str = "inf";
     //     ^ unexpected character
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_CHARACTER);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
     yy_assert(err.pos == 0);
     
     
@@ -303,8 +303,8 @@ static void test_read_err_code(void) {
     str = "[1,]";
     //       ^ trailing comma is not allowed
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_JSON_STRUCTURE);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_JSON_STRUCTURE);
     yy_assert(err.pos == strlen(str) - 2);
     
     
@@ -314,29 +314,29 @@ static void test_read_err_code(void) {
     str = "{\"array\":[1,],\"integer\":35}";
     //                  ^ trailing comma is not allowed
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_JSON_STRUCTURE);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_JSON_STRUCTURE);
     yy_assert(err.pos == strlen(str) - 16);
     
     
     
     // -------------------------------------------------------------------------
     // Invalid comment, such as unclosed multi-line comment.
-#if !YYJSON_DISABLE_NON_STANDARD
+#if !FRED_DISABLE_NON_STANDARD
     str = "[123]/*";
     //          ^ unclosed multiline comment
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str),
-                                     YYJSON_READ_ALLOW_COMMENTS, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str),
+                                     FRED_READ_ALLOW_COMMENTS, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
     yy_assert(err.pos == strlen(str));
     
     str = "[123/*";
     //         ^ unclosed multiline comment
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str),
-                                     YYJSON_READ_ALLOW_COMMENTS, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str),
+                                     FRED_READ_ALLOW_COMMENTS, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
     yy_assert(err.pos == strlen(str));
 #endif
     
@@ -347,42 +347,42 @@ static void test_read_err_code(void) {
     str = "123.e12";
     //         ^ no digit after decimal point
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_INVALID_NUMBER);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_INVALID_NUMBER);
     yy_assert(err.pos == 4);
     
     str = "000";
     //     ^ number with leading zero is not allowed
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_INVALID_NUMBER);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_INVALID_NUMBER);
     yy_assert(err.pos == 0);
     
     str = "[01";
     //      ^ number with leading zero is not allowed
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_INVALID_NUMBER);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_INVALID_NUMBER);
     yy_assert(err.pos == 1);
     
     str = "[123.]";
     //          ^ no digit after decimal point
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_INVALID_NUMBER);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_INVALID_NUMBER);
     yy_assert(err.pos == 5);
     
     
     
     // -------------------------------------------------------------------------
     // Invalid string, such as invalid escaped character inside a string.
-#if !YYJSON_DISABLE_UTF8_VALIDATION
+#if !FRED_DISABLE_UTF8_VALIDATION
     
     str = "\"\\uD800\"";
     //              ^ no low surrogate in string
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
     yy_assert(err.pos == 1);
     
     // invalid 1-byte UTF-8
@@ -390,22 +390,22 @@ static void test_read_err_code(void) {
     buf[1] = 0x01;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
         yy_assert(err.pos == 1);
     }
     buf[1] = 0xA0;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
         yy_assert(err.pos == 1);
     }
     buf[1] = 0xFF;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
         yy_assert(err.pos == 1);
     }
     
@@ -415,8 +415,8 @@ static void test_read_err_code(void) {
     buf[2] = 0x80;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
         yy_assert(err.pos == 1);
     }
     
@@ -427,12 +427,12 @@ static void test_read_err_code(void) {
     buf[3] = 0x80;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
         if (len == 2) {
-            yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+            yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
             yy_assert(err.pos == 2);
         } else {
-            yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+            yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
             yy_assert(err.pos == 1);
         }
     }
@@ -442,12 +442,12 @@ static void test_read_err_code(void) {
     buf[3] = 0x80;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
         if (len == 2) {
-            yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+            yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
             yy_assert(err.pos == 2);
         } else {
-            yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+            yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
             yy_assert(err.pos == 1);
         }
     }
@@ -460,12 +460,12 @@ static void test_read_err_code(void) {
     buf[3] = 0x80;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
         if (len == 2) {
-            yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+            yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
             yy_assert(err.pos == len);
         } else {
-            yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+            yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
             yy_assert(err.pos == 1);
         }
     }
@@ -476,12 +476,12 @@ static void test_read_err_code(void) {
     buf[3] = 0x80;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
         if (len == 2) {
-            yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_END);
+            yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_END);
             yy_assert(err.pos == len);
         } else {
-            yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+            yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
             yy_assert(err.pos == 1);
         }
     }
@@ -492,8 +492,8 @@ static void test_read_err_code(void) {
     buf[3] = 0x80;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
         yy_assert(err.pos == 1);
     }
     memcpy(buf, "\"abcdefgh\"", 10);
@@ -503,8 +503,8 @@ static void test_read_err_code(void) {
     buf[3] = 0x80;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
         yy_assert(err.pos == 1);
     }
     memcpy(buf, "\"abcdefgh\"", 10);
@@ -514,8 +514,8 @@ static void test_read_err_code(void) {
     buf[3] = 0x80;
     for (len = 2; len < 10; len++) {
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts((char *)buf, len, 0, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_INVALID_STRING);
+        fred_doc_free(fred_read_opts((char *)buf, len, 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_INVALID_STRING);
         yy_assert(err.pos == 1);
     }
 #endif
@@ -529,14 +529,14 @@ static void test_read_err_code(void) {
     buf[2] = 0xBF;
     memcpy(buf + 3, "abcde", 6);
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)buf, strlen(buf), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_CHARACTER);
+    fred_doc_free(fred_read_opts((char *)buf, strlen(buf), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
     yy_assert(err.pos == 0);
     
-#if !YYJSON_DISABLE_NON_STANDARD
+#if !FRED_DISABLE_NON_STANDARD
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)buf, strlen(buf), YYJSON_READ_ALLOW_BOM, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_CHARACTER);
+    fred_doc_free(fred_read_opts((char *)buf, strlen(buf), FRED_READ_ALLOW_BOM, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
     yy_assert(err.pos == 3);
 #endif
     
@@ -546,49 +546,49 @@ static void test_read_err_code(void) {
     str = "[truu]";
     //      ^ invalid literal
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_LITERAL);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_LITERAL);
     yy_assert(err.pos == 1);
     
     str = "truu";
     //     ^ invalid literal
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_LITERAL);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_LITERAL);
     yy_assert(err.pos == 0);
     
     str = "nan";
     //     ^ invalid literal
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_opts((char *)str, strlen(str), 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_LITERAL);
+    fred_doc_free(fred_read_opts((char *)str, strlen(str), 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_LITERAL);
     yy_assert(err.pos == 0);
     
     
     
-#if !YYJSON_DISABLE_FILE
+#if !FRED_DISABLE_FILE
     // -------------------------------------------------------------------------
     // Failed to open a file.
-    str = "/yyjson/no_such_file.test";
+    str = "/fred/no_such_file.test";
     //     ^ file opening failed
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_file(str, 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_FILE_OPEN);
+    fred_doc_free(fred_read_file(str, 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_FILE_OPEN);
     yy_assert(err.pos == 0);
     
     // Failed to parse a file.
-    yy_path_combine(dir, YYJSON_TEST_DATA_PATH, "data", "json", "test_yyjson", "comment_multiline_empty(fail).json", NULL);
+    yy_path_combine(dir, FRED_TEST_DATA_PATH, "data", "json", "test_fred", "comment_multiline_empty(fail).json", NULL);
     memset(&err, -1, sizeof(err));
-    yyjson_doc_free(yyjson_read_file(dir, 0, NULL, &err));
-    yy_assert(err.code == YYJSON_READ_ERROR_UNEXPECTED_CHARACTER);
+    fred_doc_free(fred_read_file(dir, 0, NULL, &err));
+    yy_assert(err.code == FRED_READ_ERROR_UNEXPECTED_CHARACTER);
     yy_assert(err.pos == 0);
 #endif
 
-#if YYJSON_READER_DEPTH_LIMIT
+#if FRED_READER_DEPTH_LIMIT
     // -------------------------------------------------------------------------
     // Nesting depth exceeded.
     {
-        size_t n = (size_t)YYJSON_READER_DEPTH_LIMIT + 1;
+        size_t n = (size_t)FRED_READER_DEPTH_LIMIT + 1;
         char *json = (char *)malloc(n * 2 + 2);
         size_t i;
         yy_assert(json);
@@ -597,8 +597,8 @@ static void test_read_err_code(void) {
         for (i = 0; i < n; i++) json[n + 1 + i] = ']';
         json[n * 2 + 1] = '\0';
         memset(&err, -1, sizeof(err));
-        yyjson_doc_free(yyjson_read_opts(json, n * 2 + 1, 0, NULL, &err));
-        yy_assert(err.code == YYJSON_READ_ERROR_DEPTH);
+        fred_doc_free(fred_read_opts(json, n * 2 + 1, 0, NULL, &err));
+        yy_assert(err.code == FRED_READ_ERROR_DEPTH);
         free(json);
     }
 #endif
@@ -609,111 +609,111 @@ static void test_read_err_code(void) {
 
 
 static void test_write_err_code(void) {
-#if !YYJSON_DISABLE_WRITER
-    yyjson_mut_doc *doc;
-    yyjson_mut_val *val;
-    yyjson_write_err err;
+#if !FRED_DISABLE_WRITER
+    fred_mut_doc *doc;
+    fred_mut_val *val;
+    fred_write_err err;
     char *json;
-    yyjson_alc alc;
+    fred_alc alc;
     
     
     
     // -------------------------------------------------------------------------
     // Success, no error.
     memset(&err, -1, sizeof(err));
-    doc = yyjson_mut_doc_new(NULL);
-    val = yyjson_mut_int(doc, 123);
-    yyjson_mut_doc_set_root(doc, val);
-    json = yyjson_mut_write_opts(doc, 0, NULL, NULL, &err);
+    doc = fred_mut_doc_new(NULL);
+    val = fred_mut_int(doc, 123);
+    fred_mut_doc_set_root(doc, val);
+    json = fred_mut_write_opts(doc, 0, NULL, NULL, &err);
     yy_assert(strcmp(json, "123") == 0);
-    yyjson_mut_doc_free(doc);
+    fred_mut_doc_free(doc);
     free(json);
-    yy_assert(err.code == YYJSON_WRITE_SUCCESS);
+    yy_assert(err.code == FRED_WRITE_SUCCESS);
     
     
     
     // -------------------------------------------------------------------------
     // Invalid parameter, such as NULL document.
     memset(&err, -1, sizeof(err));
-    json = yyjson_mut_write_opts(NULL, 0, NULL, NULL, &err);
+    json = fred_mut_write_opts(NULL, 0, NULL, NULL, &err);
     yy_assert(json == NULL);
-    yy_assert(err.code == YYJSON_WRITE_ERROR_INVALID_PARAMETER);
+    yy_assert(err.code == FRED_WRITE_ERROR_INVALID_PARAMETER);
     
     
     
     // -------------------------------------------------------------------------
     // Memory allocation failure occurs.
-    yyjson_alc_pool_init(&alc, NULL, 0);
+    fred_alc_pool_init(&alc, NULL, 0);
     memset(&err, -1, sizeof(err));
-    doc = yyjson_mut_doc_new(NULL);
-    val = yyjson_mut_int(doc, 123);
-    yyjson_mut_doc_set_root(doc, val);
-    json = yyjson_mut_write_opts(doc, 0, &alc, NULL, &err);
+    doc = fred_mut_doc_new(NULL);
+    val = fred_mut_int(doc, 123);
+    fred_mut_doc_set_root(doc, val);
+    json = fred_mut_write_opts(doc, 0, &alc, NULL, &err);
     yy_assert(json == NULL);
-    yyjson_mut_doc_free(doc);
-    yy_assert(err.code == YYJSON_WRITE_ERROR_MEMORY_ALLOCATION);
+    fred_mut_doc_free(doc);
+    yy_assert(err.code == FRED_WRITE_ERROR_MEMORY_ALLOCATION);
     
     
     
     // -------------------------------------------------------------------------
     // Invalid value type in JSON document.
     memset(&err, -1, sizeof(err));
-    doc = yyjson_mut_doc_new(NULL);
-    val = yyjson_mut_int(doc, 123);
-    unsafe_yyjson_set_type(val, YYJSON_TYPE_NONE, YYJSON_SUBTYPE_NONE);
-    yyjson_mut_doc_set_root(doc, val);
-    json = yyjson_mut_write_opts(doc, 0, NULL, NULL, &err);
+    doc = fred_mut_doc_new(NULL);
+    val = fred_mut_int(doc, 123);
+    unsafe_fred_set_type(val, FRED_TYPE_NONE, FRED_SUBTYPE_NONE);
+    fred_mut_doc_set_root(doc, val);
+    json = fred_mut_write_opts(doc, 0, NULL, NULL, &err);
     yy_assert(json == NULL);
-    yyjson_mut_doc_free(doc);
-    yy_assert(err.code == YYJSON_WRITE_ERROR_INVALID_VALUE_TYPE);
+    fred_mut_doc_free(doc);
+    yy_assert(err.code == FRED_WRITE_ERROR_INVALID_VALUE_TYPE);
     
     
     
     // -------------------------------------------------------------------------
     // NaN or Infinity number occurs.
     memset(&err, -1, sizeof(err));
-    doc = yyjson_mut_doc_new(NULL);
-    val = yyjson_mut_real(doc, INFINITY);
-    yyjson_mut_doc_set_root(doc, val);
-    json = yyjson_mut_write_opts(doc, 0, NULL, NULL, &err);
+    doc = fred_mut_doc_new(NULL);
+    val = fred_mut_real(doc, INFINITY);
+    fred_mut_doc_set_root(doc, val);
+    json = fred_mut_write_opts(doc, 0, NULL, NULL, &err);
     yy_assert(json == NULL);
-    yyjson_mut_doc_free(doc);
-    yy_assert(err.code == YYJSON_WRITE_ERROR_NAN_OR_INF);
+    fred_mut_doc_free(doc);
+    yy_assert(err.code == FRED_WRITE_ERROR_NAN_OR_INF);
     
     
     
     // -------------------------------------------------------------------------
     // Invalid unicode in string.
     memset(&err, -1, sizeof(err));
-    doc = yyjson_mut_doc_new(NULL);
-    val = yyjson_mut_strn(doc, "abc\x80", 4);
-    yyjson_mut_doc_set_root(doc, val);
-    json = yyjson_mut_write_opts(doc, 0, NULL, NULL, &err);
+    doc = fred_mut_doc_new(NULL);
+    val = fred_mut_strn(doc, "abc\x80", 4);
+    fred_mut_doc_set_root(doc, val);
+    json = fred_mut_write_opts(doc, 0, NULL, NULL, &err);
     yy_assert(json == NULL);
-    yyjson_mut_doc_free(doc);
-    yy_assert(err.code == YYJSON_WRITE_ERROR_INVALID_STRING);
+    fred_mut_doc_free(doc);
+    yy_assert(err.code == FRED_WRITE_ERROR_INVALID_STRING);
 
-#if YYJSON_WRITER_DEPTH_LIMIT
+#if FRED_WRITER_DEPTH_LIMIT
     // -------------------------------------------------------------------------
     // Nesting depth exceeded.
     {
-        int i, depth = YYJSON_WRITER_DEPTH_LIMIT + 1;
-        doc = yyjson_mut_doc_new(NULL);
-        val = yyjson_mut_int(doc, 1);
+        int i, depth = FRED_WRITER_DEPTH_LIMIT + 1;
+        doc = fred_mut_doc_new(NULL);
+        val = fred_mut_int(doc, 1);
         for (i = 0; i < depth; i++) {
-            yyjson_mut_val *arr = yyjson_mut_arr(doc);
-            yyjson_mut_arr_append(arr, val);
+            fred_mut_val *arr = fred_mut_arr(doc);
+            fred_mut_arr_append(arr, val);
             val = arr;
         }
-        yyjson_mut_doc_set_root(doc, val);
+        fred_mut_doc_set_root(doc, val);
         memset(&err, -1, sizeof(err));
-        json = yyjson_mut_write_opts(doc, 0, NULL, NULL, &err);
+        json = fred_mut_write_opts(doc, 0, NULL, NULL, &err);
         yy_assert(json == NULL);
-        yy_assert(err.code == YYJSON_WRITE_ERROR_DEPTH);
-        json = yyjson_mut_write_opts(doc, YYJSON_WRITE_PRETTY, NULL, NULL, &err);
+        yy_assert(err.code == FRED_WRITE_ERROR_DEPTH);
+        json = fred_mut_write_opts(doc, FRED_WRITE_PRETTY, NULL, NULL, &err);
         yy_assert(json == NULL);
-        yy_assert(err.code == YYJSON_WRITE_ERROR_DEPTH);
-        yyjson_mut_doc_free(doc);
+        yy_assert(err.code == FRED_WRITE_ERROR_DEPTH);
+        fred_mut_doc_free(doc);
     }
 #endif
     
@@ -728,32 +728,32 @@ static void test_locate_pos(void) {
     
     // -------------------------------------------------------------------------
     // Invalid input.
-    yy_assert(!yyjson_locate_pos(NULL, 0, 0, NULL, NULL, NULL));
+    yy_assert(!fred_locate_pos(NULL, 0, 0, NULL, NULL, NULL));
     
     line = col = chr = SIZE_MAX;
-    yy_assert(!yyjson_locate_pos(NULL, 0, 0, &line, &col, &chr));
+    yy_assert(!fred_locate_pos(NULL, 0, 0, &line, &col, &chr));
     yy_assert(line == 0 && col == 0 && chr == 0);
     
-    yy_assert(!yyjson_locate_pos("abc", 3, 4, NULL, NULL, NULL));
+    yy_assert(!fred_locate_pos("abc", 3, 4, NULL, NULL, NULL));
     
     line = col = chr = SIZE_MAX;
-    yy_assert(!yyjson_locate_pos("abc", 3, 4, &line, &col, &chr));
+    yy_assert(!fred_locate_pos("abc", 3, 4, &line, &col, &chr));
     yy_assert(line == 0 && col == 0 && chr == 0);
     
     // -------------------------------------------------------------------------
     // Empty.
-    yy_assert(yyjson_locate_pos("", 0, 0, &line, &col, &chr));
+    yy_assert(fred_locate_pos("", 0, 0, &line, &col, &chr));
     yy_assert(line == 1 && col == 1 && chr == 0);
     
     // -------------------------------------------------------------------------
     // Empty new line.
-    yy_assert(yyjson_locate_pos("\n", 1, 0, &line, &col, &chr));
+    yy_assert(fred_locate_pos("\n", 1, 0, &line, &col, &chr));
     yy_assert(line == 1 && col == 1 && chr == 0);
-    yy_assert(yyjson_locate_pos("\n", 1, 1, &line, &col, &chr));
+    yy_assert(fred_locate_pos("\n", 1, 1, &line, &col, &chr));
     yy_assert(line == 2 && col == 1 && chr == 1);
-    yy_assert(yyjson_locate_pos("\n\n", 2, 1, &line, &col, &chr));
+    yy_assert(fred_locate_pos("\n\n", 2, 1, &line, &col, &chr));
     yy_assert(line == 2 && col == 1 && chr == 1);
-    yy_assert(yyjson_locate_pos("\n\n", 2, 2, &line, &col, &chr));
+    yy_assert(fred_locate_pos("\n\n", 2, 2, &line, &col, &chr));
     yy_assert(line == 3 && col == 1 && chr == 2);
     
     // -------------------------------------------------------------------------
@@ -761,7 +761,7 @@ static void test_locate_pos(void) {
     str = "abc";
     len = strlen(str);
     for (pos = 0; pos <= len; pos++) {
-        yy_assert(yyjson_locate_pos(str, len, pos, &line, &col, &chr));
+        yy_assert(fred_locate_pos(str, len, pos, &line, &col, &chr));
         yy_assert(line == 1 && col == pos + 1 && chr == pos);
     }
     
@@ -770,7 +770,7 @@ static void test_locate_pos(void) {
     str = "abc\ndef";
     len = strlen(str);
     for (pos = 0; pos <= len; pos++) {
-        yy_assert(yyjson_locate_pos(str, len, pos, &line, &col, &chr));
+        yy_assert(fred_locate_pos(str, len, pos, &line, &col, &chr));
         if (pos <= 3) {
             yy_assert(line == 1 && col == pos + 1 && chr == pos);
         } else {
@@ -783,7 +783,7 @@ static void test_locate_pos(void) {
     str = "abc\ndef\nghijklmn";
     len = strlen(str);
     for (pos = 0; pos <= len; pos++) {
-        yy_assert(yyjson_locate_pos(str, len, pos, &line, &col, &chr));
+        yy_assert(fred_locate_pos(str, len, pos, &line, &col, &chr));
         if (pos <= 3) {
             yy_assert(line == 1 && col == pos + 1 && chr == pos);
         } else if (pos <= 7) {
@@ -802,7 +802,7 @@ static void test_locate_pos(void) {
         if (4 <= pos && pos <= 5) pos_uni = 4;
         if (6 <= pos && pos <= 8) pos_uni = 5;
         if (9 <= pos && pos <= 12) pos_uni = 6;
-        yy_assert(yyjson_locate_pos(str, len, pos, &line, &col, &chr));
+        yy_assert(fred_locate_pos(str, len, pos, &line, &col, &chr));
         yy_assert(line == 1 && col == pos_uni + 1 && chr == pos_uni);
     }
     str = "abcdef"; // invalid UTF-8
@@ -812,7 +812,7 @@ static void test_locate_pos(void) {
     buf[1] = 0x80;
     buf[2] = 0xF8;
     for (pos = 0; pos <= len; pos++) {
-        yy_assert(yyjson_locate_pos(buf, len, pos, &line, &col, &chr));
+        yy_assert(fred_locate_pos(buf, len, pos, &line, &col, &chr));
         yy_assert(line == 1 && col == pos + 1 && chr == pos);
     }
     // UTF-8 BOM.
@@ -820,7 +820,7 @@ static void test_locate_pos(void) {
     buf[1] = 0xBB;
     buf[2] = 0xBF;
     for (pos = 0; pos <= len; pos++) {
-        yy_assert(yyjson_locate_pos(buf, len, pos, &line, &col, &chr));
+        yy_assert(fred_locate_pos(buf, len, pos, &line, &col, &chr));
         if (pos < 3) {
             // Don't allow BOM, pos should always be 0.
             yy_assert(line == 1 && col == (pos ? 2 : 1) && chr == (pos ? 1 : 0));
