@@ -270,7 +270,11 @@ func (d *decodeBuffer) invalidatePreviousRead() {
 		return ok
 	}
 	if d.rd != nil && !isBytesBuffer(d.rd) && d.prevStart < d.prevEnd && uint(d.prevStart) < uint(len(d.buf)) {
-		d.buf[d.prevStart] = invalidateBufferByte
+		// The stack of names may refer to an object name in the buffer.
+		// It can restore the quote of a name, but not any other byte.
+		if !jsonwire.IsNameStart(d.buf[d.prevStart]) {
+			d.buf[d.prevStart] = invalidateBufferByte
+		}
 		d.prevStart = d.prevEnd
 	}
 }
@@ -322,34 +326,68 @@ func (d *Decoder) PeekKind() Kind {
 func (d *decoderState) PeekKind() Kind {
 	// Check whether we have a cached peek result.
 	if d.peekPos > 0 {
+		if k := d.peekKind; normKind[k] == k {
+			return k // a kind of JSON
+		}
 		return d.public(d.peekKind)
 	}
 
 	d.invalidatePreviousRead()
-	pos, next := d.nextJSON()
+
+	// Find the next token if the input up to it is JSON, where the comma is
+	// optional. The kind is a guess from the first byte. It is invalidKind if
+	// the input is not JSON, is invalid, or is not in the buffer: d.next finds
+	// it then. If only the token is not JSON, pos is its offset.
+	// PeekKind and ReadToken both have this code since a call is slower.
+	buf := d.buf
+	pos := d.prevEnd
+	pos += jsonwire.ConsumeWhitespace(buf[pos:])
+	next := invalidKind
+	if uint(pos) < uint(len(buf)) {
+		var delim byte
+		if c := buf[pos]; c == ':' || c == ',' {
+			delim = c
+			pos++
+			pos += jsonwire.ConsumeWhitespace(buf[pos:])
+		}
+		if uint(pos) < uint(len(buf)) {
+			next = Kind(buf[pos]).normalize()
+			if need := d.Tokens.needDelim(next); need != delim && (need != ',' || delim != 0) {
+				pos, next = len(buf), invalidKind
+			}
+		}
+	}
 	switch next {
 	case 'n':
-		if jsonwire.ConsumeNull(d.buf[pos:]) == 0 || !jsonwire.DelimAt(d.buf, pos+len("null")) || d.Tokens.Last.NeedObjectName() {
+		if jsonwire.ConsumeNull(d.buf[pos:]) == 0 || !d.delimAt(pos+len("null")) || d.Tokens.Last.NeedObjectName() {
 			next = invalidKind
 		}
 	case 'f':
-		if jsonwire.ConsumeFalse(d.buf[pos:]) == 0 || !jsonwire.DelimAt(d.buf, pos+len("false")) || d.Tokens.Last.NeedObjectName() {
+		if jsonwire.ConsumeFalse(d.buf[pos:]) == 0 || !d.delimAt(pos+len("false")) || d.Tokens.Last.NeedObjectName() {
 			next = invalidKind
 		}
 	case 't':
-		if jsonwire.ConsumeTrue(d.buf[pos:]) == 0 || !jsonwire.DelimAt(d.buf, pos+len("true")) || d.Tokens.Last.NeedObjectName() {
+		if jsonwire.ConsumeTrue(d.buf[pos:]) == 0 || !d.delimAt(pos+len("true")) || d.Tokens.Last.NeedObjectName() {
 			next = invalidKind
 		}
 	case '0':
-		if b := d.buf[pos:]; len(b) < len("2006-") || jsonwire.IsDateTime(b) {
-			next = invalidKind
+		if b := d.buf[pos:]; d.mayBeDate(b) {
+			next = invalidKind // may be a date or time
 		}
 	case ']', '}':
 		if len(d.Tokens.Stack) == 1 && !d.Flags.Get(jsonflags.RejectAppends) {
 			next = invalidKind // may continue as an append stream
 		}
 	}
-	if next == invalidKind {
+	if next != invalidKind {
+		d.peekPos, d.peekErr, d.peekKind = pos, nil, next
+		return next
+	}
+
+	// The input is not JSON, is invalid, or is not in the buffer.
+	if d.Tokens.Last.NeedObjectName() && uint(pos) < uint(len(d.buf)) && jsonwire.ConsumeSimpleName(d.buf[pos:]) > 0 {
+		next = lexName
+	} else {
 		var err error
 		if pos, next, err = d.next(); err != nil {
 			d.peekPos, d.peekErr = -1, err
@@ -363,32 +401,6 @@ func (d *decoderState) PeekKind() Kind {
 	// recompute the next kind.
 	d.peekPos, d.peekErr, d.peekKind = pos, nil, next
 	return d.public(next)
-}
-
-// nextJSON finds the next token if the input up to it is JSON.
-// The kind is a guess from the first byte. It is invalidKind if the input is
-// not JSON, is invalid, or is not in the buffer: the caller then calls next.
-func (d *decoderState) nextJSON() (int, Kind) {
-	buf := d.buf
-	pos := d.prevEnd
-	pos += jsonwire.ConsumeWhitespace(buf[pos:])
-	if uint(pos) >= uint(len(buf)) {
-		return pos, invalidKind
-	}
-	var delim byte
-	if c := buf[pos]; c == ':' || c == ',' {
-		delim = c
-		pos++
-		pos += jsonwire.ConsumeWhitespace(buf[pos:])
-		if uint(pos) >= uint(len(buf)) {
-			return pos, invalidKind
-		}
-	}
-	next := Kind(buf[pos]).normalize()
-	if d.Tokens.needDelim(next) != delim {
-		return pos, invalidKind
-	}
-	return pos, next
 }
 
 // CountNextDelimWhitespace counts the number of upcoming bytes of
@@ -483,7 +495,25 @@ func (d *decoderState) ReadToken() (Token, error) {
 		verified = true
 	} else {
 		d.invalidatePreviousRead()
-		pos, next = d.nextJSON()
+
+		// See PeekKind.
+		buf := d.buf
+		pos = d.prevEnd
+		pos += jsonwire.ConsumeWhitespace(buf[pos:])
+		if uint(pos) < uint(len(buf)) {
+			var delim byte
+			if c := buf[pos]; c == ':' || c == ',' {
+				delim = c
+				pos++
+				pos += jsonwire.ConsumeWhitespace(buf[pos:])
+			}
+			if uint(pos) < uint(len(buf)) {
+				next = Kind(buf[pos]).normalize()
+				if need := d.Tokens.needDelim(next); need != delim && (need != ',' || delim != 0) {
+					pos, next = len(buf), invalidKind
+				}
+			}
+		}
 	}
 
 	// Handle the next token.
@@ -492,7 +522,7 @@ func (d *decoderState) ReadToken() (Token, error) {
 retry:
 	switch next {
 	case 'n':
-		if jsonwire.ConsumeNull(d.buf[pos:]) == 0 || !jsonwire.DelimAt(d.buf, pos+len("null")) || d.Tokens.Last.NeedObjectName() {
+		if jsonwire.ConsumeNull(d.buf[pos:]) == 0 || !d.delimAt(pos+len("null")) || d.Tokens.Last.NeedObjectName() {
 			break
 		}
 		if err = d.Tokens.appendLiteral(); err != nil {
@@ -503,7 +533,7 @@ retry:
 		return Null, nil
 
 	case 'f':
-		if jsonwire.ConsumeFalse(d.buf[pos:]) == 0 || !jsonwire.DelimAt(d.buf, pos+len("false")) || d.Tokens.Last.NeedObjectName() {
+		if jsonwire.ConsumeFalse(d.buf[pos:]) == 0 || !d.delimAt(pos+len("false")) || d.Tokens.Last.NeedObjectName() {
 			break
 		}
 		if err = d.Tokens.appendLiteral(); err != nil {
@@ -514,7 +544,7 @@ retry:
 		return False, nil
 
 	case 't':
-		if jsonwire.ConsumeTrue(d.buf[pos:]) == 0 || !jsonwire.DelimAt(d.buf, pos+len("true")) || d.Tokens.Last.NeedObjectName() {
+		if jsonwire.ConsumeTrue(d.buf[pos:]) == 0 || !d.delimAt(pos+len("true")) || d.Tokens.Last.NeedObjectName() {
 			break
 		}
 		if err = d.Tokens.appendLiteral(); err != nil {
@@ -538,9 +568,18 @@ retry:
 			pos += n
 		}
 		if d.Tokens.Last.NeedObjectName() {
-			if err = d.insertName(pos, n, flags); err != nil {
-				return Token{}, wrapSyntacticError(d, err, pos-n, +1) // report position at start of string
+			// This is insertName, copied since the call has a measurable cost.
+			if !d.Flags.Get(jsonflags.AllowDuplicateNames) {
+				if !d.Tokens.Last.isValidNamespace() {
+					return Token{}, wrapSyntacticError(d, errInvalidNamespace, pos-n, +1)
+				}
+				if d.Tokens.Last.isActiveNamespace() && !d.Namespaces.Last().insertQuoted(d.buf[pos-n:pos], flags.IsVerbatim()) &&
+					!d.Tokens.Last.IsAppend() {
+					err = wrapWithObjectName(ErrDuplicateName, d.buf[pos-n:pos])
+					return Token{}, wrapSyntacticError(d, err, pos-n, +1) // report position at start of string
+				}
 			}
+			d.Names.ReplaceLastQuotedOffset(pos - n) // only replace if insertQuoted succeeds
 		}
 		if err = d.Tokens.appendString(); err != nil {
 			return Token{}, wrapSyntacticError(d, err, pos-n, +1) // report position at start of string
@@ -551,8 +590,8 @@ retry:
 	case '0':
 		// NOTE: Since FRED numbers are not self-terminating,
 		// we need to make sure that the next byte is not part of a number.
-		if n = jsonwire.ConsumeSimpleNumber(d.buf[pos:]); n == 0 || !isNumberDelim(d.buf, pos+n) {
-			if n, err = jsonwire.ConsumeNumber(d.buf[pos:]); err != nil || !isNumberDelim(d.buf, pos+n) {
+		if n = jsonwire.ConsumeSimpleNumber(d.buf[pos:]); n == 0 || !d.numberDelimAt(pos+n) {
+			if n, err = jsonwire.ConsumeNumber(d.buf[pos:]); err != nil || !d.numberDelimAt(pos+n) {
 				break
 			}
 		}
@@ -610,7 +649,21 @@ retry:
 		pos += 1
 		d.prevStart, d.prevEnd = pos, pos
 		return EndArray, nil
+	}
 
+	// Handle an object name without quotes.
+	if (!verified || next == lexName) && d.Tokens.Last.NeedObjectName() && uint(pos) < uint(len(d.buf)) {
+		if n = jsonwire.ConsumeSimpleName(d.buf[pos:]); n > 0 {
+			pos += n
+			if err = d.insertName(pos, n, jsonwire.NonVerbatim); err != nil {
+				return Token{}, wrapSyntacticError(d, err, pos-n, +1) // report position at start of name
+			}
+			if err = d.Tokens.appendString(); err != nil {
+				return Token{}, wrapSyntacticError(d, err, pos-n, +1) // report position at start of name
+			}
+			d.prevStart, d.prevEnd = pos-n, pos
+			return Token{raw: &d.decodeBuffer, str: kindStrings['"'], num: uint64(d.previousOffsetStart())}, nil
+		}
 	}
 
 	// The input is not JSON, is invalid, or is not in the buffer.
@@ -646,7 +699,7 @@ func (d *Decoder) ReadValue() (Value, error) {
 func (d *decoderState) ReadValue(flags *jsonwire.ValueFlags) (Value, error) {
 	// Determine the next kind.
 	var err error
-	if d.peekErr == nil {
+	if d.peekPos == 0 {
 		d.PeekKind()
 	}
 	if d.peekErr != nil {
@@ -674,10 +727,9 @@ func (d *decoderState) ReadValue(flags *jsonwire.ValueFlags) (Value, error) {
 	if d.Tokens.Last.NeedObjectName() && (next == lexName || next == lexRaw) {
 		pos, err = d.consumeScalar(flags, pos, next)
 	} else {
-		isTop := len(d.Tokens.Stack) == 0 && !d.Tokens.Last.HasTag()
 		depth := d.Tokens.Nesting()
 		pos, err = d.consumeValue(flags, pos, depth)
-		if err == nil && isTop && !d.Flags.Get(jsonflags.RejectAppends) && (next == '{' || next == '[') {
+		if err == nil && (next == '{' || next == '[') && len(d.Tokens.Stack) == 0 && !d.Tokens.Last.HasTag() && !d.Flags.Get(jsonflags.RejectAppends) {
 			pos, err = d.consumeAppends(flags, oldAbsPos, pos, depth, next == '{')
 		}
 	}
@@ -797,15 +849,15 @@ func (d *decoderState) consumeValue(flags *jsonwire.ValueFlags, pos, depth int) 
 	var n int
 	switch Kind(d.buf[pos]).normalize() {
 	case 'n':
-		if n = jsonwire.ConsumeNull(d.buf[pos:]); n > 0 && jsonwire.DelimAt(d.buf, pos+n) {
+		if n = jsonwire.ConsumeNull(d.buf[pos:]); n > 0 && d.delimAt(pos+n) {
 			return pos + n, nil
 		}
 	case 'f':
-		if n = jsonwire.ConsumeFalse(d.buf[pos:]); n > 0 && jsonwire.DelimAt(d.buf, pos+n) {
+		if n = jsonwire.ConsumeFalse(d.buf[pos:]); n > 0 && d.delimAt(pos+n) {
 			return pos + n, nil
 		}
 	case 't':
-		if n = jsonwire.ConsumeTrue(d.buf[pos:]); n > 0 && jsonwire.DelimAt(d.buf, pos+n) {
+		if n = jsonwire.ConsumeTrue(d.buf[pos:]); n > 0 && d.delimAt(pos+n) {
 			return pos + n, nil
 		}
 	case '"':
@@ -816,10 +868,10 @@ func (d *decoderState) consumeValue(flags *jsonwire.ValueFlags, pos, depth int) 
 	case '0':
 		// NOTE: Since FRED numbers are not self-terminating,
 		// we need to make sure that the next byte is not part of a number.
-		if n = jsonwire.ConsumeSimpleNumber(d.buf[pos:]); n > 0 && isNumberDelim(d.buf, pos+n) {
+		if n = jsonwire.ConsumeSimpleNumber(d.buf[pos:]); n > 0 && d.numberDelimAt(pos+n) {
 			return pos + n, nil
 		}
-		if n, err = jsonwire.ConsumeNumber(d.buf[pos:]); err == nil && isNumberDelim(d.buf, pos+n) {
+		if n, err = jsonwire.ConsumeNumber(d.buf[pos:]); err == nil && d.numberDelimAt(pos+n) {
 			return pos + n, nil
 		}
 	case '{':
@@ -918,7 +970,13 @@ func (d *decoderState) consumeObject(flags *jsonwire.ValueFlags, pos, depth int)
 func (d *decoderState) consumeMember(flags *jsonwire.ValueFlags, pos, depth int, names *objectNamespace, sep byte) (newPos int, err error) {
 	var n int
 	var flags2 jsonwire.ValueFlags
-	if n = jsonwire.ConsumeSimpleString(d.buf[pos:]); n == 0 {
+	if n = jsonwire.ConsumeSimpleString(d.buf[pos:]); n > 0 {
+		pos += n
+	} else if n = jsonwire.ConsumeSimpleName(d.buf[pos:]); n > 0 {
+		pos += n
+		flags2 = jsonwire.NonVerbatim
+		flags.Join(flags2)
+	} else {
 		k := d.classifyName(pos)
 		if k != lexName && k != lexRaw {
 			k = '"' // or an error
@@ -931,11 +989,9 @@ func (d *decoderState) consumeMember(flags *jsonwire.ValueFlags, pos, depth int,
 		if err != nil {
 			return pos, err
 		}
-	} else {
-		pos += n
 	}
 	quotedName := d.buf[pos-n : pos]
-	if names != nil && !names.insertQuoted(quotedName, flags2.IsVerbatim()) {
+	if names != nil && !names.insertRaw(quotedName, flags2.IsVerbatim()) {
 		return pos - n, wrapWithObjectName(ErrDuplicateName, quotedName)
 	}
 

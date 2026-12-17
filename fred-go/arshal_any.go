@@ -7,6 +7,7 @@ package fred
 import (
 	"reflect"
 	"slices"
+	"strconv"
 
 	"github.com/fred-format/fred/fred-go/fredtext"
 	"github.com/fred-format/fred/fred-go/internal/jsonflags"
@@ -80,6 +81,10 @@ func unmarshalValueAny(dec *fredtext.Decoder, uo *jsonopts.Struct) (any, error) 
 			}
 			return makeString(xd.StringCache, val), nil
 		case '0':
+			// Optimize for JSON numbers that are not large.
+			if fv, err := strconv.ParseFloat(string(val), 64); err == nil && -1<<53 < fv && fv < 1<<53 {
+				return fv, nil
+			}
 			return unmarshalNumberAny(dec, val)
 		case 'd':
 			v, err := parseDateAny(val)

@@ -297,6 +297,9 @@ func (m *stateMachine) Nesting() int {
 	if m.tagTotal == 0 {
 		return m.Depth()
 	}
+	return m.nestingWithTags() // apart, so that this is inlined
+}
+func (m *stateMachine) nestingWithTags() int {
 	if !m.Last.HasTag() {
 		m.dropTags(m.Depth()) // of the previous value
 	}
@@ -526,17 +529,28 @@ func (m *stateMachine) MayAppendDelim(b []byte, next Kind) []byte {
 // A zero value means no delimiter should be emitted.
 func (m *stateMachine) nextDelim(next Kind) (delim byte) {
 	switch {
+	case m.Last&(stateHeader|stateMeta) != 0:
+		return m.nextDelimOfTag(next) // apart, to keep this small
+	case m.Last.needImplicitColon():
+		return ':'
+	case m.Last.needImplicitComma(next) && len(m.Stack) != 0: // comma not needed for top-level values
+		return ','
+	default:
+		return 0
+	}
+}
+
+// nextDelimOfTag is nextDelim after a tag and inside of metadata.
+func (m *stateMachine) nextDelimOfTag(next Kind) (delim byte) {
+	switch {
 	case m.Last.HasTag():
 		if next == '(' {
 			return 0
 		}
 		return ' '
 	case m.Last.needImplicitColon():
-		if m.Last.isMeta() {
-			return '='
-		}
-		return ':'
-	case m.Last.needImplicitComma(next) && len(m.Stack) != 0: // comma not needed for top-level values
+		return '='
+	case m.Last.needImplicitComma(next):
 		return ','
 	default:
 		return 0
@@ -851,6 +865,8 @@ func (ns *objectNameStack) copyQuotedBuffer(b []byte) {
 		}
 		if n := jsonwire.ConsumeSimpleString(quotedName); n > 0 {
 			ns.unquotedNames = append(ns.unquotedNames[:startOffset], quotedName[len(`"`):n-len(`"`)]...)
+		} else if n := jsonwire.ConsumeSimpleName(quotedName); n > 0 {
+			ns.unquotedNames = append(ns.unquotedNames[:startOffset], quotedName[:n]...)
 		} else {
 			ns.unquotedNames, _ = jsonwire.AppendUnquote(ns.unquotedNames[:startOffset], quotedName)
 		}

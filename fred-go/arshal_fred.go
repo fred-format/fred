@@ -8,6 +8,7 @@ import (
 	"encoding"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"reflect"
 	"slices"
@@ -281,39 +282,24 @@ func parseUint(val []byte, k fredtext.Kind) (n uint64, ok bool) {
 	return n, ok
 }
 
-// isLongInteger reports whether val is an integer with so many digits
-// that a float64 may not be able to hold it.
-func isLongInteger(val []byte) bool {
-	if len(val) < len("9007199254740993") { // 1<<53 + 1, also in hexadecimal
-		return false
-	}
-	if val[0] == '0' {
-		return val[1] == 'x' || val[1] == 'o' || val[1] == 'b'
-	}
-	for _, c := range val {
-		if c == '.' || c == 'e' || c == 'E' {
-			return false
-		}
-	}
-	return true
-}
-
 // parseNumberAny parses a number for an any value: a float64,
 // or a *big.Int for an integer that a float64 cannot hold.
 func parseNumberAny(val []byte) (any, error) {
-	isLong := isLongInteger(val)
-	val = jsonwire.NormalizeNumber(val)
-	if isLong {
-		if i, ok := new(big.Int).SetString(string(val), 10); ok {
-			if f, acc := i.Float64(); acc != big.Exact {
-				return i, nil
-			} else {
-				return f, nil
-			}
-		}
-	}
 	f, err := strconv.ParseFloat(string(val), 64)
-	if err != nil {
+	if err == nil && (math.Abs(f) < 1<<53 || !jsonwire.IsInteger(val)) {
+		return f, nil
+	}
+	// The number has a '_' or a base prefix, or is
+	// an integer with so many digits that a float64 may not hold it.
+	val = jsonwire.NormalizeNumber(val)
+	if i, ok := new(big.Int).SetString(string(val), 10); ok {
+		f, acc := i.Float64()
+		if acc != big.Exact {
+			return i, nil
+		}
+		return f, nil
+	}
+	if f, err = strconv.ParseFloat(string(val), 64); err != nil {
 		return 0.0, errors.Unwrap(err) // like v2, which leaves a float64
 	}
 	return f, nil

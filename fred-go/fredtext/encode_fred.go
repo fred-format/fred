@@ -82,7 +82,9 @@ func (e *encoderState) insertName(b []byte, pos int) ([]byte, error) {
 			return b, wrapWithObjectName(ErrDuplicateName, b[pos:])
 		}
 	}
-	b = e.bareName(b, pos, e.Tokens.Last.isMeta())
+	if isMeta := e.Tokens.Last.isMeta(); isMeta || e.Flags.Get(jsonflags.BareKeys) {
+		b = e.bareName(b, pos, isMeta)
+	}
 	e.Names.ReplaceLastQuotedOffset(pos) // only replace if insertQuoted succeeds
 	return b, nil
 }
@@ -397,6 +399,9 @@ func (e *encoderState) reformatObject(dst []byte, src Value, depth int) ([]byte,
 	spaceAfterComma := e.Flags.Get(jsonflags.SpaceAfterComma) ||
 		isMeta && e.Flags.Get(jsonflags.Multiline)
 
+	spaceAfterColon := e.Flags.Get(jsonflags.SpaceAfterColon) && !isMeta
+	bareKeys := e.Flags.Get(jsonflags.BareKeys)
+
 	// Append (possible) object end.
 	n, err := e.nextByte(src, 1)
 	if err != nil {
@@ -424,19 +429,25 @@ func (e *encoderState) reformatObject(dst []byte, src Value, depth int) ([]byte,
 		}
 
 		// Append object name.
-		var m int
-		if dst, m, err = e.reformatName(dst, src[n:], isMeta); err != nil {
+		m := jsonwire.ConsumeSimpleString(src[n:])
+		isVerbatim := m > 0
+		if isVerbatim && !isMeta && !bareKeys {
+			dst = append(dst, src[n:n+m]...) // copy simple names verbatim
+		} else if dst, m, err = e.reformatName(dst, src[n:], isMeta); err != nil {
 			return dst, n + m, err
 		}
 		quotedName := src[n : n+m]
-		if names != nil && !names.insertQuoted(quotedName, false) {
+		if names != nil && !names.insertRaw(quotedName, isVerbatim) {
 			return dst, n, wrapWithObjectName(ErrDuplicateName, quotedName)
 		}
 		n += m
 
 		// Append colon.
-		if n, err = e.nextByte(src, n); err != nil {
-			return dst, n, wrapWithObjectName(err, quotedName)
+		n += jsonwire.ConsumeWhitespace(src[n:])
+		if uint(len(src)) <= uint(n) || src[n] == '/' {
+			if n, err = e.nextByte(src, n); err != nil {
+				return dst, n, wrapWithObjectName(err, quotedName)
+			}
 		}
 		if src[n] != sep {
 			where := "after object name (expecting ':')"
@@ -447,13 +458,17 @@ func (e *encoderState) reformatObject(dst []byte, src Value, depth int) ([]byte,
 			return dst, n, wrapWithObjectName(err, quotedName)
 		}
 		dst = append(dst, sep)
-		if e.Flags.Get(jsonflags.SpaceAfterColon) && !isMeta {
+		if spaceAfterColon {
 			dst = append(dst, ' ')
 		}
 
 		// Append object value.
-		if n, err = e.nextByte(src, n+1); err != nil {
-			return dst, n, wrapWithObjectName(err, quotedName)
+		n++
+		n += jsonwire.ConsumeWhitespace(src[n:])
+		if uint(len(src)) <= uint(n) || src[n] == '/' {
+			if n, err = e.nextByte(src, n); err != nil {
+				return dst, n, wrapWithObjectName(err, quotedName)
+			}
 		}
 		dst, m, err = e.reformatValue(dst, src[n:], depth)
 		if err != nil {
@@ -462,12 +477,19 @@ func (e *encoderState) reformatObject(dst []byte, src Value, depth int) ([]byte,
 		n += m
 
 		// Append comma or object end.
-		if n, err = e.nextByte(src, n); err != nil {
-			return dst, n, err
+		n += jsonwire.ConsumeWhitespace(src[n:])
+		if uint(len(src)) <= uint(n) || src[n] == '/' {
+			if n, err = e.nextByte(src, n); err != nil {
+				return dst, n, err
+			}
 		}
 		if src[n] == ',' {
-			if n, err = e.nextByte(src, n+1); err != nil {
-				return dst, n, err
+			n++
+			n += jsonwire.ConsumeWhitespace(src[n:])
+			if uint(len(src)) <= uint(n) || src[n] == '/' {
+				if n, err = e.nextByte(src, n); err != nil {
+					return dst, n, err
+				}
 			}
 		} else if c := src[n]; c != end && !isMemberStart(c) {
 			what := stateTypeObject
@@ -524,12 +546,19 @@ func (e *encoderState) reformatArray(dst []byte, src Value, depth int) ([]byte, 
 		n += m
 
 		// Append comma or array end.
-		if n, err = e.nextByte(src, n); err != nil {
-			return dst, n, err
+		n += jsonwire.ConsumeWhitespace(src[n:])
+		if uint(len(src)) <= uint(n) || src[n] == '/' {
+			if n, err = e.nextByte(src, n); err != nil {
+				return dst, n, err
+			}
 		}
 		if src[n] == ',' {
-			if n, err = e.nextByte(src, n+1); err != nil {
-				return dst, n, err
+			n++
+			n += jsonwire.ConsumeWhitespace(src[n:])
+			if uint(len(src)) <= uint(n) || src[n] == '/' {
+				if n, err = e.nextByte(src, n); err != nil {
+					return dst, n, err
+				}
 			}
 		} else if c := src[n]; c != ']' && !isItemStart(c) {
 			return dst, n, jsonwire.NewInvalidCharacterError(src[n:], afterItem(stateTypeArray))

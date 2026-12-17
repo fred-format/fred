@@ -75,6 +75,25 @@ func isNumberDelim(b []byte, n int) bool {
 	return jsonwire.DelimAt(b, n) && b[n] != ':'
 }
 
+// delimAt reports whether the literal that ends at pos is complete.
+func (d *decoderState) delimAt(pos int) bool {
+	return jsonwire.DelimAt(d.buf, pos) || d.rd == nil && pos == len(d.buf)
+}
+
+// numberDelimAt is like delimAt for a number.
+func (d *decoderState) numberDelimAt(pos int) bool {
+	return d.delimAt(pos) && (pos == len(d.buf) || d.buf[pos] != ':')
+}
+
+// mayBeDate reports whether a token that starts with a digit needs d.next
+// to tell a number from a date or time.
+func (d *decoderState) mayBeDate(b []byte) bool {
+	if len(b) < len("2006-") {
+		return d.rd != nil || len(b) > 2 && b[2] == ':'
+	}
+	return b[2] == ':' || b[4] == '-' && b[3] >= '0'
+}
+
 // isItemStart reports whether c may start a name or a value,
 // and so follow another one without a comma.
 func isItemStart(c byte) bool {
@@ -311,6 +330,12 @@ func (d *decoderState) consumeScalar(flags *jsonwire.ValueFlags, pos int, k Kind
 	case '"':
 		return d.consumeString(flags, pos)
 
+	case lexName:
+		flags.Join(jsonwire.NonVerbatim)
+		if n = jsonwire.ConsumeSimpleName(d.buf[pos:]); n > 0 {
+			return pos + n, nil
+		}
+
 	case '#':
 		for {
 			if n, err = jsonwire.ScanBytes(d.buf[pos:], n); err != io.ErrUnexpectedEOF {
@@ -364,10 +389,7 @@ func (d *decoderState) consumeScalar(flags *jsonwire.ValueFlags, pos int, k Kind
 		n, err = jsonwire.ConsumeFREDNumber(b)
 	case 'd':
 		_, n, err = jsonwire.ConsumeDateTime(b)
-	case lexName:
-		flags.Join(jsonwire.NonVerbatim)
-		n, err = jsonwire.ConsumeName(b)
-	case '@':
+	case '@', lexName:
 		n, err = jsonwire.ConsumeName(b)
 	case lexVoid:
 		// The scan stopped at the '.' only if a name cannot follow it.
@@ -382,6 +404,15 @@ func (d *decoderState) consumeScalar(flags *jsonwire.ValueFlags, pos int, k Kind
 	return pos + n, err
 }
 
+// insertRaw is like insertQuoted for a name that may also be
+// a raw string or an identifier.
+func (ns *objectNamespace) insertRaw(name []byte, isVerbatim bool) bool {
+	if name[0] != '"' && name[0] != '`' {
+		return ns.insert(name, false)
+	}
+	return ns.insertQuoted(name, isVerbatim)
+}
+
 // insertName checks and records an object name, found at d.buf[pos-n:pos].
 func (d *decoderState) insertName(pos, n int, flags jsonwire.ValueFlags) error {
 	name := d.buf[pos-n : pos]
@@ -389,13 +420,13 @@ func (d *decoderState) insertName(pos, n int, flags jsonwire.ValueFlags) error {
 		if !d.Tokens.Last.isValidNamespace() {
 			return errInvalidNamespace
 		}
-		if d.Tokens.Last.isActiveNamespace() && !d.Namespaces.Last().insertQuoted(name, flags.IsVerbatim()) &&
+		if d.Tokens.Last.isActiveNamespace() && !d.Namespaces.Last().insertRaw(name, flags.IsVerbatim()) &&
 			!d.Tokens.Last.IsAppend() { // an appended member replaces the earlier one
 			return wrapWithObjectName(ErrDuplicateName, name)
 		}
 	}
 	// Only replace if insertQuoted succeeds.
-	if name[0] == '"' {
+	if name[0] != '`' {
 		d.Names.ReplaceLastQuotedOffset(pos - n)
 	} else {
 		d.Names.copyQuotedBuffer(d.buf)
