@@ -23,6 +23,7 @@ endif()
 # ------------------------------------------------------------------------------
 # Build options for tests
 option(FRED_BUILD_TESTS "Build all tests" OFF)
+option(FRED_BUILD_FUZZER "Build fuzzer" OFF)
 option(FRED_ENABLE_COVERAGE "Enable code coverage for tests" OFF)
 option(FRED_ENABLE_VALGRIND "Enable valgrind memory checker for tests" OFF)
 option(FRED_ENABLE_FASTMATH "Enable fast-math for tests" OFF)
@@ -238,6 +239,11 @@ if(FRED_BUILD_TESTS)
         message(STATUS "Add test: ${SRC_NAME}")
     endforeach()
     
+    # The driver of test/differential.py
+    add_executable(conform test/conform.c)
+    target_link_libraries(conform PRIVATE fred fred_test_utils)
+    list(APPEND FRED_TEST_SOURCE "test/conform.c")
+
     # Add code coverage and sanitize
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         if (FRED_ENABLE_COVERAGE)
@@ -443,3 +449,19 @@ if(FRED_BUILD_TESTS)
     
 endif()
 
+
+
+# ------------------------------------------------------------------------------
+# Fuzzing
+if (FRED_BUILD_FUZZER)
+    if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
+        # builds its own copy of the library, with the coverage of libFuzzer
+        add_executable(fuzzer fuzz/fuzzer.c src/fred.c)
+        target_include_directories(fuzzer PRIVATE src test/util)
+        target_compile_options(fuzzer PRIVATE
+            -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -O1 -g)
+        target_link_options(fuzzer PRIVATE -fsanitize=fuzzer,address,undefined)
+    else()
+        message(WARNING "LibFuzzer requires LLVM Clang as compiler")
+    endif()
+endif()
