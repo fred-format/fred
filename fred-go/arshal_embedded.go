@@ -54,6 +54,13 @@ func marshalEmbeddedFallbackAll(enc *fredtext.Encoder, va addressableValue, mo *
 			return nil
 		}
 
+		if bytes.IndexByte(b, '*') >= 0 { // perhaps an append stream
+			b = b.Clone()
+			if err := b.Compact(); err != nil {
+				return newMarshalErrorBefore(enc, v.Type(), err)
+			}
+		}
+
 		dec := export.GetBufferedDecoder(b)
 		defer export.PutBufferedDecoder(dec)
 		xd := export.Decoder(dec)
@@ -163,8 +170,30 @@ func marshalEmbeddedFallbackAll(enc *fredtext.Encoder, va addressableValue, mo *
 	}
 }
 
+// normalizeEmbeddedFallback prepares a raw value that the struct already had
+// for unmarshalEmbeddedFallbackNext, which looks for the last '}'.
+func normalizeEmbeddedFallback(dec *fredtext.Decoder, va addressableValue, f *structField) error {
+	v := addressableValue{va.Field(f.index0)} // addressable if struct value is addressable
+	if len(f.index) > 0 {
+		v = v.fieldByIndex(f.index, true)
+	}
+	v = v.indirect(true)
+	if v.Type() != fredtextValueType {
+		return nil
+	}
+	b, _ := reflect.TypeAssert[*fredtext.Value](v.Addr())
+	if bytes.Contains(*b, []byte("//")) || bytes.IndexByte(*b, '*') >= 0 {
+		// There may be a comment at the end or an append stream.
+		if err := b.Compact(); err != nil {
+			return newUnmarshalErrorAfter(dec, v.Type(), err)
+		}
+	}
+	return nil
+}
+
 // unmarshalEmbeddedFallbackNext unmarshals only the next member in an embedded fallback.
-func unmarshalEmbeddedFallbackNext(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct, f *structField, quotedName, unquotedName []byte) error {
+// The member replaces the earlier one if isRepeated.
+func unmarshalEmbeddedFallbackNext(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct, f *structField, quotedName, unquotedName []byte, isRepeated bool) error {
 	v := addressableValue{va.Field(f.index0)} // addressable if struct value is addressable
 	if len(f.index) > 0 {
 		v = v.fieldByIndex(f.index, true)
@@ -173,6 +202,9 @@ func unmarshalEmbeddedFallbackNext(dec *fredtext.Decoder, va addressableValue, u
 
 	if v.Type() == fredtextValueType {
 		b, _ := reflect.TypeAssert[*fredtext.Value](v.Addr())
+		if isRepeated {
+			*b = removeMember(*b, unquotedName)
+		}
 		if len(*b) == 0 { // TODO: Should this be nil? What if it were all whitespace?
 			*b = append(*b, '{')
 		} else {
@@ -210,7 +242,7 @@ func unmarshalEmbeddedFallbackNext(dec *fredtext.Decoder, va addressableValue, u
 			mk = mk.Convert(mkt)
 		}
 		mv := newAddressableValue(m.Type().Elem()) // TODO: Cache across calls?
-		if v2 := m.MapIndex(mk); v2.IsValid() {
+		if v2 := m.MapIndex(mk); v2.IsValid() && !isRepeated {
 			mv.Set(v2)
 		}
 
@@ -225,4 +257,35 @@ func unmarshalEmbeddedFallbackNext(dec *fredtext.Decoder, va addressableValue, u
 		}
 		return nil
 	}
+}
+
+// removeMember removes a member from an object
+// that unmarshalEmbeddedFallbackNext wrote.
+func removeMember(b fredtext.Value, name []byte) fredtext.Value {
+	dec := export.GetBufferedDecoder(b, fredtext.AllowDuplicateNames(true), fredtext.AllowInvalidUTF8(true))
+	defer export.PutBufferedDecoder(dec)
+	xd := export.Decoder(dec)
+	if _, err := dec.ReadToken(); err != nil {
+		return b
+	}
+	for dec.PeekKind() == '"' {
+		start := dec.InputOffset()
+		var flags jsonwire.ValueFlags
+		val, err := xd.ReadValue(&flags)
+		if err != nil {
+			break
+		}
+		found := bytes.Equal(jsonwire.UnquoteMayCopy(val, flags.IsVerbatim()), name)
+		if err := dec.SkipValue(); err != nil {
+			break
+		}
+		if found {
+			end := dec.InputOffset()
+			if start == int64(len("{")) && b[end] == ',' {
+				end++
+			}
+			return append(b[:start:start], b[end:]...)
+		}
+	}
+	return b
 }

@@ -74,7 +74,7 @@ type typedArshalers[Coder any] struct {
 	fncCache sync.Map // map[reflect.Type]arshaler
 
 	// fromAny reports whether any of Go types used to represent arbitrary FRED
-	// (i.e., any, bool, string, float64, map[string]any, or []any) matches
+	// (see anyTypes) matches
 	// any of the provided type-specific arshalers.
 	//
 	// This bit of information is needed in arshal_default.go to determine
@@ -206,17 +206,18 @@ func MarshalToFunc[T any](fn func(*fredtext.Encoder, T) error) *Marshalers {
 		fnc: func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 			xe := export.Encoder(enc)
 			prevDepth, prevLength := xe.Tokens.DepthLength()
+			prevOffset := enc.OutputOffset()
 			xe.Flags.Set(jsonflags.WithinArshalCall | 1)
 			v, _ := reflect.TypeAssert[T](va.castTo(t))
 			err := fn(enc, v)
 			xe.Flags.Set(jsonflags.WithinArshalCall | 0)
 			currDepth, currLength := xe.Tokens.DepthLength()
-			if err == nil && (prevDepth != currDepth || prevLength+1 != currLength) {
+			if err == nil && (prevDepth != currDepth || prevLength+1 != currLength || xe.Tokens.Last.HasTag()) {
 				err = errNonSingularValue
 			}
 			if err != nil {
 				if errors.Is(err, errors.ErrUnsupported) {
-					if prevDepth == currDepth && prevLength == currLength {
+					if prevDepth == currDepth && prevLength == currLength && prevOffset == enc.OutputOffset() {
 						return err // forward [errors.ErrUnsupported]
 					}
 					err = errUnsupportedMutation
@@ -283,6 +284,7 @@ func UnmarshalFromFunc[T any](fn func(*fredtext.Decoder, T) error) *Unmarshalers
 		fnc: func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			xd := export.Decoder(dec)
 			prevDepth, prevLength := xd.Tokens.DepthLength()
+			prevOffset := dec.InputOffset()
 			if prevDepth == 1 && xd.AtEOF() {
 				return io.EOF // check EOF early to avoid fn reporting an EOF
 			}
@@ -291,12 +293,12 @@ func UnmarshalFromFunc[T any](fn func(*fredtext.Decoder, T) error) *Unmarshalers
 			err := fn(dec, v)
 			xd.Flags.Set(jsonflags.WithinArshalCall | 0)
 			currDepth, currLength := xd.Tokens.DepthLength()
-			if err == nil && (prevDepth != currDepth || prevLength+1 != currLength) {
+			if err == nil && (prevDepth != currDepth || prevLength+1 != currLength || xd.Tokens.Last.HasTag()) {
 				err = errNonSingularValue
 			}
 			if err != nil {
 				if errors.Is(err, errors.ErrUnsupported) {
-					if prevDepth == currDepth && prevLength == currLength {
+					if prevDepth == currDepth && prevLength == currLength && prevOffset == dec.InputOffset() {
 						return err // forward [errors.ErrUnsupported]
 					}
 					err = errUnsupportedMutation
@@ -395,7 +397,7 @@ func (va addressableValue) castTo(to reflect.Type) reflect.Value {
 // castableToFromAny reports whether "to" can be casted to from any
 // of the dynamic types used to represent arbitrary FRED.
 func castableToFromAny(to reflect.Type) bool {
-	for _, from := range []reflect.Type{anyType, boolType, stringType, float64Type, mapStringAnyType, sliceAnyType} {
+	for _, from := range anyTypes {
 		if castableTo(from, to) {
 			return true
 		}

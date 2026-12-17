@@ -90,11 +90,11 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			stringify := !u.isNumeric() || xd.Tokens.Last.NeedObjectName() || uo.Flags.Get(jsonflags.StringifyNumbers|jsonflags.StringTag)
 			var flags jsonwire.ValueFlags
 			td, _ := reflect.TypeAssert[*time.Duration](va.Addr())
-			val, err := xd.ReadValue(&flags)
+			val, k, err := xd.ReadUntagged(&flags)
 			if err != nil {
 				return err
 			}
-			switch k := val.Kind(); k {
+			switch k {
 			case 'n':
 				*td = time.Duration(0)
 				return nil
@@ -112,7 +112,7 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 				if stringify {
 					break
 				}
-				if err := u.unmarshal(val); err != nil {
+				if err := u.unmarshal(jsonwire.NormalizeNumber(val)); err != nil {
 					return newUnmarshalErrorAfter(dec, t, err)
 				}
 				*td = u.td
@@ -136,6 +136,12 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 
 			m.tt, _ = reflect.TypeAssert[time.Time](va.Value)
 			k := stringOrNumberKind(!m.isNumeric() || xe.Tokens.Last.NeedObjectName() || mo.Flags.Get(jsonflags.StringifyNumbers|jsonflags.StringTag))
+			if !mo.Flags.Has(jsonflags.FormatTag) {
+				if _, offset := m.tt.Zone(); offset%60 != 0 {
+					return newMarshalErrorBefore(enc, t, errOffsetSeconds)
+				}
+				k = literalKind(xe.Tokens.Last.NeedObjectName(), 'd')
+			}
 			if err := xe.AppendRaw(k, !m.hasCustomFormat(), m.appendMarshal); err != nil {
 				if !isSyntacticError(err) && !export.IsIOError(err) {
 					err = newMarshalErrorBefore(enc, t, err)
@@ -159,11 +165,11 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			stringify := !u.isNumeric() || xd.Tokens.Last.NeedObjectName() || uo.Flags.Get(jsonflags.StringifyNumbers|jsonflags.StringTag)
 			var flags jsonwire.ValueFlags
 			tt, _ := reflect.TypeAssert[*time.Time](va.Addr())
-			val, err := xd.ReadValue(&flags)
+			val, k, err := xd.ReadUntagged(&flags)
 			if err != nil {
 				return err
 			}
-			switch k := val.Kind(); k {
+			switch k {
 			case 'n':
 				*tt = time.Time{}
 				return nil
@@ -181,10 +187,18 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 				if stringify {
 					break
 				}
-				if err := u.unmarshal(val); err != nil {
+				if err := u.unmarshal(jsonwire.NormalizeNumber(val)); err != nil {
 					return newUnmarshalErrorAfter(dec, t, err)
 				}
 				*tt = u.tt
+				return nil
+			case 'd':
+				// A date literal is accepted with any format.
+				v, err := parseOffsetDateTime(val)
+				if err != nil {
+					return newUnmarshalErrorAfterWithValue(dec, t, err)
+				}
+				*tt = v
 				return nil
 			}
 			return newUnmarshalErrorAfter(dec, t, nil)
@@ -391,6 +405,13 @@ func (a *timeArshaler) unmarshal(b []byte) (err error) {
 				return newParseError(time.RFC3339, string(b), "Z07:00", string(b[len(b)-len("Z07:00"):]), ": timezone hour out of range")
 			case parseDec2(b[len(b)-len("00"):]) >= 60: // timezone minute must be in range
 				return newParseError(time.RFC3339, string(b), "Z07:00", string(b[len(b)-len("Z07:00"):]), ": timezone minute out of range")
+			}
+		}
+		if fraction := b[len("2006-01-02T15:04:05"):]; fraction[0] == '.' {
+			fraction = fraction[len("."):]
+			fraction = fraction[:len(fraction)-len(bytes.TrimLeft(fraction, "0123456789"))]
+			if _, err := parseNanoseconds(fraction); err != nil {
+				return err
 			}
 		}
 		return nil

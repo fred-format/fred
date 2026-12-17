@@ -146,11 +146,11 @@ func TestAppendNumber(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run("", func(t *testing.T) {
-			if got32 := string(AppendFloat(nil, tt.in, 32)); got32 != tt.want32 && tt.want32 != "" {
-				t.Errorf("AppendFloat(nil, %v, 32) = %v, want %v", tt.in, got32, tt.want32)
+			if got32 := string(AppendCanonicalFloat(nil, tt.in, 32)); got32 != tt.want32 && tt.want32 != "" {
+				t.Errorf("AppendCanonicalFloat(nil, %v, 32) = %v, want %v", tt.in, got32, tt.want32)
 			}
-			if got64 := string(AppendFloat(nil, tt.in, 64)); got64 != tt.want64 && tt.want64 != "" {
-				t.Errorf("AppendFloat(nil, %v, 64) = %v, want %v", tt.in, got64, tt.want64)
+			if got64 := string(AppendCanonicalFloat(nil, tt.in, 64)); got64 != tt.want64 && tt.want64 != "" {
+				t.Errorf("AppendCanonicalFloat(nil, %v, 64) = %v, want %v", tt.in, got64, tt.want64)
 			}
 		})
 	}
@@ -282,7 +282,7 @@ func TestCanonicalNumber(t *testing.T) {
 			if math.Signbit(f) && f == 0 {
 				return append(b, '0')
 			}
-			return AppendFloat(b, f, 64)
+			return AppendCanonicalFloat(b, f, 64)
 		}
 
 		var gotLine []byte

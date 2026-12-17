@@ -56,10 +56,6 @@ type encoderState struct {
 
 	SeenPointers map[any]struct{} // only used when marshaling; identical to fred.seenPointers
 
-	// MetaObject is the stack depth at which an object is written as the
-	// metadata of a tag, or zero. It lets package fred marshal it as one.
-	MetaObject int
-
 	// tagDepth is how many of the levels in a call to reformatValue are tags.
 	// They count for the limit of depth, but not for the indentation.
 	tagDepth int
@@ -128,7 +124,7 @@ func (e *Encoder) Reset(w io.Writer, opts ...Options) {
 
 func (e *encoderState) reset(b []byte, w io.Writer, opts ...Options) {
 	e.state.reset()
-	e.MetaObject, e.metaDepth = 0, 0
+	e.metaDepth = 0
 	e.encodeBuffer = encodeBuffer{Buf: b, wr: w, availBuffer: e.availBuffer, bufStats: e.bufStats}
 	if bb, ok := w.(*bytes.Buffer); ok && bb != nil {
 		e.Buf = bb.AvailableBuffer() // alias the unused buffer of bb
@@ -242,7 +238,7 @@ func (e *encodeBuffer) unflushedBuffer() []byte  { return e.Buf }
 // enough in the buffer to unwrite the last object member if it were empty.
 func (e *encoderState) avoidFlush() bool {
 	switch {
-	case e.Tokens.Last.hasTag() || e.metaDepth > 0:
+	case e.Tokens.Last.HasTag() || e.metaDepth > 0:
 		// Never flush after a tag since its syntax depends on
 		// whether the value is null.
 		return true
@@ -373,11 +369,11 @@ func (e *encoderState) WriteToken(t Token) error {
 	k := t.Kind()
 	if e.Tokens.Last&(stateHeader|stateMeta) != 0 || k == '(' || k == ')' {
 		switch {
-		case k == '(' || k == '{' && e.MetaObject == len(e.Tokens.Stack)+1:
+		case k == '(':
 			return e.writeMeta('(')
-		case k == ')' || k == '}' && e.MetaObject == len(e.Tokens.Stack):
+		case k == ')':
 			return e.writeMeta(')')
-		case k == 'n' && e.Tokens.Last.hasTag():
+		case k == 'n' && e.Tokens.Last.HasTag():
 			e.appendVoid()
 			e.Tokens.Last.Increment()
 			if e.NeedFlush() {
@@ -621,7 +617,7 @@ func (e *encoderState) WriteValue(v Value) error {
 		return wrapSyntacticError(e, err, pos+n+m, +1)
 	}
 	n += m
-	if len(v) > n && (k == '{' || k == '[') && e.Tokens.Depth() == 1 && !e.Tokens.Last.hasTag() {
+	if len(v) > n && (k == '{' || k == '[') && e.Tokens.Depth() == 1 && !e.Tokens.Last.HasTag() {
 		if b, n, err = e.reformatAppends(b, pos, v, n, depth, k == '{'); err != nil {
 			return wrapSyntacticError(e, err, pos+n, +1)
 		}
@@ -633,7 +629,7 @@ func (e *encoderState) WriteValue(v Value) error {
 		err = jsonwire.NewInvalidCharacterError(v[n:], "after top-level value")
 		return wrapSyntacticError(e, err, pos+n, 0)
 	}
-	if k == 'n' && e.Tokens.Last.hasTag() {
+	if k == 'n' && e.Tokens.Last.HasTag() {
 		return e.WriteToken(Null)
 	}
 

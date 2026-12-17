@@ -184,14 +184,14 @@ func (s state) appendStackPointer(b []byte, where int) []byte {
 	for i := 1; i < s.Tokens.Depth(); i++ {
 		e := s.Tokens.index(i)
 		arrayDelta := -1 // by default point to previous array element
-		if e.hasTag() {
+		if e.HasTag() {
 			arrayDelta = 0 // the tag belongs to the next element
 		}
 		if isLast := i == s.Tokens.Depth()-1; isLast || e.isMeta() {
 			switch {
 			case e.isMeta():
 				return b // point to the tagged value
-			case e.hasTag():
+			case e.HasTag():
 			case where < 0 && e.Length() == 0 || where == 0 && !e.needObjectValue() || where > 0 && e.NeedObjectName():
 				return b
 			case where > 0 && e.isArray():
@@ -297,10 +297,16 @@ func (m *stateMachine) Nesting() int {
 	if m.tagTotal == 0 {
 		return m.Depth()
 	}
-	if !m.Last.hasTag() {
+	if !m.Last.HasTag() {
 		m.dropTags(m.Depth()) // of the previous value
 	}
 	return m.Depth() + m.tagTotal
+}
+
+// SetBaseNesting makes a new state machine count n more levels of nesting.
+// It is for values that are written apart and then copied into another one.
+func (m *stateMachine) SetBaseNesting(n int) {
+	m.tagTotal = n
 }
 
 // atMaxDepth reports whether another level is an error.
@@ -319,7 +325,7 @@ func (m *stateMachine) pushTag(nullary bool) error {
 	case m.Nesting() > maxNestingDepth:
 		return errMaxDepth
 	}
-	if m.Last.hasTag() {
+	if m.Last.HasTag() {
 		m.tags[len(m.tags)-1].count++
 	} else {
 		m.tags = append(m.tags, tagCount{m.Depth(), 1})
@@ -369,7 +375,7 @@ func (m *stateMachine) popMeta() error {
 
 // push starts an object or array, after any check.
 func (m *stateMachine) push(e stateEntry) {
-	if m.Last.hasTag() {
+	if m.Last.HasTag() {
 		e |= stateTagged
 	}
 	m.Last.Increment()
@@ -472,7 +478,7 @@ func (m *stateMachine) popArray() error {
 	switch {
 	case !m.Last.isArray() || len(m.Stack) == 0: // forbid popping top-level virtual FRED array
 		return errMismatchDelim
-	case m.Last.hasTag():
+	case m.Last.HasTag():
 		return errMissingTagged
 	case !m.Last.isValidNamespace():
 		return errInvalidNamespace
@@ -492,7 +498,7 @@ func (m *stateMachine) popArray() error {
 func (m *stateMachine) NeedIndent(next Kind) (n int) {
 	willEnd := next == '}' || next == ']'
 	switch {
-	case m.Last.hasTag() || m.Last.isMeta():
+	case m.Last.HasTag() || m.Last.isMeta():
 		return 0 // on the line of the tag
 	case m.Depth() == 1:
 		return 0 // top-level values are never indented
@@ -520,7 +526,7 @@ func (m *stateMachine) MayAppendDelim(b []byte, next Kind) []byte {
 // A zero value means no delimiter should be emitted.
 func (m *stateMachine) nextDelim(next Kind) (delim byte) {
 	switch {
-	case m.Last.hasTag():
+	case m.Last.HasTag():
 		if next == '(' {
 			return 0
 		}
@@ -630,8 +636,8 @@ func (e stateEntry) isObject() bool {
 	return e&stateTypeMask == stateTypeObject
 }
 
-// hasTag reports whether a tag precedes the next value.
-func (e stateEntry) hasTag() bool { return e&stateTag != 0 }
+// HasTag reports whether a tag precedes the next value.
+func (e stateEntry) HasTag() bool { return e&stateTag != 0 }
 
 // mayMeta reports whether the next token may start metadata.
 func (e stateEntry) mayMeta() bool { return e&stateMayMeta != 0 }
@@ -646,8 +652,8 @@ func (e stateEntry) isMeta() bool { return e&stateMeta != 0 }
 // isTagged reports whether this object or array has a tag.
 func (e stateEntry) isTagged() bool { return e&stateTagged != 0 }
 
-// isAppend reports whether the next items come from an append stream.
-func (e stateEntry) isAppend() bool { return e&stateAppend != 0 }
+// IsAppend reports whether the next items come from an append stream.
+func (e stateEntry) IsAppend() bool { return e&stateAppend != 0 }
 
 // isArray reports whether this is a FRED array.
 func (e stateEntry) isArray() bool {

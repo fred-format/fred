@@ -674,7 +674,7 @@ func (d *decoderState) ReadValue(flags *jsonwire.ValueFlags) (Value, error) {
 	if d.Tokens.Last.NeedObjectName() && (next == lexName || next == lexRaw) {
 		pos, err = d.consumeScalar(flags, pos, next)
 	} else {
-		isTop := len(d.Tokens.Stack) == 0 && !d.Tokens.Last.hasTag()
+		isTop := len(d.Tokens.Stack) == 0 && !d.Tokens.Last.HasTag()
 		depth := d.Tokens.Nesting()
 		pos, err = d.consumeValue(flags, pos, depth)
 		if err == nil && isTop && !d.Flags.Get(jsonflags.RejectAppends) && (next == '{' || next == '[') {
@@ -728,6 +728,9 @@ func (d *decoderState) ReadValue(flags *jsonwire.ValueFlags) (Value, error) {
 
 // AtEOF reports whether the decoder is at EOF.
 func (d *decoderState) AtEOF() bool {
+	if d.Tokens.Last.HasTag() {
+		return false // at least the implicit null
+	}
 	_, err := d.consumeWhitespace(d.prevEnd)
 	return err == io.ErrUnexpectedEOF
 }

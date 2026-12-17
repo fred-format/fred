@@ -112,9 +112,9 @@ func (d *decoderState) next() (pos int, k Kind, err error) {
 			switch {
 			case last.isNullary():
 				return d.prevEnd, lexVoidNull, nil
-			case last.isAppend() && !last.hasTag() && !last.needObjectValue():
+			case last.IsAppend() && !last.HasTag() && !last.needObjectValue():
 				return d.prevEnd, lexEndAppend, nil
-			case !nested && !last.hasTag():
+			case !nested && !last.HasTag():
 				err = io.EOF // EOF possibly if no Tokens present after top-level value
 			}
 		}
@@ -128,7 +128,7 @@ func (d *decoderState) next() (pos int, k Kind, err error) {
 	where := "at start of value"
 	var isName bool
 	switch c := d.buf[pos]; {
-	case last.hasTag():
+	case last.HasTag():
 		switch {
 		case c == '(' && last.mayMeta():
 			return pos, '(', nil
@@ -147,7 +147,7 @@ func (d *decoderState) next() (pos int, k Kind, err error) {
 		if pos, err = d.consumeWhitespace(pos + 1); err != nil {
 			return pos, invalidKind, wrapSyntacticError(d, err, pos, 0)
 		}
-	case last.isAppend():
+	case last.IsAppend():
 		if c != '*' {
 			return d.prevEnd, lexEndAppend, nil
 		}
@@ -390,7 +390,7 @@ func (d *decoderState) insertName(pos, n int, flags jsonwire.ValueFlags) error {
 			return errInvalidNamespace
 		}
 		if d.Tokens.Last.isActiveNamespace() && !d.Namespaces.Last().insertQuoted(name, flags.IsVerbatim()) &&
-			!d.Tokens.Last.isAppend() { // an appended member replaces the earlier one
+			!d.Tokens.Last.IsAppend() { // an appended member replaces the earlier one
 			return wrapWithObjectName(ErrDuplicateName, name)
 		}
 	}
@@ -608,4 +608,73 @@ func countElements(b []byte) (n int64) {
 		n++
 	}
 	return n
+}
+
+// SkipTags skips the tags of the next value, with their metadata.
+func (d *decoderState) SkipTags() error {
+	flags := d.Flags // reading metadata clears the options of the struct tag
+	defer func() { d.Flags = flags }()
+	for d.PeekKind() == '@' {
+		if _, err := d.ReadToken(); err != nil {
+			return err
+		}
+		if err := d.SkipMeta(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ReadUntaggedToken is like ReadToken, but skips the tags of the next value.
+func (d *decoderState) ReadUntaggedToken() (Token, error) {
+	tok, err := d.ReadToken()
+	if err == nil && tok.Kind() == '@' {
+		if err = d.SkipMeta(); err == nil {
+			err = d.SkipTags()
+		}
+		if err == nil {
+			tok, err = d.ReadToken()
+		}
+	}
+	return tok, err
+}
+
+// ReadUntagged is like ReadValue, but skips the tags of the next value.
+// It also returns the kind of the value, since that of an unquoted
+// object name does not follow from its text.
+func (d *decoderState) ReadUntagged(flags *jsonwire.ValueFlags) (Value, Kind, error) {
+	k := d.PeekKind()
+	if k == '@' {
+		if err := d.SkipTags(); err != nil {
+			return nil, invalidKind, err
+		}
+		k = d.PeekKind()
+	}
+	val, err := d.ReadValue(flags)
+	return val, k, err
+}
+
+// PeekScalar returns the text of the next value without advancing.
+// The value must not be an object, an array or a tag.
+func (d *decoderState) PeekScalar() (Value, error) {
+	last, absPos := d.Tokens.Last, d.previousOffsetEnd()
+	var flags jsonwire.ValueFlags
+	val, err := d.ReadValue(&flags)
+	if err != nil {
+		return nil, err
+	}
+	d.Tokens.Last = last
+	d.prevEnd = int(absPos - d.baseOffset)
+	d.prevStart = d.prevEnd
+	return val, nil
+}
+
+// PreviousKind returns the kind of the previously read token or value,
+// with the same limits as PreviousTokenOrValue.
+func (d *decoderState) PreviousKind() Kind {
+	b := d.PreviousTokenOrValue()
+	if len(b) > 0 && d.Tokens.Last.needObjectValue() && !d.Tokens.Last.HasTag() {
+		return '"' // an object name, perhaps without quotes
+	}
+	return Value(b).Kind()
 }

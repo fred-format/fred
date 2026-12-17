@@ -272,7 +272,7 @@ func Example_omitFields() {
 	// OmitEmpty: {
 	// 	"Bool": false,
 	// 	"Int": 0,
-	// 	"Time": "0001-01-01T00:00:00Z"
+	// 	"Time": 0001-01-01T00:00:00Z
 	// }
 }
 

@@ -211,7 +211,21 @@ func ReformatString(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error
 	return dst, n, nil
 }
 
-// AppendFloat appends src to dst as a FRED number per RFC 7159, section 6.
+// AppendFloat appends src to dst as a FRED number.
+// It is like [AppendCanonicalFloat], except that it uses an exponent above
+// 1<<53. There the shortest digits are not the exact value, so without the
+// exponent a reader would take 1<<64 for the integer 18446744073709552000.
+func AppendFloat(dst []byte, src float64, bits int) []byte {
+	if abs := math.Abs(src); abs > 1<<53 && abs < 1e21 {
+		if bits == 32 {
+			src = float64(float32(src))
+		}
+		return strconv.AppendFloat(dst, src, 'e', -1, bits)
+	}
+	return AppendCanonicalFloat(dst, src, bits)
+}
+
+// AppendCanonicalFloat appends src to dst as a JSON number per RFC 7159, section 6.
 // It formats numbers similar to the ES6 number-to-string conversion.
 // See https://go.dev/issue/14135.
 //
@@ -222,7 +236,7 @@ func ReformatString(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error
 // For 32-bit floating-point numbers,
 // the output is a 32-bit equivalent of the algorithm.
 // Note that ECMA-262 specifies no algorithm for 32-bit numbers.
-func AppendFloat(dst []byte, src float64, bits int) []byte {
+func AppendCanonicalFloat(dst []byte, src float64, bits int) []byte {
 	if bits == 32 {
 		src = float64(float32(src))
 	}
@@ -315,5 +329,5 @@ func ReformatNumber(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error
 	case math.IsInf(fv, -1):
 		fv = -math.MaxFloat64
 	}
-	return AppendFloat(dst, fv, 64), n, nil
+	return AppendCanonicalFloat(dst, fv, 64), n, nil
 }

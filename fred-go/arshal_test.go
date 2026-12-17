@@ -799,25 +799,25 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Bytes"),
 		in:   [][]byte{nil, {}, {1}, {1, 2}, {1, 2, 3}},
-		want: `["","","AQ==","AQI=","AQID"]`,
+		want: `[#"",#"",#"AQ==",#"AQI=",#"AQID"]`,
 	}, {
 		name: jsontest.Name("Bytes/FormatNilSliceAsNull"),
 		opts: []Options{FormatNilSliceAsNull(true)},
 		in:   [][]byte{nil, {}},
-		want: `[null,""]`,
+		want: `[null,#""]`,
 	}, {
 		name: jsontest.Name("Bytes/Large"),
 		in:   []byte("the quick brown fox jumped over the lazy dog and ate the homework that I spent so much time on."),
-		want: `"dGhlIHF1aWNrIGJyb3duIGZveCBqdW1wZWQgb3ZlciB0aGUgbGF6eSBkb2cgYW5kIGF0ZSB0aGUgaG9tZXdvcmsgdGhhdCBJIHNwZW50IHNvIG11Y2ggdGltZSBvbi4="`,
+		want: `#"dGhlIHF1aWNrIGJyb3duIGZveCBqdW1wZWQgb3ZlciB0aGUgbGF6eSBkb2cgYW5kIGF0ZSB0aGUgaG9tZXdvcmsgdGhhdCBJIHNwZW50IHNvIG11Y2ggdGltZSBvbi4="`,
 	}, {
 		name: jsontest.Name("Bytes/Named"),
 		in:   []namedBytes{nil, {}, {1}, {1, 2}, {1, 2, 3}},
-		want: `["","","AQ==","AQI=","AQID"]`,
+		want: `[#"",#"",#"AQ==",#"AQI=",#"AQID"]`,
 	}, {
 		name: jsontest.Name("Bytes/NotStringified"),
 		opts: []Options{StringifyNumbers(true)},
 		in:   [][]byte{nil, {}, {1}, {1, 2}, {1, 2, 3}},
-		want: `["","","AQ==","AQI=","AQID"]`,
+		want: `[#"",#"",#"AQ==",#"AQI=",#"AQID"]`,
 	}, {
 		// NOTE: []namedByte is not assignable to []byte,
 		// so the following should be treated as a slice of uints.
@@ -829,7 +829,7 @@ func TestMarshal(t *testing.T) {
 		// but keeps the representation of slices and arrays more consistent.
 		name: jsontest.Name("Bytes/ByteArray"),
 		in:   [5]byte{'h', 'e', 'l', 'l', 'o'},
-		want: `"aGVsbG8="`,
+		want: `#"aGVsbG8="`,
 	}, {
 		// NOTE: []namedByte is not assignable to []byte,
 		// so the following should be treated as an array of uints.
@@ -840,7 +840,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Bytes/IgnoreInvalidFormat"),
 		opts: []Options{invalidFormatOption},
 		in:   []byte("hello"),
-		want: `"aGVsbG8="`,
+		want: `#"aGVsbG8="`,
 	}, {
 		name: jsontest.Name("Ints"),
 		in: []any{
@@ -891,18 +891,18 @@ func TestMarshal(t *testing.T) {
 		},
 		want: `["3.4028235e+38","1.7976931348623157e+308","64.64"]`,
 	}, {
-		name:    jsontest.Name("Floats/Invalid/NaN"),
-		opts:    []Options{StringifyNumbers(true)},
-		in:      math.NaN(),
-		wantErr: EM(fmt.Errorf("unsupported value: %v", math.NaN())).withType(0, float64Type),
+		name: jsontest.Name("Floats/NonFinite/NaN"),
+		opts: []Options{StringifyNumbers(true)},
+		in:   math.NaN(),
+		want: `"nan"`,
 	}, {
-		name:    jsontest.Name("Floats/Invalid/PositiveInfinity"),
-		in:      math.Inf(+1),
-		wantErr: EM(fmt.Errorf("unsupported value: %v", math.Inf(+1))).withType(0, float64Type),
+		name: jsontest.Name("Floats/NonFinite/PositiveInfinity"),
+		in:   math.Inf(+1),
+		want: `inf`,
 	}, {
-		name:    jsontest.Name("Floats/Invalid/NegativeInfinity"),
-		in:      math.Inf(-1),
-		wantErr: EM(fmt.Errorf("unsupported value: %v", math.Inf(-1))).withType(0, float64Type),
+		name: jsontest.Name("Floats/NonFinite/NegativeInfinity"),
+		in:   math.Inf(-1),
+		want: `-inf`,
 	}, {
 		name: jsontest.Name("Floats/IgnoreInvalidFormat"),
 		opts: []Options{invalidFormatOption},
@@ -966,8 +966,8 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name:    jsontest.Name("Maps/InvalidKey/Float/NaN"),
 		in:      map[float64]string{math.NaN(): "NaN", math.NaN(): "NaN"},
-		want:    `{`,
-		wantErr: EM(errors.New("unsupported value: NaN")).withPos(`{`, "").withType(0, float64Type),
+		want:    `{"nan":"NaN"`,
+		wantErr: newDuplicateNameError("", []byte(`"nan"`), len64(`{"nan":"NaN",`)),
 	}, {
 		name: jsontest.Name("Maps/ValidKey/Interface"),
 		in: map[any]any{
@@ -1191,7 +1191,7 @@ func TestMarshal(t *testing.T) {
 		want: `{
 	"Bool": true,
 	"String": "hello",
-	"Bytes": "AQID",
+	"Bytes": #"AQID",
 	"Int": -64,
 	"Uint": 64,
 	"Float": 3.14159,
@@ -1201,7 +1201,7 @@ func TestMarshal(t *testing.T) {
 	"StructScalars": {
 		"Bool": true,
 		"String": "hello",
-		"Bytes": "AQID",
+		"Bytes": #"AQID",
 		"Int": -64,
 		"Uint": 64,
 		"Float": 3.14159
@@ -1214,7 +1214,7 @@ func TestMarshal(t *testing.T) {
 			"": "hello"
 		},
 		"MapBytes": {
-			"": "AQID"
+			"": #"AQID"
 		},
 		"MapInt": {
 			"": -64
@@ -1234,7 +1234,7 @@ func TestMarshal(t *testing.T) {
 			"hello"
 		],
 		"SliceBytes": [
-			"AQID"
+			#"AQID"
 		],
 		"SliceInt": [
 			-64
@@ -1256,7 +1256,7 @@ func TestMarshal(t *testing.T) {
 	"Pointer": {
 		"Bool": false,
 		"String": "",
-		"Bytes": "",
+		"Bytes": #"",
 		"Int": 0,
 		"Uint": 0,
 		"Float": 0,
@@ -1264,7 +1264,7 @@ func TestMarshal(t *testing.T) {
 		"StructScalars": {
 			"Bool": false,
 			"String": "",
-			"Bytes": "",
+			"Bytes": #"",
 			"Int": 0,
 			"Uint": 0,
 			"Float": 0
@@ -1407,7 +1407,7 @@ func TestMarshal(t *testing.T) {
 		want: `{
 	"Bool": true,
 	"String": " ",
-	"Bytes": "",
+	"Bytes": #"",
 	"Int": 1,
 	"Uint": 1,
 	"Float": 5e-324,
@@ -1415,7 +1415,7 @@ func TestMarshal(t *testing.T) {
 	"StructScalars": {
 		"Bool": false,
 		"String": "",
-		"Bytes": "",
+		"Bytes": #"",
 		"Int": 0,
 		"Uint": 0,
 		"Float": 0
@@ -1465,7 +1465,7 @@ func TestMarshal(t *testing.T) {
 		want: `{
 	"Bool": true,
 	"String": " ",
-	"Bytes": "",
+	"Bytes": #"",
 	"Int": 1,
 	"Uint": 1,
 	"Float": 5e-324,
@@ -1663,11 +1663,11 @@ func TestMarshal(t *testing.T) {
 	"StringNonEmpty": "value",
 	"PointerString": "value",
 	"PointerStringNonEmpty": "value",
-	"Bytes": "dmFsdWU=",
+	"Bytes": #"dmFsdWU=",
 	"BytesNonEmpty": [
 		"value"
 	],
-	"PointerBytes": "dmFsdWU=",
+	"PointerBytes": #"dmFsdWU=",
 	"PointerBytesNonEmpty": [
 		"value"
 	],
@@ -1782,7 +1782,7 @@ func TestMarshal(t *testing.T) {
 			Pointer:   &structOmitZeroEmptyAll{Bool: true},
 			Interface: []string{""},
 		},
-		want: `{"Bytes":"dmFsdWU=","Map":{"":""},"Slice":[""],"Pointer":{"Bool":true},"Interface":[""]}`,
+		want: `{"Bytes":#"dmFsdWU=","Map":{"":""},"Slice":[""],"Pointer":{"Bool":true},"Interface":[""]}`,
 	}, {
 		name:    jsontest.Name("Structs/Format/Bytes/Unsupported"),
 		opts:    []Options{fredtext.Multiline(true)},
@@ -1836,7 +1836,7 @@ func TestMarshal(t *testing.T) {
 		3,
 		4
 	],
-	"Default": "AQIDBA=="
+	"Default": #"AQIDBA=="
 }`,
 	}, {
 		name: jsontest.Name("Structs/Format/Bytes/Array"),
@@ -2205,14 +2205,14 @@ func TestMarshal(t *testing.T) {
 		wantErr: EM(errRawEmbedNotObject).withPos(`{`, "").withType(0, T[fredtext.Value]()),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/InvalidObjectName"),
-		in:      structEmbedTextValue{X: fredtext.Value(` { true : false } `)},
+		in:      structEmbedTextValue{X: fredtext.Value(` { 1 : false } `)},
 		want:    `{`,
 		wantErr: EM(newNonStringNameError(len64(" { "), "")).withPos(`{`, "").withType(0, T[fredtext.Value]()),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/InvalidEndObject"),
-		in:      structEmbedTextValue{X: fredtext.Value(` { "name" : false , } `)},
+		in:      structEmbedTextValue{X: fredtext.Value(` { "name" : false , , } `)},
 		want:    `{"name":false`,
-		wantErr: EM(newInvalidCharacterError(",", "at start of value", len64(` { "name" : false `), "")).withPos(`{"name":false,`, "").withType(0, T[fredtext.Value]()),
+		wantErr: EM(newInvalidCharacterError(",", "at start of value", len64(` { "name" : false , `), "")).withPos(`{"name":false,`, "").withType(0, T[fredtext.Value]()),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/InvalidDualObject"),
 		in:      structEmbedTextValue{X: fredtext.Value(`{}{}`)},
@@ -2249,7 +2249,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name:         jsontest.Name("Structs/EmbeddedFallback/MapStringAny/NonEmptyN2"),
 		in:           structEmbedMapStringAny{X: jsonObject{"fizz": time.Time{}, "buzz": math.Pi}},
-		want:         `{"buzz":3.141592653589793,"fizz":"0001-01-01T00:00:00Z"}`,
+		want:         `{"buzz":3.141592653589793,"fizz":0001-01-01T00:00:00Z}`,
 		canonicalize: true,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/MapStringAny/NonEmptyWithOthers"),
@@ -2386,7 +2386,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name:         jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/NonEmptyN2"),
 		in:           structEmbedMapNamedStringAny{X: map[namedString]any{"fizz": time.Time{}, "buzz": math.Pi}},
-		want:         `{"buzz":3.141592653589793,"fizz":"0001-01-01T00:00:00Z"}`,
+		want:         `{"buzz":3.141592653589793,"fizz":0001-01-01T00:00:00Z}`,
 		canonicalize: true,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/NonEmptyWithOthers"),
@@ -2610,7 +2610,7 @@ func TestMarshal(t *testing.T) {
 			uint32(+32), namedUint64(+64),
 			float32(32.32), namedFloat64(64.64),
 		},
-		want: `[false,true,"hello","d29ybGQ=",-32,-64,32,64,32.32,64.64]`,
+		want: `[false,true,"hello",#"d29ybGQ=",-32,-64,32,64,32.32,64.64]`,
 	}, {
 		name:    jsontest.Name("Slices/Invalid/Channel"),
 		in:      [](chan string){nil},
@@ -2665,7 +2665,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Arrays/Bytes"),
 		in:   [2][]byte{[]byte("hello"), []byte("goodbye")},
-		want: `["aGVsbG8=","Z29vZGJ5ZQ=="]`,
+		want: `[#"aGVsbG8=",#"Z29vZGJ5ZQ=="]`,
 	}, {
 		name: jsontest.Name("Arrays/Int"),
 		in:   [2]int64{math.MinInt64, math.MaxInt64},
@@ -2707,7 +2707,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Pointers/Bytes"),
 		in:   addr(addr([]byte("bytes"))),
-		want: `"Ynl0ZXM="`,
+		want: `#"Ynl0ZXM="`,
 	}, {
 		name: jsontest.Name("Pointers/Int"),
 		in:   addr(addr(int(-100))),
@@ -2750,11 +2750,11 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Interfaces/Any"),
 		in:   struct{ X any }{[]any{nil, false, "", 0.0, map[string]any{}, []any{}, [8]byte{}}},
-		want: `{"X":[null,false,"",0,{},[],"AAAAAAAAAAA="]}`,
+		want: `{"X":[null,false,"",0,{},[],#"AAAAAAAAAAA="]}`,
 	}, {
 		name: jsontest.Name("Interfaces/Any/Named"),
 		in:   struct{ X namedAny }{[]namedAny{nil, false, "", 0.0, map[string]namedAny{}, []namedAny{}, [8]byte{}}},
-		want: `{"X":[null,false,"",0,{},[],"AAAAAAAAAAA="]}`,
+		want: `{"X":[null,false,"",0,{},[],#"AAAAAAAAAAA="]}`,
 	}, {
 		name: jsontest.Name("Interfaces/Any/Stringified"),
 		opts: []Options{StringifyNumbers(true)},
@@ -2824,10 +2824,9 @@ func TestMarshal(t *testing.T) {
 		in:   struct{ X any }{[8]byte{}},
 		want: `{"X":"called"}`,
 	}, {
-		name:    jsontest.Name("Interfaces/Any/Float/NaN"),
-		in:      struct{ X any }{math.NaN()},
-		want:    `{"X"`,
-		wantErr: EM(fmt.Errorf("unsupported value: %v", math.NaN())).withType(0, reflect.TypeFor[float64]()).withPos(`{"X":`, "/X"),
+		name: jsontest.Name("Interfaces/Any/Float/NaN"),
+		in:   struct{ X any }{math.NaN()},
+		want: `{"X":nan}`,
 	}, {
 		name: jsontest.Name("Interfaces/Any/Maps/Nil"),
 		in:   struct{ X any }{map[string]any(nil)},
@@ -3051,9 +3050,9 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Methods/Invalid/JSONv1/Syntax"),
 		in: marshalJSONv1Func(func() ([]byte, error) {
-			return []byte("invalid"), nil
+			return []byte("!invalid"), nil
 		}),
-		wantErr: EM(newInvalidCharacterError("i", "at start of value", 0, "")).withType(0, T[marshalJSONv1Func]()),
+		wantErr: EM(newInvalidCharacterError("!", "at start of value", 0, "")).withType(0, T[marshalJSONv1Func]()),
 	}, {
 		name: jsontest.Name("Methods/Invalid/JSONv1/ErrUnsupported"),
 		in: marshalJSONv1Func(func() ([]byte, error) {
@@ -3119,7 +3118,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Methods/Invalid/MapKey/JSONv1/Syntax"),
 		in: map[any]string{
 			addr(marshalJSONv1Func(func() ([]byte, error) {
-				return []byte(`null`), nil
+				return []byte(`0`), nil
 			})): "invalid",
 		},
 		want:    `{`,
@@ -3239,11 +3238,11 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Functions/Bool/V1/InvalidValue"),
 		opts: []Options{
 			WithMarshalers(MarshalFunc(func(bool) ([]byte, error) {
-				return []byte("invalid"), nil
+				return []byte("!invalid"), nil
 			})),
 		},
 		in:      true,
-		wantErr: EM(newInvalidCharacterError("i", "at start of value", 0, "")).withType(0, T[bool]()),
+		wantErr: EM(newInvalidCharacterError("!", "at start of value", 0, "")).withType(0, T[bool]()),
 	}, {
 		name: jsontest.Name("Functions/Bool/V2/DirectError"),
 		opts: []Options{
@@ -3336,7 +3335,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Functions/Map/Key/NoCaseString/V1/InvalidValue"),
 		opts: []Options{
 			WithMarshalers(MarshalFunc(func(v nocaseString) ([]byte, error) {
-				return []byte(`null`), nil
+				return []byte(`0`), nil
 			})),
 		},
 		in:      map[nocaseString]string{"hello": "world"},
@@ -3346,7 +3345,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Functions/Map/Key/NoCaseString/V2/InvalidKind"),
 		opts: []Options{
 			WithMarshalers(MarshalFunc(func(v nocaseString) ([]byte, error) {
-				return []byte(`null`), nil
+				return []byte(`0`), nil
 			})),
 		},
 		in:      map[nocaseString]string{"hello": "world"},
@@ -3406,7 +3405,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Functions/Map/Key/NoCaseString/V2/InvalidValue"),
 		opts: []Options{
 			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v nocaseString) error {
-				return enc.WriteValue([]byte(`null`))
+				return enc.WriteValue([]byte(`0`))
 			})),
 		},
 		in:      map[nocaseString]string{"hello": "world"},
@@ -4031,7 +4030,7 @@ func TestMarshal(t *testing.T) {
 			time.Date(1, 1, 1, 0, 0, 0, 0, time.FixedZone("UTC", 0)),
 			time.Time{},
 		},
-		want: `{"T1":"0001-01-01T00:00:00Z","T2":"01 Jan 01 00:00 UTC","T3":"0001-01-01","T5":"0001-01-01T00:00:00Z"}`,
+		want: `{"T1":0001-01-01T00:00:00Z,"T2":"01 Jan 01 00:00 UTC","T3":"0001-01-01","T5":0001-01-01T00:00:00Z}`,
 	}, {
 		name: jsontest.Name("Time/Format"),
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), fredtext.Multiline(true)},
@@ -4067,7 +4066,7 @@ func TestMarshal(t *testing.T) {
 			time.Date(1234, 1, 2, 3, 4, 5, 6, time.UTC),
 		},
 		want: `{
-	"T1": "1234-01-02T03:04:05.000000006Z",
+	"T1": 1234-01-02T03:04:05.000000006Z,
 	"T2": "Mon Jan  2 03:04:05 1234",
 	"T3": "Mon Jan  2 03:04:05 UTC 1234",
 	"T4": "Mon Jan 02 03:04:05 +0000 1234",
@@ -4120,8 +4119,8 @@ func TestMarshal(t *testing.T) {
 			time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC).Add(-time.Second),
 			time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC),
 		},
-		want:    `{"T1":"9999-12-31T23:59:59Z","T2"`,
-		wantErr: EM(errors.New(`year outside of range [0,9999]`)).withPos(`{"T1":"9999-12-31T23:59:59Z","T2":`, "/T2").withType(0, timeTimeType),
+		want:    `{"T1":9999-12-31T23:59:59Z,"T2"`,
+		wantErr: EM(errors.New(`year outside of range [0,9999]`)).withPos(`{"T1":9999-12-31T23:59:59Z,"T2":`, "/T2").withType(0, timeTimeType),
 	}, {
 		name: jsontest.Name("Time/Format/YearUnderflow"),
 		in: struct {
@@ -4131,8 +4130,8 @@ func TestMarshal(t *testing.T) {
 			time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC),
 			time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC).Add(-time.Second),
 		},
-		want:    `{"T1":"0000-01-01T00:00:00Z","T2"`,
-		wantErr: EM(errors.New(`year outside of range [0,9999]`)).withPos(`{"T1":"0000-01-01T00:00:00Z","T2":`, "/T2").withType(0, timeTimeType),
+		want:    `{"T1":0000-01-01T00:00:00Z,"T2"`,
+		wantErr: EM(errors.New(`year outside of range [0,9999]`)).withPos(`{"T1":0000-01-01T00:00:00Z,"T2":`, "/T2").withType(0, timeTimeType),
 	}, {
 		name:    jsontest.Name("Time/Format/YearUnderflow"),
 		in:      struct{ T time.Time }{time.Date(-998, 1, 1, 0, 0, 0, 0, time.UTC).Add(-time.Second)},
@@ -4141,7 +4140,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Time/Format/ZoneExact"),
 		in:   struct{ T time.Time }{time.Date(2020, 1, 1, 0, 0, 0, 0, time.FixedZone("", 23*60*60+59*60))},
-		want: `{"T":"2020-01-01T00:00:00+23:59"}`,
+		want: `{"T":2020-01-01T00:00:00+23:59}`,
 	}, {
 		name:    jsontest.Name("Time/Format/ZoneHourOverflow"),
 		in:      struct{ T time.Time }{time.Date(2020, 1, 1, 0, 0, 0, 0, time.FixedZone("", 24*60*60))},
@@ -4156,7 +4155,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Time/IgnoreInvalidFormat"),
 		opts: []Options{invalidFormatOption},
 		in:   time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC),
-		want: `"2000-01-01T00:00:00Z"`,
+		want: `2000-01-01T00:00:00Z`,
 	}}
 
 	for _, tt := range tests {
@@ -4210,10 +4209,10 @@ func TestUnmarshal(t *testing.T) {
 		wantErr: EU(internal.ErrNonNilReference).withType(0, T[string]()),
 	}, {
 		name:    jsontest.Name("Bools/TrailingJunk"),
-		inBuf:   `falsetrue`,
+		inBuf:   `false true`,
 		inVal:   addr(true),
 		want:    addr(false),
-		wantErr: newInvalidCharacterError("t", "after top-level value", len64(`false`), ""),
+		wantErr: newInvalidCharacterError("t", "after top-level value", len64(`false `), ""),
 	}, {
 		name:  jsontest.Name("Bools/Null"),
 		inBuf: `null`,
@@ -5249,10 +5248,9 @@ func TestUnmarshal(t *testing.T) {
 			"buzz": {},
 		}),
 	}, {
-		// NOTE: The semantics differs from v1,
-		// where existing map entries were not merged into.
-		// See https://go.dev/issue/31924.
-		name:  jsontest.Name("Maps/Merge"),
+		// NOTE: The input is merged into the existing map entries,
+		// but a repeated name replaces the earlier member.
+		name:  jsontest.Name("Maps/MergeAndReplace"),
 		opts:  []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf: `{"k1":{"k2":"v2"},"k2":{"k1":"v1"},"k2":{"k2":"v2"}}`,
 		inVal: addr(map[string]map[string]string{
@@ -5260,7 +5258,7 @@ func TestUnmarshal(t *testing.T) {
 		}),
 		want: addr(map[string]map[string]string{
 			"k1": {"k1": "v1", "k2": "v2"},
-			"k2": {"k1": "v1", "k2": "v2"},
+			"k2": {"k2": "v2"},
 		}),
 	}, {
 		name:    jsontest.Name("Maps/Invalid/Bool"),
@@ -6043,10 +6041,10 @@ func TestUnmarshal(t *testing.T) {
 		want: addr(structEmbedTextValue{A: 1, X: fredtext.Value(`,"fizz":"buzz"}`), B: 2}),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/MergeInvalidValue"),
-		inBuf:   `{"A":1,"fizz":nil,"B":2}`,
+		inBuf:   `{"A":1,"fizz":!,"B":2}`,
 		inVal:   new(structEmbedTextValue),
 		want:    addr(structEmbedTextValue{A: 1, X: fredtext.Value(`{"fizz":`)}),
-		wantErr: newInvalidCharacterError("i", "in literal null (expecting 'u')", len64(`{"A":1,"fizz":n`), "/fizz"),
+		wantErr: newInvalidCharacterError("!", "at start of value", len64(`{"A":1,"fizz":`), "/fizz"),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/CaseSensitive"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2,"a":3}`,
@@ -6153,16 +6151,16 @@ func TestUnmarshal(t *testing.T) {
 		want:  addr(structEmbedMapStringAny{A: 1, X: jsonObject{"fizz": "buzz", "foo": jsonArray{1.0, 2.0, 3.0}}, B: 2}),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapStringAny/MergeInvalidValue"),
-		inBuf:   `{"A":1,"fizz":nil,"B":2}`,
+		inBuf:   `{"A":1,"fizz":!,"B":2}`,
 		inVal:   new(structEmbedMapStringAny),
 		want:    addr(structEmbedMapStringAny{A: 1, X: jsonObject{"fizz": nil}}),
-		wantErr: newInvalidCharacterError("i", "in literal null (expecting 'u')", len64(`{"A":1,"fizz":n`), "/fizz"),
+		wantErr: newInvalidCharacterError("!", "at start of value", len64(`{"A":1,"fizz":`), "/fizz"),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapStringAny/MergeInvalidValue/Existing"),
-		inBuf:   `{"A":1,"fizz":nil,"B":2}`,
+		inBuf:   `{"A":1,"fizz":!,"B":2}`,
 		inVal:   addr(structEmbedMapStringAny{A: 1, X: jsonObject{"fizz": true}}),
 		want:    addr(structEmbedMapStringAny{A: 1, X: jsonObject{"fizz": true}}),
-		wantErr: newInvalidCharacterError("i", "in literal null (expecting 'u')", len64(`{"A":1,"fizz":n`), "/fizz"),
+		wantErr: newInvalidCharacterError("!", "at start of value", len64(`{"A":1,"fizz":`), "/fizz"),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/MapStringAny/CaseSensitive"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2,"a":3}`,
@@ -6376,16 +6374,16 @@ func TestUnmarshal(t *testing.T) {
 		want:  addr(structEmbedMapNamedStringAny{A: 1, X: map[namedString]any{"fizz": "buzz", "foo": jsonArray{1.0, 2.0, 3.0}}, B: 2}),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/MergeInvalidValue"),
-		inBuf:   `{"A":1,"fizz":nil,"B":2}`,
+		inBuf:   `{"A":1,"fizz":!,"B":2}`,
 		inVal:   new(structEmbedMapNamedStringAny),
 		want:    addr(structEmbedMapNamedStringAny{A: 1, X: map[namedString]any{"fizz": nil}}),
-		wantErr: newInvalidCharacterError("i", "in literal null (expecting 'u')", len64(`{"A":1,"fizz":n`), "/fizz"),
+		wantErr: newInvalidCharacterError("!", "at start of value", len64(`{"A":1,"fizz":`), "/fizz"),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/MergeInvalidValue/Existing"),
-		inBuf:   `{"A":1,"fizz":nil,"B":2}`,
+		inBuf:   `{"A":1,"fizz":!,"B":2}`,
 		inVal:   addr(structEmbedMapNamedStringAny{A: 1, X: map[namedString]any{"fizz": true}}),
 		want:    addr(structEmbedMapNamedStringAny{A: 1, X: map[namedString]any{"fizz": true}}),
-		wantErr: newInvalidCharacterError("i", "in literal null (expecting 'u')", len64(`{"A":1,"fizz":n`), "/fizz"),
+		wantErr: newInvalidCharacterError("!", "at start of value", len64(`{"A":1,"fizz":`), "/fizz"),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/CaseSensitive"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2,"a":3}`,
@@ -7058,12 +7056,11 @@ func TestUnmarshal(t *testing.T) {
 		want:    addr(struct{ X any }{map[string]any{"fizz": "buzz"}}),
 		wantErr: newDuplicateNameError("/X", []byte(`"fizz"`), len64(`{"X":{"fizz":"buzz",`)),
 	}, {
-		name:    jsontest.Name("Interfaces/Any/Maps/AllowDuplicateNames"),
-		opts:    []Options{fredtext.AllowDuplicateNames(true)},
-		inBuf:   `{"X":{"fizz":"buzz","fizz":true}}`,
-		inVal:   new(struct{ X any }),
-		want:    addr(struct{ X any }{map[string]any{"fizz": "buzz"}}),
-		wantErr: EU(nil).withPos(`{"X":{"fizz":"buzz","fizz":`, "/X/fizz").withType('t', T[string]()),
+		name:  jsontest.Name("Interfaces/Any/Maps/AllowDuplicateNames"),
+		opts:  []Options{fredtext.AllowDuplicateNames(true)},
+		inBuf: `{"X":{"fizz":"buzz","fizz":true}}`,
+		inVal: new(struct{ X any }),
+		want:  addr(struct{ X any }{map[string]any{"fizz": true}}),
 	}, {
 		name:  jsontest.Name("Interfaces/Any/Slices/NonEmpty"),
 		inBuf: `{"X":["fizz","buzz"]}`,
@@ -8209,14 +8206,14 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name:  jsontest.Name("Duration/Syntax/Invalid"),
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
-		inBuf: `{"D":x}`,
+		inBuf: `{"D":!}`,
 		inVal: addr(struct {
 			D time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
 		}{1}),
 		want: addr(struct {
 			D time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
 		}{1}),
-		wantErr: newInvalidCharacterError("x", "at start of value", len64(`{"D":`), "/D"),
+		wantErr: newInvalidCharacterError("!", "at start of value", len64(`{"D":`), "/D"),
 	}, {
 		name: jsontest.Name("Duration/Format"),
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true)},
@@ -8469,11 +8466,11 @@ func TestUnmarshal(t *testing.T) {
 		wantErr: EU(newParseTimeError(time.RFC3339, "2000-01-01T00:00:00+00:60", "Z07:00", "+00:60", ": timezone minute out of range")).withPos(`{"T":`, "/T").withType('"', timeTimeType),
 	}, {
 		name:  jsontest.Name("Time/Syntax/Invalid"),
-		inBuf: `{"T":x}`,
+		inBuf: `{"T":!}`,
 		inVal: new(struct {
 			T time.Time
 		}),
-		wantErr: newInvalidCharacterError("x", "at start of value", len64(`{"T":`), "/T"),
+		wantErr: newInvalidCharacterError("!", "at start of value", len64(`{"T":`), "/T"),
 	}, {
 		name:  jsontest.Name("Time/IgnoreInvalidFormat"),
 		opts:  []Options{invalidFormatOption},
@@ -8908,15 +8905,16 @@ func TestUnmarshalDecodeStream(t *testing.T) {
 		{in: `[`, err: &fredtext.SyntacticError{ByteOffset: len64(`[`), Err: io.ErrUnexpectedEOF}},
 		{in: `[0`, err: &fredtext.SyntacticError{ByteOffset: len64(`[0`), Err: io.ErrUnexpectedEOF}},
 		{in: ` [0`, err: &fredtext.SyntacticError{ByteOffset: len64(` [0`), Err: io.ErrUnexpectedEOF}},
-		{in: `[0.`, err: &fredtext.SyntacticError{ByteOffset: len64(`[`), JSONPointer: "/0", Err: io.ErrUnexpectedEOF}},
+		{in: `[0.`, err: &fredtext.SyntacticError{ByteOffset: len64(`[0.`), JSONPointer: "/0", Err: io.ErrUnexpectedEOF}},
 		{in: `[0. `, err: &fredtext.SyntacticError{ByteOffset: len64(`[0.`), JSONPointer: "/0", Err: jsonwire.NewInvalidCharacterError(" ", "in number (expecting digit)")}},
 		{in: `[0,`, err: &fredtext.SyntacticError{ByteOffset: len64(`[0,`), Err: io.ErrUnexpectedEOF}},
 		{in: `[0:`, err: &fredtext.SyntacticError{ByteOffset: len64(`[0`), Err: jsonwire.NewInvalidCharacterError(":", "after array element (expecting ',' or ']')")}},
 		{in: `n`, err: &fredtext.SyntacticError{ByteOffset: len64(`n`), Err: io.ErrUnexpectedEOF}},
 		{in: `nul`, err: &fredtext.SyntacticError{ByteOffset: len64(`nul`), Err: io.ErrUnexpectedEOF}},
-		{in: `fal `, err: &fredtext.SyntacticError{ByteOffset: len64(`fal`), Err: jsonwire.NewInvalidCharacterError(" ", "in literal false (expecting 's')")}},
+		{in: `fal `, err: &fredtext.SyntacticError{ByteOffset: len64(`fal `), Err: io.ErrUnexpectedEOF}}, // a tag
+		{in: `fal 0`, want: []any{Tag{Name: "fal", Value: 0.0}}, err: io.EOF},
 		{in: `false`, want: []any{false}, err: io.EOF},
-		{in: `false0.0[]null`, want: []any{false, 0.0, []any{}, nil}, err: io.EOF},
+		{in: `false 0.0[]null`, want: []any{false, 0.0, []any{}, nil}, err: io.EOF},
 	}
 	for _, tt := range tests {
 		d := fredtext.NewDecoder(strings.NewReader(tt.in))

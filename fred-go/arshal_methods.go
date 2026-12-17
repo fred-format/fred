@@ -232,17 +232,18 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		fncs.marshal = func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 			xe := export.Encoder(enc)
 			prevDepth, prevLength := xe.Tokens.DepthLength()
+			prevOffset := enc.OutputOffset()
 			xe.Flags.Set(jsonflags.WithinArshalCall | 1)
 			marshaler, _ := reflect.TypeAssert[MarshalerTo](va.Addr())
 			err := marshaler.MarshalFREDTo(enc)
 			xe.Flags.Set(jsonflags.WithinArshalCall | 0)
 			currDepth, currLength := xe.Tokens.DepthLength()
-			if (prevDepth != currDepth || prevLength+1 != currLength) && err == nil {
+			if err == nil && (prevDepth != currDepth || prevLength+1 != currLength || xe.Tokens.Last.HasTag()) {
 				err = errNonSingularValue
 			}
 			if err != nil {
 				if errors.Is(err, errors.ErrUnsupported) {
-					if prevDepth == currDepth && prevLength == currLength {
+					if prevDepth == currDepth && prevLength == currLength && prevOffset == enc.OutputOffset() {
 						return prevMarshal(enc, va, mo)
 					}
 					err = errUnsupportedMutation
@@ -262,15 +263,15 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		fncs.unmarshal = func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			xd := export.Decoder(dec)
 			var flags jsonwire.ValueFlags
-			val, err := xd.ReadValue(&flags)
+			val, k, err := xd.ReadUntagged(&flags)
 			if err != nil {
 				return err // must be a syntactic or I/O error
 			}
-			if val.Kind() == 'n' {
+			if k == 'n' {
 				va.SetZero()
 				return nil
 			}
-			if val.Kind() != '"' {
+			if k != '"' {
 				return newUnmarshalErrorAfter(dec, t, errNonStringValue)
 			}
 			s := jsonwire.UnquoteMayCopy(val, flags.IsVerbatim())
@@ -311,6 +312,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		fncs.unmarshal = func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			xd := export.Decoder(dec)
 			prevDepth, prevLength := xd.Tokens.DepthLength()
+			prevOffset := dec.InputOffset()
 			if prevDepth == 1 && xd.AtEOF() {
 				return io.EOF // check EOF early to avoid fn reporting an EOF
 			}
@@ -319,12 +321,12 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			err := unmarshaler.UnmarshalFREDFrom(dec)
 			xd.Flags.Set(jsonflags.WithinArshalCall | 0)
 			currDepth, currLength := xd.Tokens.DepthLength()
-			if (prevDepth != currDepth || prevLength+1 != currLength) && err == nil {
+			if err == nil && (prevDepth != currDepth || prevLength+1 != currLength || xd.Tokens.Last.HasTag()) {
 				err = errNonSingularValue
 			}
 			if err != nil {
 				if errors.Is(err, errors.ErrUnsupported) {
-					if prevDepth == currDepth && prevLength == currLength {
+					if prevDepth == currDepth && prevLength == currLength && prevOffset == dec.InputOffset() {
 						return prevUnmarshal(dec, va, uo)
 					}
 					err = errUnsupportedMutation

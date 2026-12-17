@@ -75,7 +75,7 @@ type SemanticError struct {
 
 	// FREDKind is the FRED kind that could not be handled.
 	FREDKind fredtext.Kind // may be zero if unknown
-	// FREDValue is the FRED number or string that could not be unmarshaled.
+	// FREDValue is the FRED number, string or date that could not be unmarshaled.
 	// It is not populated during marshaling.
 	FREDValue fredtext.Value // may be nil if irrelevant or unknown
 	// GoType is the Go type that could not be handled.
@@ -130,15 +130,15 @@ func newUnmarshalErrorAfter(d *fredtext.Decoder, t reflect.Type, err error) erro
 	return &SemanticError{action: "unmarshal", GoType: t, Err: toUnexpectedEOF(err),
 		ByteOffset:  d.InputOffset() - int64(len(tokOrVal)),
 		JSONPointer: fredtext.Pointer(export.Decoder(d).AppendStackPointer(nil, -1)),
-		FREDKind:    fredtext.Value(tokOrVal).Kind()}
+		FREDKind:    export.Decoder(d).PreviousKind()}
 }
 
 // newUnmarshalErrorAfterWithValue wraps err in a SemanticError assuming that d
 // is positioned right after the previous token or value, which caused an error.
-// It also stores a copy of the last FRED value if it is a string or number.
+// It also stores a copy of the last FRED value if it is a string, number or date.
 func newUnmarshalErrorAfterWithValue(d *fredtext.Decoder, t reflect.Type, err error) error {
 	err = newUnmarshalErrorAfter(d, t, err)
-	if serr, ok := err.(*SemanticError); ok && (serr.FREDKind == '"' || serr.FREDKind == '0') {
+	if serr, ok := err.(*SemanticError); ok && (serr.FREDKind == '"' || serr.FREDKind == '0' || serr.FREDKind == 'd') {
 		serr.FREDValue = fredtext.Value(export.Decoder(d).PreviousTokenOrValue()).Clone()
 	}
 	return err
@@ -303,6 +303,12 @@ func (e *SemanticError) Error() string {
 		sb.WriteString(" FRED string")
 	case '0':
 		sb.WriteString(" FRED number")
+	case fredtext.KindDate:
+		sb.WriteString(" FRED date")
+	case fredtext.KindBytes:
+		sb.WriteString(" FRED bytes")
+	case fredtext.KindTag:
+		sb.WriteString(" FRED tag")
 	case '{', '}':
 		sb.WriteString(" FRED object")
 	case '[', ']':

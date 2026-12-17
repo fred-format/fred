@@ -35,7 +35,8 @@ type structFields struct {
 	errUnsupportedFormat *SemanticError
 }
 
-// reindex recomputes index to avoid bounds check during runtime.
+// reindex recomputes index to avoid bounds check during runtime,
+// and sets isIdentifier.
 //
 // During the construction of each [structField] in [makeStructFields],
 // the index field is 0-indexed. However, before it returns,
@@ -49,7 +50,9 @@ func (sf *structFields) reindex() {
 		}
 	}
 	for i := range sf.flattened {
-		reindex(&sf.flattened[i])
+		f := &sf.flattened[i]
+		reindex(f)
+		f.isIdentifier = jsonwire.IsName([]byte(f.name))
 	}
 	if sf.embeddedFallback != nil {
 		reindex(sf.embeddedFallback)
@@ -70,6 +73,8 @@ type structField struct {
 	fncs    *arshaler
 	isZero  func(addressableValue) bool
 	isEmpty func(addressableValue) bool
+
+	isIdentifier bool // whether the name needs no quotes in FRED
 	fieldOptions
 }
 

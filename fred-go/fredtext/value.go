@@ -15,13 +15,14 @@ import (
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-// AppendFloat appends src to dst as a FRED number per RFC 8259, section 6.
+// AppendFloat appends src to dst as a FRED number.
 //
-// Except for -0, which is formatted as -0 instead of 0,
-// the output is identical to ECMA-262, 10th edition, section 7.1.12.1
-// and (for 64-bit precision) identical to RFC 8785, section 3.2.2.3.
-// The values NaN, +Inf, and -Inf will be represented as a FRED string
-// with the values "NaN", "Infinity", and "-Infinity".
+// The output is identical to ECMA-262, 10th edition, section 7.1.12.1
+// and (for 64-bit precision) identical to RFC 8785, section 3.2.2.3,
+// except for -0, which is formatted as -0 instead of 0,
+// and for values above 1<<53, which always have an exponent, so that the
+// digits are not taken for those of an exact integer.
+// The values NaN, +Inf, and -Inf are formatted as nan, inf, and -inf.
 //
 // Note that most FRED libraries and standards assume that FRED numbers
 // are 64-bit floating-point numbers. As such, prefer using 64 bits

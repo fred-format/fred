@@ -39,7 +39,7 @@ var (
 	mapStringAnyType = reflect.TypeFor[map[string]any]() // FRED object
 	sliceAnyType     = reflect.TypeFor[[]any]()          // FRED array
 
-	bytesType       = reflect.TypeFor[[]byte]()
+	bytesType       = reflect.TypeFor[[]byte]() // FRED bytes
 	emptyStructType = reflect.TypeFor[struct{}]()
 )
 
@@ -153,7 +153,7 @@ func makeBoolArshaler(t reflect.Type) *arshaler {
 				return newInvalidFormatError(dec, t)
 			}
 		}
-		tok, err := dec.ReadToken()
+		tok, err := export.Decoder(dec).ReadUntaggedToken()
 		if err != nil {
 			return err
 		}
@@ -215,11 +215,10 @@ func makeStringArshaler(t reflect.Type) *arshaler {
 			}
 		}
 		var flags jsonwire.ValueFlags
-		val, err := xd.ReadValue(&flags)
+		val, k, err := xd.ReadUntagged(&flags)
 		if err != nil {
 			return err
 		}
-		k := val.Kind()
 		switch k {
 		case 'n':
 			va.SetString("")
@@ -299,7 +298,11 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 				return enc.WriteToken(fredtext.Null)
 			}
 		}
-		return xe.AppendRaw('"', true, func(b []byte) ([]byte, error) {
+		k := fredtext.Kind('"') // a format tag asks for a string
+		if !mo.Flags.Has(jsonflags.FormatTag) {
+			k = literalKind(xe.Tokens.Last.NeedObjectName(), '#')
+		}
+		return xe.AppendRaw(k, true, func(b []byte) ([]byte, error) {
 			return appendEncode(b, va.Bytes()), nil
 		})
 	}
@@ -336,15 +339,21 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 			}
 		}
 		var flags jsonwire.ValueFlags
-		val, err := xd.ReadValue(&flags)
+		val, k, err := xd.ReadUntagged(&flags)
 		if err != nil {
 			return err
 		}
-		k := val.Kind()
 		switch k {
 		case 'n':
 			va.SetZero()
 			return nil
+		case '#':
+			// A bytes literal is accepted with any format.
+			b, err := jsonwire.AppendDecodedBytes(va.Bytes()[:0], val)
+			if err != nil {
+				return newUnmarshalErrorAfter(dec, t, err)
+			}
+			return setBytes(dec, va, t, b)
 		case '"':
 			// NOTE: The v2 default is to strictly comply with RFC 4648.
 			// Section 3.2 specifies that padding is required.
@@ -368,24 +377,29 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 				return newUnmarshalErrorAfter(dec, t, err)
 			}
 
-			if va.Kind() == reflect.Array {
-				dst := va.Bytes()
-				clear(dst[copy(dst, b):]) // noop if len(b) >= len(dst)
-				if len(b) != len(dst) {
-					err := fmt.Errorf("decoded length of %d mismatches array length of %d", len(b), len(dst))
-					return newUnmarshalErrorAfter(dec, t, err)
-				}
-			} else {
-				if b == nil {
-					b = []byte{}
-				}
-				va.SetBytes(b)
-			}
-			return nil
+			return setBytes(dec, va, t, b)
 		}
 		return newUnmarshalErrorAfter(dec, t, nil)
 	}
 	return fncs
+}
+
+// setBytes sets a slice or array of bytes.
+func setBytes(dec *fredtext.Decoder, va addressableValue, t reflect.Type, b []byte) error {
+	if va.Kind() == reflect.Array {
+		dst := va.Bytes()
+		clear(dst[copy(dst, b):]) // noop if len(b) >= len(dst)
+		if len(b) != len(dst) {
+			err := fmt.Errorf("decoded length of %d mismatches array length of %d", len(b), len(dst))
+			return newUnmarshalErrorAfter(dec, t, err)
+		}
+		return nil
+	}
+	if b == nil {
+		b = []byte{}
+	}
+	va.SetBytes(b)
+	return nil
 }
 
 func makeIntArshaler(t reflect.Type) *arshaler {
@@ -420,11 +434,10 @@ func makeIntArshaler(t reflect.Type) *arshaler {
 			return newInvalidFormatError(dec, t)
 		}
 		var flags jsonwire.ValueFlags
-		val, err := xd.ReadValue(&flags)
+		val, k, err := xd.ReadUntagged(&flags)
 		if err != nil {
 			return err
 		}
-		k := val.Kind()
 		switch k {
 		case 'n':
 			va.SetInt(0)
@@ -445,7 +458,7 @@ func makeIntArshaler(t reflect.Type) *arshaler {
 			if neg {
 				negOffset = 1
 			}
-			n, ok := jsonwire.ParseUint(val[negOffset:])
+			n, ok := parseUint(val[negOffset:], k)
 			maxInt := uint64(1) << (bits - 1)
 			overflow := (neg && n > maxInt) || (!neg && n > maxInt-1)
 			if !ok {
@@ -501,11 +514,10 @@ func makeUintArshaler(t reflect.Type) *arshaler {
 			return newInvalidFormatError(dec, t)
 		}
 		var flags jsonwire.ValueFlags
-		val, err := xd.ReadValue(&flags)
+		val, k, err := xd.ReadUntagged(&flags)
 		if err != nil {
 			return err
 		}
-		k := val.Kind()
 		switch k {
 		case 'n':
 			va.SetUint(0)
@@ -521,7 +533,7 @@ func makeUintArshaler(t reflect.Type) *arshaler {
 			if stringify && k == '0' {
 				break
 			}
-			n, ok := jsonwire.ParseUint(val)
+			n, ok := parseUint(val, k)
 			maxUint := uint64(1) << bits
 			overflow := n > maxUint-1
 			if !ok {
@@ -547,22 +559,25 @@ func makeFloatArshaler(t reflect.Type) *arshaler {
 	fncs.marshal = func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 		xe := export.Encoder(enc)
 		stringify := xe.Tokens.Last.NeedObjectName() || mo.Flags.Get(jsonflags.StringifyNumbers|jsonflags.StringTag)
-		var allowNonFinite bool
+		var nonFiniteString bool
 		if mo.Flags.Has(jsonflags.FormatTag) {
 			if mo.Format == "nonfinite" {
-				allowNonFinite = true
+				nonFiniteString = true
 			} else {
 				return newInvalidFormatError(enc, t)
 			}
 		}
 
 		fv := va.Float()
-		if math.IsNaN(fv) || math.IsInf(fv, 0) {
-			if !allowNonFinite {
-				err := fmt.Errorf("unsupported value: %v", fv)
-				return newMarshalErrorBefore(enc, t, err)
+		if nonFiniteString {
+			switch {
+			case math.IsNaN(fv):
+				return enc.WriteToken(fredtext.String("NaN"))
+			case math.IsInf(fv, +1):
+				return enc.WriteToken(fredtext.String("Infinity"))
+			case math.IsInf(fv, -1):
+				return enc.WriteToken(fredtext.String("-Infinity"))
 			}
-			return enc.WriteToken(fredtext.Float(fv))
 		}
 
 		// Optimize for marshaling without preceding whitespace or string escaping.
@@ -583,28 +598,27 @@ func makeFloatArshaler(t reflect.Type) *arshaler {
 	fncs.unmarshal = func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 		xd := export.Decoder(dec)
 		stringify := xd.Tokens.Last.NeedObjectName() || uo.Flags.Get(jsonflags.StringifyNumbers|jsonflags.StringTag)
-		var allowNonFinite bool
+		var nonFiniteString bool
 		if uo.Flags.Has(jsonflags.FormatTag) {
 			if uo.Format == "nonfinite" {
-				allowNonFinite = true
+				nonFiniteString = true
 			} else {
 				return newInvalidFormatError(dec, t)
 			}
 		}
 
 		var flags jsonwire.ValueFlags
-		val, err := xd.ReadValue(&flags)
+		val, k, err := xd.ReadUntagged(&flags)
 		if err != nil {
 			return err
 		}
-		k := val.Kind()
 		switch k {
 		case 'n':
 			va.SetFloat(0)
 			return nil
 		case '"':
 			val = jsonwire.UnquoteMayCopy(val, flags.IsVerbatim())
-			if allowNonFinite {
+			if nonFiniteString {
 				switch string(val) {
 				case "NaN":
 					va.SetFloat(math.NaN())
@@ -621,13 +635,16 @@ func makeFloatArshaler(t reflect.Type) *arshaler {
 				break
 			}
 
-			if n, err := jsonwire.ConsumeNumber(val); n != len(val) || err != nil {
+			if n, err := jsonwire.ConsumeNumber(val); (n != len(val) || err != nil) && !jsonwire.IsSpecialNumber(val) {
 				return newUnmarshalErrorAfterWithValue(dec, t, strconv.ErrSyntax)
 			}
 			fallthrough
 		case '0':
 			if stringify && k == '0' {
 				break
+			}
+			if k == '0' {
+				val = jsonwire.NormalizeNumber(val)
 			}
 			fv, err := strconv.ParseFloat(string(val), bits)
 			if err != nil {
@@ -826,7 +843,7 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 				}
 			}
 		}
-		tok, err := dec.ReadToken()
+		tok, err := export.Decoder(dec).ReadUntaggedToken()
 		if err != nil {
 			return err
 		}
@@ -868,7 +885,7 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 			// since existing presence alone is insufficient to indicate
 			// whether the input had a duplicate name.
 			var seen reflect.Value
-			if !uo.Flags.Get(jsonflags.AllowDuplicateNames) && va.Len() > 0 {
+			if va.Len() > 0 {
 				seen = reflect.MakeMap(reflect.MapOf(k.Type(), emptyStructType))
 			}
 
@@ -886,12 +903,16 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 
 				// Check if a pre-existing map entry value exists for this key.
 				if v2 := va.MapIndex(k.Value); v2.IsValid() {
-					if !uo.Flags.Get(jsonflags.AllowDuplicateNames) && (!seen.IsValid() || seen.MapIndex(k.Value).IsValid()) {
-						// TODO: Unread the object name.
-						name := xd.PreviousTokenOrValue()
-						return newDuplicateNameError(dec.StackPointer(), nil, dec.InputOffset()-len64(name))
+					if !seen.IsValid() || seen.MapIndex(k.Value).IsValid() {
+						if !uo.Flags.Get(jsonflags.AllowDuplicateNames) && !xd.Tokens.Last.IsAppend() {
+							// TODO: Unread the object name.
+							name := xd.PreviousTokenOrValue()
+							return newDuplicateNameError(dec.StackPointer(), nil, dec.InputOffset()-len64(name))
+						}
+						v.SetZero() // the last value replaces the earlier one
+					} else {
+						v.Set(v2)
 					}
-					v.Set(v2)
 				} else {
 					v.SetZero()
 				}
@@ -932,7 +953,7 @@ func mapKeyWithUniqueRepresentation(k reflect.Kind, allowInvalidUTF8 bool) bool 
 		return !allowInvalidUTF8
 	default:
 		// Floating-point kinds are not listed above since NaNs
-		// can appear multiple times and all serialize as "NaN".
+		// can appear multiple times and all serialize as "nan".
 		return false
 	}
 }
@@ -1035,7 +1056,9 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 
 				// Append the token to the output and to the state machine.
 				n0 := len(b) // offset before calling AppendQuote
-				if !f.nameNeedEscape {
+				if f.isIdentifier && mo.Flags.Get(jsonflags.BareKeys) {
+					b = append(b, f.name...)
+				} else if !f.nameNeedEscape {
 					b = append(b, f.quotedName...)
 				} else {
 					b, _ = jsonwire.AppendQuote(b, []byte(f.name), &mo.Flags)
@@ -1125,7 +1148,7 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 				return newInvalidFormatError(dec, t)
 			}
 		}
-		tok, err := dec.ReadToken()
+		tok, err := export.Decoder(dec).ReadUntaggedToken()
 		if err != nil {
 			return err
 		}
@@ -1143,6 +1166,7 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 			}
 
 			var seenIdxs uintSet
+			var seenFallback bool
 			xd.Tokens.Last.DisableNamespace()
 			for dec.PeekKind() != '}' {
 				// Process the object member name.
@@ -1171,7 +1195,8 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 							err := newUnmarshalErrorAfter(dec, t, ErrUnknownName)
 							return err
 						}
-						if !uo.Flags.Get(jsonflags.AllowDuplicateNames) && !xd.Namespaces.Last().InsertUnquoted(name) {
+						isRepeated := !uo.Flags.Get(jsonflags.AllowDuplicateNames) && !xd.Namespaces.Last().InsertUnquoted(name)
+						if isRepeated && !xd.Tokens.Last.IsAppend() {
 							// TODO: Unread the object name.
 							return newDuplicateNameError(dec.StackPointer(), nil, dec.InputOffset()-len64(val))
 						}
@@ -1183,14 +1208,21 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 							}
 						} else {
 							// Unmarshal into a value capable of storing arbitrary object members.
-							if err := unmarshalEmbeddedFallbackNext(dec, va, uo, fields.embeddedFallback, val, name); err != nil {
+							if !seenFallback {
+								seenFallback = true
+								if err := normalizeEmbeddedFallback(dec, va, fields.embeddedFallback); err != nil {
+									return err
+								}
+							}
+							if err := unmarshalEmbeddedFallbackNext(dec, va, uo, fields.embeddedFallback, val, name, isRepeated); err != nil {
 								return err
 							}
 						}
 						continue
 					}
 				}
-				if !uo.Flags.Get(jsonflags.AllowDuplicateNames) && !seenIdxs.insert(uint(f.id)) {
+				isRepeated := !seenIdxs.insert(uint(f.id))
+				if isRepeated && !uo.Flags.Get(jsonflags.AllowDuplicateNames) && !xd.Tokens.Last.IsAppend() {
 					// TODO: Unread the object name.
 					return newDuplicateNameError(dec.StackPointer(), nil, dec.InputOffset()-len64(val))
 				}
@@ -1215,6 +1247,9 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 						err := newUnmarshalErrorBefore(dec, t, errNilField)
 						return err
 					}
+				}
+				if isRepeated {
+					v.SetZero() // the last value replaces the earlier one
 				}
 				err = unmarshal(dec, v, uo)
 				uo.Flags = flagsOriginal
@@ -1344,7 +1379,7 @@ func makeSliceArshaler(t reflect.Type) *arshaler {
 			}
 		}
 
-		tok, err := dec.ReadToken()
+		tok, err := export.Decoder(dec).ReadUntaggedToken()
 		if err != nil {
 			return err
 		}
@@ -1447,7 +1482,7 @@ func makeArrayArshaler(t reflect.Type) *arshaler {
 				return newInvalidFormatError(dec, t)
 			}
 		}
-		tok, err := dec.ReadToken()
+		tok, err := export.Decoder(dec).ReadUntaggedToken()
 		if err != nil {
 			return err
 		}
@@ -1500,9 +1535,11 @@ func makePointerArshaler(t reflect.Type) *arshaler {
 	var (
 		once    sync.Once
 		valFncs *arshaler
+		seesTag bool
 	)
 	init := func() {
 		valFncs = lookupArshaler(t.Elem())
+		seesTag = seesTags(t.Elem())
 	}
 	fncs.marshal = func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 		// Check for cycles.
@@ -1529,7 +1566,16 @@ func makePointerArshaler(t reflect.Type) *arshaler {
 	}
 	fncs.unmarshal = func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 		// NOTE: Struct.Format is forwarded to underlying unmarshal.
-		if dec.PeekKind() == 'n' {
+		once.Do(init)
+		k := dec.PeekKind()
+		if k == '@' && !seesTag && !functionSeesTags(uo, t.Elem()) {
+			// Skip the tag here so that `.None` is a nil pointer.
+			if err := export.Decoder(dec).SkipTags(); err != nil {
+				return err
+			}
+			k = dec.PeekKind()
+		}
+		if k == 'n' {
 			if _, err := dec.ReadToken(); err != nil {
 				return err
 			}
@@ -1537,7 +1583,6 @@ func makePointerArshaler(t reflect.Type) *arshaler {
 			return nil
 		}
 
-		once.Do(init)
 		unmarshal := valFncs.unmarshal
 		if uo.Unmarshalers != nil {
 			unmarshal, _ = uo.Unmarshalers.(*Unmarshalers).lookup(unmarshal, t.Elem())
@@ -1609,10 +1654,8 @@ func makeInterfaceArshaler(t reflect.Type) *arshaler {
 			// Optimize for the any type if there are no special options.
 			// We do not care about stringified numbers since FRED strings
 			// are always unmarshaled into an any value as Go strings.
-			// Duplicate name check must be enforced since unmarshalValueAny
-			// does not implement merge semantics.
 			if optimizeCommon &&
-				t == anyType && !uo.Flags.Get(jsonflags.AllowDuplicateNames|jsonflags.FormatTag) &&
+				t == anyType && !uo.Flags.Get(jsonflags.FormatTag) &&
 				(uo.Unmarshalers == nil || !uo.Unmarshalers.(*Unmarshalers).fromAny) {
 				v, err := unmarshalValueAny(dec, uo)
 				// We must check for nil interface values up front.
@@ -1632,8 +1675,14 @@ func makeInterfaceArshaler(t reflect.Type) *arshaler {
 				v = newAddressableValue(boolType)
 			case '"':
 				v = newAddressableValue(stringType)
-			case '0':
-				v = newAddressableValue(float64Type)
+			case '0', 'd', '#':
+				typ, err := scalarTypeAny(dec, k)
+				if err != nil {
+					return err
+				}
+				v = newAddressableValue(typ)
+			case '@':
+				v = newAddressableValue(tagType)
 			case '{':
 				v = newAddressableValue(mapStringAnyType)
 			case '[':

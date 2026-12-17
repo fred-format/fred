@@ -5,11 +5,8 @@
 package fred
 
 import (
-	"errors"
-	"math"
 	"reflect"
 	"slices"
-	"strconv"
 
 	"github.com/fred-format/fred/fred-go/fredtext"
 	"github.com/fred-format/fred/fred-go/internal/jsonflags"
@@ -34,9 +31,6 @@ func marshalValueAny(enc *fredtext.Encoder, val any, mo *jsonopts.Struct) error 
 	case string:
 		return enc.WriteToken(fredtext.String(val))
 	case float64:
-		if math.IsNaN(val) || math.IsInf(val, 0) {
-			break // use default logic below
-		}
 		return enc.WriteToken(fredtext.Float(val))
 	case map[string]any:
 		return marshalObjectAny(enc, val, mo)
@@ -63,6 +57,8 @@ func unmarshalValueAny(dec *fredtext.Decoder, uo *jsonopts.Struct) (any, error) 
 		return unmarshalObjectAny(dec, uo)
 	case '[':
 		return unmarshalArrayAny(dec, uo)
+	case '@':
+		return unmarshalTagAny(dec, uo)
 	default:
 		xd := export.Decoder(dec)
 		var flags jsonwire.ValueFlags
@@ -70,7 +66,7 @@ func unmarshalValueAny(dec *fredtext.Decoder, uo *jsonopts.Struct) (any, error) 
 		if err != nil {
 			return nil, err
 		}
-		switch val.Kind() {
+		switch k {
 		case 'n':
 			return nil, nil
 		case 'f':
@@ -84,12 +80,19 @@ func unmarshalValueAny(dec *fredtext.Decoder, uo *jsonopts.Struct) (any, error) 
 			}
 			return makeString(xd.StringCache, val), nil
 		case '0':
-
-			fv, err := strconv.ParseFloat(string(val), 64)
+			return unmarshalNumberAny(dec, val)
+		case 'd':
+			v, err := parseDateAny(val)
 			if err != nil {
-				return 0.0, newUnmarshalErrorAfterWithValue(dec, float64Type, errors.Unwrap(err))
+				return nil, newUnmarshalErrorAfterWithValue(dec, timeTimeType, err)
 			}
-			return fv, nil
+			return v, nil
+		case '#':
+			b, err := jsonwire.AppendDecodedBytes([]byte{}, val)
+			if err != nil {
+				return nil, newUnmarshalErrorAfter(dec, bytesType, err)
+			}
+			return b, nil
 		default:
 			panic("BUG: invalid kind: " + k.String())
 		}
@@ -175,11 +178,12 @@ func unmarshalObjectAny(dec *fredtext.Decoder, uo *jsonopts.Struct) (map[string]
 	case tok.Kind() != '{':
 		panic("BUG: invalid kind: " + tok.Kind().String())
 	}
+	xd := export.Decoder(dec)
 	obj := make(map[string]any)
 	// A Go map guarantees that each entry has a unique key.
 	// The only possibility of duplicates is due to invalid UTF-8.
 	if !uo.Flags.Get(jsonflags.AllowInvalidUTF8) {
-		export.Decoder(dec).Tokens.Last.DisableNamespace()
+		xd.Tokens.Last.DisableNamespace()
 	}
 	for dec.PeekKind() != '}' {
 		tok, err := dec.ReadToken()
@@ -189,9 +193,9 @@ func unmarshalObjectAny(dec *fredtext.Decoder, uo *jsonopts.Struct) (map[string]
 		name := tok.String()
 
 		// Manually check for duplicate names.
-		if _, ok := obj[name]; ok {
+		if _, ok := obj[name]; ok && !uo.Flags.Get(jsonflags.AllowDuplicateNames) && !xd.Tokens.Last.IsAppend() {
 			// TODO: Unread the object name.
-			name := export.Decoder(dec).PreviousTokenOrValue()
+			name := xd.PreviousTokenOrValue()
 			err := newDuplicateNameError(dec.StackPointer(), nil, dec.InputOffset()-len64(name))
 			return obj, err
 		}
