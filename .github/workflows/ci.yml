@@ -78,6 +78,21 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  fred-java:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [17, 21, 25]
+    defaults:
+      run:
+        working-directory: fred-java
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_${{ matrix.java }}_X64"
+          ./mvnw -B -ntp verify
+
   fred-rs:
     runs-on: ubuntu-latest
     strategy:
