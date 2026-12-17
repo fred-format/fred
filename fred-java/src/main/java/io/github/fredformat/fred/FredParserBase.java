@@ -1,4 +1,4 @@
-package tools.jackson.core.json;
+package io.github.fredformat.fred;
 
 import java.math.BigInteger;
 
@@ -10,30 +10,20 @@ import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.core.io.CharTypes;
 import tools.jackson.core.io.IOContext;
 import tools.jackson.core.io.NumberInput;
+import tools.jackson.core.json.DupDetector;
 import tools.jackson.core.sym.ByteQuadsCanonicalizer;
 import tools.jackson.core.util.JacksonFeatureSet;
 
 /**
- * Another intermediate base class, only used by actual JSON-backed parser
- * implementations.
- *
- * @since 3.0
+ * What the FRED parsers have in common with the JSON parsers of jackson-core:
+ * numbers, constraints and error reports. Forked from its
+ * {@code JsonParserBase}, without the optional extensions of JSON.
  */
-public abstract class JsonParserBase
+abstract class FredParserBase
     extends ParserBase
 {
     private final static char[] NO_CHARS = new char[0];
 
-    /*
-    /**********************************************************************
-    /* JSON-specific configuration
-    /**********************************************************************
-     */
-
-    /**
-     * Bit flag for {@link JsonReadFeature}s that are enabled.
-     */
-    protected int _formatReadFeatures;
 
     /*
     /**********************************************************************
@@ -45,7 +35,7 @@ public abstract class JsonParserBase
      * Information about parser context, context in which
      * the next token is to be parsed (root, array, object).
      */
-    protected JsonReadContext _streamReadContext;
+    protected FredReadContext _streamReadContext;
 
     /**
      * Secondary token related to the next token after current one;
@@ -54,18 +44,6 @@ public abstract class JsonParserBase
      */
     protected JsonToken _nextToken;
 
-    /**
-     * Marker for integer values read using JSON5 hexadecimal notation
-     * ({@code 0x} / {@code 0X} prefix), enabled via
-     * {@link JsonReadFeature#ALLOW_HEXADECIMAL_NUMBERS}.
-     * When {@code true}, the textual representation buffered for the current
-     * token is the original hex literal (including any sign and the
-     * {@code 0x}/{@code 0X} prefix) and {@link #_intLength} records the
-     * number of hexadecimal digits (excluding sign and prefix).
-     *
-     * @since 3.2
-     */
-    protected boolean _numberIsHex;
 
     /*
     /**********************************************************************
@@ -104,14 +82,13 @@ public abstract class JsonParserBase
     /**********************************************************************
      */
 
-    protected JsonParserBase(ObjectReadContext readCtxt,
-            IOContext ctxt, int streamReadFeatures, int formatReadFeatures)
+    protected FredParserBase(ObjectReadContext readCtxt,
+            IOContext ctxt, int streamReadFeatures)
     {
         super(readCtxt, ctxt, streamReadFeatures);
-        _formatReadFeatures = formatReadFeatures;
         DupDetector dups = StreamReadFeature.STRICT_DUPLICATE_DETECTION.enabledIn(streamReadFeatures)
                 ? DupDetector.rootDetector(this) : null;
-        _streamReadContext = JsonReadContext.createRootContext(dups);
+        _streamReadContext = FredReadContext.createRootContext(dups);
     }
 
     /*
@@ -153,7 +130,7 @@ public abstract class JsonParserBase
     @Override public String currentName() {
         // [JACKSON-395]: start markers require information from parent
         if (_currToken == JsonToken.START_OBJECT || _currToken == JsonToken.START_ARRAY) {
-            JsonReadContext parent = _streamReadContext.getParent();
+            FredReadContext parent = _streamReadContext.getParent();
             if (parent != null) {
                 return parent.currentName();
             }
@@ -204,52 +181,12 @@ public abstract class JsonParserBase
     /**********************************************************************
      */
 
-    // Overridden to also clear the JSON-only `_numberIsHex` flag, so a
-    // subsequent regular integer is not mis-decoded as hex. Hex literals go
-    // through `resetIntHex` instead, which sets the flag.
-    @Override
-    protected JsonToken resetInt(boolean negative, int intLen)
-        throws JacksonException
-    {
-        _numberIsHex = false;
-        return super.resetInt(negative, intLen);
-    }
-
-    /**
-     * Variant of {@link #resetInt} used for integer values read in JSON5
-     * hexadecimal notation ({@code 0x...}). {@code hexDigitLen} is the
-     * number of hexadecimal digits (excluding sign and {@code 0x}/{@code 0X}
-     * prefix); the textual representation buffered by the caller is expected
-     * to contain the original literal including sign and prefix.
-     *
-     * @since 3.2
-     */
-    protected final JsonToken resetIntHex(boolean negative, int hexDigitLen)
-        throws JacksonException
-    {
-        // May throw StreamConstraintsException:
-        _streamReadConstraints.validateIntegerLength(hexDigitLen);
-        _numberNegative = negative;
-        _numberIsNaN = false;
-        _numberIsHex = true;
-        _intLength = hexDigitLen;
-        _fractLength = 0;
-        _expLength = 0;
-        _numTypesValid = NR_UNKNOWN; // to force decoding
-        _numberString = null;
-        return JsonToken.VALUE_NUMBER_INT;
-    }
-
     @Override
     protected void _parseNumericValue(int expType)
         throws JacksonException, InputCoercionException
     {
         // Int or float?
         if (_currToken == JsonToken.VALUE_NUMBER_INT) {
-            if (_numberIsHex) {
-                _parseHexInt(expType);
-                return;
-            }
             int len = _intLength;
             // First: optimization for simple int
             if (len <= 9) {
@@ -284,9 +221,7 @@ public abstract class JsonParserBase
             if (len == 19) {
                 char[] buf = _textBuffer.getTextBuffer();
                 int offset = _textBuffer.getTextOffset();
-                // 09-Oct-2026, tatu: [core#784] leading '+' is retained in text
-                //    (if enabled), so must be skipped same as '-'
-                if (_numberNegative || (buf[offset] == '+')) {
+                if (_numberNegative) {
                     ++offset;
                 }
                 if (NumberInput.inLongRange(buf, offset, len, _numberNegative)) {
@@ -310,9 +245,7 @@ public abstract class JsonParserBase
     {
         // Inlined variant of: _parseNumericValue(NR_INT)
         if (_currToken == JsonToken.VALUE_NUMBER_INT) {
-            // Hex integers go through the generic path so the base-16 decode is
-            // applied (the base-10 fast path below would mis-read the literal):
-            if (_intLength <= 9 && !_numberIsHex) {
+            if (_intLength <= 9) {
                 int i = _textBuffer.contentsAsInt(_numberNegative);
                 _numberInt = i;
                 _numTypesValid = NR_INT;
@@ -364,106 +297,6 @@ public abstract class JsonParserBase
         }
     }
 
-    /**
-     * Decode a JSON5 hexadecimal integer that was buffered as the original
-     * textual literal (sign + {@code 0x}/{@code 0X} prefix + hex digits).
-     * {@link #_intLength} holds the count of hex digits.
-     *
-     * @since 3.2
-     */
-    private void _parseHexInt(int expType) throws JacksonException
-    {
-        final int hexLen = _intLength;
-        final char[] buf = _textBuffer.getTextBuffer();
-        // Locate the first hex digit: skip optional sign and "0x" / "0X" prefix
-        int idx = _textBuffer.getTextOffset();
-        final char first = buf[idx];
-        if (first == '-' || first == '+') {
-            ++idx;
-        }
-        idx += 2; // skip "0x" / "0X"
-
-        // Up to 7 hex digits always fit in a positive signed int (<= 0x0FFFFFFF).
-        // 8 hex digits may overflow signed int (e.g. 0x80000000), so we defer to
-        // the long path which handles range checks uniformly.
-        if (hexLen <= 7) {
-            int v = 0;
-            for (int i = 0; i < hexLen; ++i) {
-                v = (v << 4) | CharTypes.charToHex(buf[idx + i]);
-            }
-            _numberInt = _numberNegative ? -v : v;
-            _numTypesValid = NR_INT;
-            return;
-        }
-        // 9..15 hex digits always fit in a positive long (63 bits used at most)
-        if (hexLen <= 15) {
-            long v = 0L;
-            for (int i = 0; i < hexLen; ++i) {
-                v = (v << 4) | CharTypes.charToHex(buf[idx + i]);
-            }
-            _numberLong = _numberNegative ? -v : v;
-            _numTypesValid = NR_LONG;
-            return;
-        }
-        // 16 hex digits: may or may not fit in signed long, depending on top bit
-        if (hexLen == 16) {
-            int topNibble = CharTypes.charToHex(buf[idx]);
-            if (topNibble < 0x8) { // fits in positive signed long
-                long v = topNibble;
-                for (int i = 1; i < 16; ++i) {
-                    v = (v << 4) | CharTypes.charToHex(buf[idx + i]);
-                }
-                _numberLong = _numberNegative ? -v : v;
-                _numTypesValid = NR_LONG;
-                return;
-            }
-            // else fall through to BigInteger path
-        }
-        // Larger values -> BigInteger. We must eagerly decode here (the lazy
-        // base-10 path via _numberString would mis-read hex digits). Pass the
-        // char[] slice directly so the fast path avoids an intermediate String.
-        BigInteger bi = NumberInput.parseBigIntegerWithRadix(buf, idx, hexLen, 16,
-                isEnabled(StreamReadFeature.USE_FAST_BIG_NUMBER_PARSER));
-        if (_numberNegative) {
-            bi = bi.negate();
-        }
-        _numberBigInt = bi;
-        _numberString = null;
-        _numTypesValid = NR_BIGINT;
-        if ((expType == NR_INT) || (expType == NR_LONG)) {
-            // Force the overflow path to surface a meaningful error
-            _reportTooLongIntegral(expType, _textBuffer.contentsAsString());
-        }
-    }
-
-    /**
-     * Standard error message used by all JSON parser variants when a
-     * {@code 0x}/{@code 0X} hex prefix is not followed by any hex digit.
-     *
-     * @since 3.2
-     */
-    protected static String _hexPrefixNotFollowedMessage(char prefixChar) {
-        return "Hexadecimal number prefix '0" + prefixChar
-                + "' must be followed by at least one hex digit (0-9, a-f, A-F)";
-    }
-
-    /**
-     * Called after seeing the {@code 'x'} or {@code 'X'} that follows a leading
-     * {@code '0'} in a number literal. Returns silently if
-     * {@link JsonReadFeature#ALLOW_HEXADECIMAL_NUMBERS} is enabled; otherwise
-     * throws a {@link StreamReadException} naming the feature that must be
-     * enabled, so the user gets a specific actionable error instead of a
-     * generic "unexpected character".
-     *
-     * @since 3.2
-     */
-    protected void _checkHexNumbersAllowed(int prefixChar) throws StreamReadException {
-        if (!isEnabled(JsonReadFeature.ALLOW_HEXADECIMAL_NUMBERS)) {
-            _reportUnexpectedChar(prefixChar,
-                    "hexadecimal number literals require enabling `JsonReadFeature.ALLOW_HEXADECIMAL_NUMBERS`");
-        }
-    }
-
     private void _parseSlowInt(int expType) throws JacksonException
     {
         final String numStr = _textBuffer.contentsAsString();
@@ -508,8 +341,6 @@ public abstract class JsonParserBase
     /**********************************************************************
      */
 
-    public boolean isEnabled(JsonReadFeature f) { return f.enabledIn(_formatReadFeatures); }
-
     /*
     /**********************************************************************
     /* Internal/package methods: buffer handling
@@ -552,14 +383,6 @@ public abstract class JsonParserBase
      */
 
     protected char _handleUnrecognizedCharacterEscape(char ch) throws StreamReadException {
-        // It is possible we allow all kinds of non-standard escapes...
-        if (isEnabled(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER)) {
-            return ch;
-        }
-        // and if allowing single-quoted names, String values, single-quote needs to be escapable regardless
-        if (ch == '\'' && isEnabled(JsonReadFeature.ALLOW_SINGLE_QUOTES)) {
-            return ch;
-        }
         throw _constructReadException("Unrecognized character escape "+_getCharDesc(ch),
                 _currentLocationMinusOne());
     }
@@ -585,33 +408,10 @@ public abstract class JsonParserBase
         throw _constructReadException(msg, _currentLocationMinusOne());
     }
 
-    // Method called to report a problem with unquoted control character.
-    // Note: it is possible to suppress some instances of
-    // exception by enabling {@link JsonReadFeature#ALLOW_UNESCAPED_CONTROL_CHARS}.
     protected void _throwUnquotedSpace(int i, String ctxtDesc) throws StreamReadException {
-        // It is possible to allow unquoted control chars:
-        if (!isEnabled(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS) || i > INT_SPACE) {
-            char c = (char) i;
-            String msg = "Illegal unquoted character ("+_getCharDesc(c)+"): has to be escaped using backslash to be included in "+ctxtDesc;
-            throw _constructReadException(msg, _currentLocationMinusOne());
-        }
-    }
-
-    // @return Description to use as "valid tokens" in an exception message about
-    //    invalid (unrecognized) JSON token: called when parser finds something that
-    //    looks like unquoted textual token
-    protected String _validJsonTokenList() {
-        return _validJsonValueList();
-    }
-
-    // @return Description to use as "valid JSON values" in an exception message about
-    //   invalid (unrecognized) JSON value: called when parser finds something that
-    //    does not look like a value or separator.
-    protected String _validJsonValueList() {
-        if (isEnabled(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS)) {
-            return "(JSON String, Number (or 'NaN'/'+INF'/'-INF'), Array, Object or token 'null', 'true' or 'false')";
-        }
-        return "(JSON String, Number, Array, Object or token 'null', 'true' or 'false')";
+        char c = (char) i;
+        String msg = "Illegal unquoted character ("+_getCharDesc(c)+"): has to be escaped using backslash to be included in "+ctxtDesc;
+        throw _constructReadException(msg, _currentLocationMinusOne());
     }
 
     /*
@@ -651,30 +451,6 @@ public abstract class JsonParserBase
     /**********************************************************************
      */
 
-    protected boolean _isAllowedCtrlCharRS(int i) {
-        return (i == INT_RS) && JsonReadFeature.ALLOW_RS_CONTROL_CHAR.enabledIn(_formatReadFeatures);
-    }
-
-    // 09-Oct-2026, tatu: [core#1746] Decimal point must be followed by a digit,
-    //   unless trailing decimal point is allowed AND there is an integer part
-    // @since 3.1.8
-    protected boolean _missingFractionDigits(int fractLen, int intLen) {
-        return (fractLen == 0)
-                && ((intLen == 0) || !isEnabled(JsonReadFeature.ALLOW_TRAILING_DECIMAL_POINT_FOR_NUMBERS));
-    }
-
-    // @since 3.1.8
-    protected void _verifyFractionDigits(int fractLen, int intLen, int ch) throws StreamReadException {
-        if (_missingFractionDigits(fractLen, intLen)) {
-            _reportUnexpectedNumberChar(ch, "Decimal point not followed by a digit");
-        }
-    }
-
-    // @since 3.1.8
-    protected void _reportLeadingPlusSignNotAllowed() throws StreamReadException {
-        _reportUnexpectedNumberChar('+', "JSON spec does not allow numbers to have plus signs: enable `JsonReadFeature.ALLOW_LEADING_PLUS_SIGN_FOR_NUMBERS` to allow");
-    }
-
     // [core#1728], [core#1753]: for a 4-byte UTF-8 sequence, lead byte (3 bits) plus
     //   first continuation byte (6 bits) must be within [0x010, 0x10F]: above would
     //   exceed U+10FFFF, below is an overlong encoding (of a code point below U+10000)
@@ -694,16 +470,11 @@ public abstract class JsonParserBase
         }
     }
 
-    // 09-Oct-2026, tatu: [core#1748] Byte-based parsers accept all multi-byte UTF-8
-    //   characters when scanning unquoted names, so decoded name must be verified to
-    //   only contain chars `ReaderBasedJsonParser` accepts (Java identifier parts)
     private void _verifyUnquotedName(String name) throws StreamReadException {
         for (int i = 0, len = name.length(); i < len; ++i) {
             final char c = name.charAt(i);
-            if ((c > 0x7F) && !Character.isJavaIdentifierPart(c)) {
-                _reportUnexpectedChar(c, (i == 0)
-                        ? "was expecting either valid name character (for unquoted name) or double-quote (for quoted) to start property name"
-                        : "was expecting a colon to separate property name and value");
+            if (!FredChars.isNameChar(c)) {
+                _reportUnexpectedChar(c, "not allowed in an unquoted name");
             }
         }
     }
@@ -722,7 +493,7 @@ public abstract class JsonParserBase
      * @since 3.1.8
      */
     // 09-Oct-2026, tatu: [core#1748] Moved from `UTF8StreamJsonParser`,
-    //   `UTF8DataInputJsonParser` and `NonBlockingJsonParserBase`
+    //   `UTF8DataInputJsonParser` and `NonBlockingFredParserBase`
     protected final String _decodeAndAddUTF8Name(ByteQuadsCanonicalizer symbols,
             int[] quads, int qlen, int lastQuadBytes)
         throws StreamReadException, StreamConstraintsException
@@ -911,7 +682,7 @@ public abstract class JsonParserBase
     }
 
     // 09-Oct-2026, tatu: [core#1748] Moved from `UTF8StreamJsonParser`,
-    //   `UTF8DataInputJsonParser` and `NonBlockingJsonParserBase`
+    //   `UTF8DataInputJsonParser` and `NonBlockingFredParserBase`
     // @since 3.1.8
     protected <T> T _reportInvalidOther(int mask) throws StreamReadException {
         return _reportError("Invalid UTF-8 middle byte 0x"+Integer.toHexString(mask));
@@ -1100,35 +871,12 @@ public abstract class JsonParserBase
         return _handleUnrecognizedCharacterEscape((char) cp);
     }
 
-    // 09-Oct-2026, tatu: [core#1750] Handling of a String value char that is neither
-    //   escape nor valid (UTF-8) start char: control chars are only allowed (and returned
-    //   from) with ALLOW_UNESCAPED_CONTROL_CHARS; must not be reduced to a plain
-    //   "_reportInvalidChar()" call.
-    // @since 3.1.8
     protected void _handleInvalidStringChar(int c) throws JacksonException {
         if (c >= INT_SPACE) {
             _reportInvalidChar(c);
-            return; // never gets here
         }
-        // Throws unless control chars allowed
         _throwUnquotedSpace(c, "string value");
-        if (c == INT_LF || c == INT_CR) {
-            _handleLinefeedInString(c);
-        }
     }
-
-    /**
-     * Method called for an unescaped linefeed (allowed by
-     * {@link JsonReadFeature#ALLOW_UNESCAPED_CONTROL_CHARS}) within a String value,
-     * to update row tracking. Default implementation does nothing.
-     *
-     * @param c Linefeed character ({@code '\r'} or {@code '\n'})
-     *
-     * @throws JacksonException for low-level read issues
-     *
-     * @since 3.1.8
-     */
-    protected void _handleLinefeedInString(int c) throws JacksonException { }
 
     // @since 3.1.8 (moved from sub-classes)
     protected <T> T _reportInvalidChar(int c) throws StreamReadException {

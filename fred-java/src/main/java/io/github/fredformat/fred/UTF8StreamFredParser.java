@@ -1,4 +1,4 @@
-package tools.jackson.core.json;
+package io.github.fredformat.fred;
 
 import java.io.*;
 
@@ -18,13 +18,11 @@ import static tools.jackson.core.JsonTokenId.*;
  * This is a concrete implementation of {@link JsonParser}, which is
  * based on a {@link java.io.InputStream} as the input source.
  */
-public class UTF8StreamJsonParser
-    extends JsonParserBase
+final class UTF8StreamFredParser
+    extends FredParser
 {
     final static byte BYTE_LF = (byte) '\n';
 
-    private final static int FEAT_MASK_TRAILING_COMMA = JsonReadFeature.ALLOW_TRAILING_COMMA.getMask();
-    private final static int FEAT_MASK_ALLOW_MISSING = JsonReadFeature.ALLOW_MISSING_VALUES.getMask();
 
     // This is the main input-code lookup table, fetched eagerly
     private final static int[] _icUTF8 = CharTypes.getInputCodeUtf8();
@@ -32,6 +30,15 @@ public class UTF8StreamJsonParser
     // Latin1 encoding is not supported, but we do use 8-bit subset for
     // pre-processing task, to simplify first pass, keep it fast.
     protected final static int[] _icLatin1 = CharTypes.getInputCodeLatin1();
+
+    // Bytes that end an unquoted name. Multi-byte characters are checked
+    // when the name is decoded.
+    private final static int[] _icNames = new int[256];
+    static {
+        for (int i = 0; i < 128; ++i) {
+            _icNames[i] = FredChars.isNameChar(i) ? 0 : 1;
+        }
+    }
 
     /*
     /**********************************************************************
@@ -55,12 +62,6 @@ public class UTF8StreamJsonParser
      */
     protected int[] _quadBuffer = new int[16];
 
-    /**
-     * Flag that indicates that the current token has not yet
-     * been fully processed, and needs to be finished for
-     * some access (or skipped to obtain the next token)
-     */
-    protected boolean _tokenIncomplete;
 
     /**
      * Temporary storage for partially parsed name bytes.
@@ -72,17 +73,8 @@ public class UTF8StreamJsonParser
      */
     private int _quadPtr;
 
-    /**
-     * Value of {@link #_inputPtr} at the time when the first character of
-     * name token was read. Used for calculating token location when requested;
-     * combined with {@link #_currInputProcessed}, may be updated appropriately
-     * as needed.
-     */
-    protected int _nameStartOffset;
 
-    protected int _nameStartRow;
 
-    protected int _nameStartCol;
 
     /*
     /**********************************************************************
@@ -128,7 +120,6 @@ public class UTF8StreamJsonParser
      * @param readCtxt Object read context to use
      * @param ctxt I/O context to use
      * @param stdFeatures Standard stream read features enabled
-     * @param formatReadFeatures Format-specific read features enabled
      * @param in InputStream used for reading actual content, if any; {@code null} if none
      * @param sym Name canonicalizer to use
      * @param inputBuffer Input buffer to read initial content from (before Reader)
@@ -138,14 +129,14 @@ public class UTF8StreamJsonParser
      * @param bufferRecyclable Whether {@code inputBuffer} passed is managed by Jackson core
      *    (and thereby needs recycling)
      */
-    public UTF8StreamJsonParser(ObjectReadContext readCtxt, IOContext ctxt,
-            int stdFeatures, int formatReadFeatures,
+    public UTF8StreamFredParser(ObjectReadContext readCtxt, IOContext ctxt,
+            int stdFeatures,
             InputStream in,
             ByteQuadsCanonicalizer sym,
             byte[] inputBuffer, int start, int end, int bytesPreProcessed,
             boolean bufferRecyclable)
     {
-        super(readCtxt, ctxt, stdFeatures, formatReadFeatures);
+        super(readCtxt, ctxt, stdFeatures);
         _inputStream = in;
         _symbols = sym;
         _inputBuffer = inputBuffer;
@@ -221,7 +212,6 @@ public class UTF8StreamJsonParser
                 // 26-Nov-2015, tatu: Since name-offset requires it too, must offset
                 //   this increase to avoid "moving" name-offset, resulting most likely
                 //   in negative value, which is fine as combine value remains unchanged.
-                _nameStartOffset -= bufSize;
                 _inputPtr = 0;
                 _inputEnd = count;
                 return true;
@@ -316,7 +306,7 @@ public class UTF8StreamJsonParser
                 return n.length();
             }
             if (t != null) {
-                if (t.isNumeric()) {
+                if (t.isNumeric() || t == JsonToken.VALUE_EMBEDDED_OBJECT) {
                     return _textBuffer.contentsToWriter(writer);
                 }
                 char[] ch = t.asCharArray();
@@ -435,6 +425,8 @@ public class UTF8StreamJsonParser
         case ID_NUMBER_INT:
         case ID_NUMBER_FLOAT:
             return _textBuffer.contentsAsString();
+        case ID_EMBEDDED_OBJECT:
+            return _embeddedText();
         default:
         	return t.asString();
         }
@@ -456,6 +448,7 @@ public class UTF8StreamJsonParser
                 // fall through
             case ID_NUMBER_INT:
             case ID_NUMBER_FLOAT:
+            case ID_EMBEDDED_OBJECT:
                 return _textBuffer.getTextBuffer();
 
             default:
@@ -481,6 +474,7 @@ public class UTF8StreamJsonParser
                 // fall through
             case ID_NUMBER_INT:
             case ID_NUMBER_FLOAT:
+            case ID_EMBEDDED_OBJECT:
                 return _textBuffer.size();
 
             default:
@@ -506,6 +500,7 @@ public class UTF8StreamJsonParser
                 // fall through
             case ID_NUMBER_INT:
             case ID_NUMBER_FLOAT:
+            case ID_EMBEDDED_OBJECT:
                 return _textBuffer.getTextOffset();
             default:
             }
@@ -707,96 +702,87 @@ public class UTF8StreamJsonParser
     /**********************************************************************
      */
 
-    /**
-     * @return Next token from the stream, if any found, or null
-     *   to indicate end-of-input
-     */
     @Override
     public JsonToken nextToken() throws JacksonException
     {
-        /* First: property names are special -- we will always tokenize
-         * (part of) value along with property name to simplify
-         * state handling. If so, can and need to use secondary token:
-         */
         if (_currToken == JsonToken.PROPERTY_NAME) {
             return _nextAfterName();
         }
-        // But if we didn't already have a name, and (partially?) decode number,
-        // need to ensure no numeric information is leaked
+        final int i = _nextItem();
+        if (i < 0) {
+            return _currToken;
+        }
+        if (_streamReadContext.inObject()) {
+            _nextProperty(i);
+            return _currToken;
+        }
+        _updateLocation();
+        return _startValue(_valueToken(i));
+    }
+
+    /**
+     * Moves to the next item of the current container: skips the optional
+     * comma, and handles the end of the container and of the document.
+     *
+     * @return First character of the item (already read), or -1 if there is
+     *   none: then the current token has been updated
+     */
+    private final int _nextItem() throws JacksonException
+    {
         _numTypesValid = NR_UNKNOWN;
         if (_tokenIncomplete) {
             _skipString(); // only strings can be partial
         }
+        _tags = null;
         int i = _skipWSOrEnd();
-        if (i < 0) { // end-of-input
-            // Close/release things like input source, symbol table and recyclable buffers
-            close();
-            return _updateTokenToNull();
-        }
-        // clear any data retained so far
         _binaryValue = null;
+        _embeddedValue = null;
 
-        // Closing scope?
-        if (i == INT_RBRACKET) {
-            _closeArrayScope();
-            return _updateToken(JsonToken.END_ARRAY);
+        final FredReadContext ctxt = _streamReadContext;
+        if (_appending && ctxt.getNestingDepth() == 1) {
+            return _nextAppend(i);
         }
-        if (i == INT_RCURLY) {
-            _closeObjectScope();
-            return _updateToken(JsonToken.END_OBJECT);
+        if (i == INT_RBRACKET || i == INT_RCURLY) {
+            return _closeScope(i);
         }
-
-        // Nope: do we then expect a comma?
-        if (_streamReadContext.expectComma()) {
-            if (i != INT_COMMA) {
-                return _reportUnexpectedChar(i, "was expecting comma to separate "+_streamReadContext.typeDesc()+" entries");
-            }
-            i = _skipWS();
-            // Was that a trailing comma?
-            if ((_formatReadFeatures & FEAT_MASK_TRAILING_COMMA) != 0) {
-                if ((i == INT_RBRACKET) || (i == INT_RCURLY)) {
+        if (ctxt.expectComma()) {
+            if (i == INT_COMMA) {
+                i = _skipWS();
+                if (i == INT_RBRACKET || i == INT_RCURLY) {
                     return _closeScope(i);
                 }
             }
+            return i;
         }
+        return ctxt.inRoot() ? _rootItem(i) : i;
+    }
 
-        // And should we now have a name? Always true for Object contexts
-        // since the intermediate 'expect-value' state is never retained.
-        if (!_streamReadContext.inObject()) {
-            _updateLocation();
-            return _nextTokenNotInObject(i);
-        }
-        // So first parse the property name itself:
+    /** Reads a property name, the colon and the start of the value. */
+    private final String _nextProperty(int i) throws JacksonException
+    {
         _updateNameLocation();
-        String n = _parseName(i);
-        _streamReadContext.setCurrentName(n);
+        final String name = _parseKey(i);
+        _streamReadContext.setCurrentName(name);
         _updateToken(JsonToken.PROPERTY_NAME);
-
         i = _skipColon();
         _updateLocation();
+        _nextToken = _valueToken(i);
+        return name;
+    }
 
-        // Ok: we must have a value... what is it? Strings are very common, check first:
-        if (i == INT_QUOTE) {
-            _tokenIncomplete = true;
-            _nextToken = JsonToken.VALUE_STRING;
-            return _currToken;
-        }
-        JsonToken t;
-
+    @Override
+    final JsonToken _valueToken(int i) throws JacksonException
+    {
         switch (i) {
+        case '"':
+            _tokenIncomplete = true;
+            return JsonToken.VALUE_STRING;
+        case '[':
+            return JsonToken.START_ARRAY;
+        case '{':
+            return JsonToken.START_OBJECT;
         case '-':
-            t = _parseSignedNumber(true);
-            break;
-        case '+':
-            if (isEnabled(JsonReadFeature.ALLOW_LEADING_PLUS_SIGN_FOR_NUMBERS)) {
-                t = _parseSignedNumber(false);
-            } else {
-                t = _handleUnexpectedValue(i);
-            }
-            break;
-        case '.': // [core#611]:
-            t = _parseFloatThatStartsWithPeriod(false, false);
-            break;
+            return _parseNegativeNumber();
         case '0':
         case '1':
         case '2':
@@ -807,95 +793,25 @@ public class UTF8StreamJsonParser
         case '7':
         case '8':
         case '9':
-            t = _parseUnsignedNumber(i);
+            return _parseUnsignedNumber(i);
+        case 't':
+            if (_matchTrue()) {
+                return JsonToken.VALUE_TRUE;
+            }
             break;
         case 'f':
-            _matchFalse();
-             t = JsonToken.VALUE_FALSE;
+            if (_matchFalse()) {
+                return JsonToken.VALUE_FALSE;
+            }
             break;
         case 'n':
-            _matchNull();
-            t = JsonToken.VALUE_NULL;
+            if (_matchNull()) {
+                return JsonToken.VALUE_NULL;
+            }
             break;
-        case 't':
-            _matchTrue();
-            t = JsonToken.VALUE_TRUE;
-            break;
-        case '[':
-            t = JsonToken.START_ARRAY;
-            break;
-        case '{':
-            t = JsonToken.START_OBJECT;
-            break;
-
         default:
-            t = _handleUnexpectedValue(i);
         }
-        _nextToken = t;
-        return _currToken;
-    }
-
-    private final JsonToken _nextTokenNotInObject(int i) throws JacksonException
-    {
-        if (i == INT_QUOTE) {
-            _tokenIncomplete = true;
-            return _updateToken(JsonToken.VALUE_STRING);
-        }
-        switch (i) {
-        case '[':
-            createChildArrayContext(_tokenInputRow, _tokenInputCol);
-            return _updateToken(JsonToken.START_ARRAY);
-        case '{':
-            createChildObjectContext(_tokenInputRow, _tokenInputCol);
-            return _updateToken(JsonToken.START_OBJECT);
-        case 't':
-            _matchTrue();
-            return _updateToken(JsonToken.VALUE_TRUE);
-        case 'f':
-            _matchFalse();
-            return _updateToken(JsonToken.VALUE_FALSE);
-        case 'n':
-            _matchNull();
-            return _updateToken(JsonToken.VALUE_NULL);
-        case '-':
-            return _updateToken(_parseSignedNumber(true));
-        case '+':
-            if (!isEnabled(JsonReadFeature.ALLOW_LEADING_PLUS_SIGN_FOR_NUMBERS)) {
-                return _updateToken(_handleUnexpectedValue(i));
-            }
-            return _updateToken(_parseSignedNumber(false));
-        case '.': // [core#611]:
-            return _updateToken(_parseFloatThatStartsWithPeriod(false, false));
-        case '0':
-        case '1':
-        case '2':
-        case '3':
-        case '4':
-        case '5':
-        case '6':
-        case '7':
-        case '8':
-        case '9':
-            return _updateToken(_parseUnsignedNumber(i));
-        }
-        return _updateToken(_handleUnexpectedValue(i));
-    }
-
-    private final JsonToken _nextAfterName() throws JacksonException
-    {
-        _nameCopied = false; // need to invalidate if it was copied
-        JsonToken t = _nextToken;
-        _nextToken = null;
-
- // !!! 16-Nov-2015, tatu: TODO: fix [databind#37], copy next location to current here
-
-        // Also: may need to start new context?
-        if (t == JsonToken.START_ARRAY) {
-            createChildArrayContext(_tokenInputRow, _tokenInputCol);
-        } else if (t == JsonToken.START_OBJECT) {
-            createChildObjectContext(_tokenInputRow, _tokenInputCol);
-        }
-        return _updateToken(t);
+        return _oddValue(i);
     }
 
     @Override
@@ -917,176 +833,40 @@ public class UTF8StreamJsonParser
     @Override
     public String nextName() throws JacksonException
     {
-        // // // Note: this is almost a verbatim copy of nextToken()
-
-        _numTypesValid = NR_UNKNOWN;
         if (_currToken == JsonToken.PROPERTY_NAME) {
             _nextAfterName();
             return null;
         }
-        if (_tokenIncomplete) {
-            _skipString();
-        }
-        int i = _skipWSOrEnd();
+        final int i = _nextItem();
         if (i < 0) {
-            close();
-            _updateTokenToNull();
             return null;
         }
-        _binaryValue = null;
-
-        if (i == INT_RBRACKET) {
-            _closeArrayScope();
-            _updateToken(JsonToken.END_ARRAY);
-            return null;
-        }
-        if (i == INT_RCURLY) {
-            _closeObjectScope();
-            _updateToken(JsonToken.END_OBJECT);
-            return null;
-        }
-
-        // Nope: do we then expect a comma?
-        if (_streamReadContext.expectComma()) {
-            if (i != INT_COMMA) {
-                return _reportUnexpectedChar(i, "was expecting comma to separate "+_streamReadContext.typeDesc()+" entries");
-            }
-            i = _skipWS();
-            // Was that a trailing comma?
-            if ((_formatReadFeatures & FEAT_MASK_TRAILING_COMMA) != 0) {
-                if ((i == INT_RBRACKET) || (i == INT_RCURLY)) {
-                    _closeScope(i);
-                    return null;
-                }
-            }
-        }
-
         if (!_streamReadContext.inObject()) {
             _updateLocation();
-            _nextTokenNotInObject(i);
+            _startValue(_valueToken(i));
             return null;
         }
-
-        _updateNameLocation();
-        final String nameStr = _parseName(i);
-        _streamReadContext.setCurrentName(nameStr);
-        _updateToken(JsonToken.PROPERTY_NAME);
-
-        i = _skipColon();
-        _updateLocation();
-        if (i == INT_QUOTE) {
-            _tokenIncomplete = true;
-            _nextToken = JsonToken.VALUE_STRING;
-            return nameStr;
-        }
-        JsonToken t;
-        switch (i) {
-        case '-':
-            t = _parseSignedNumber(true);
-            break;
-        case '+':
-            if (isEnabled(JsonReadFeature.ALLOW_LEADING_PLUS_SIGN_FOR_NUMBERS)) {
-                t = _parseSignedNumber(false);
-            } else {
-                t = _handleUnexpectedValue(i);
-            }
-            break;
-        case '.': // [core#611]:
-            t = _parseFloatThatStartsWithPeriod(false, false);
-            break;
-        case '0':
-        case '1':
-        case '2':
-        case '3':
-        case '4':
-        case '5':
-        case '6':
-        case '7':
-        case '8':
-        case '9':
-            t = _parseUnsignedNumber(i);
-            break;
-        case 'f':
-            _matchFalse();
-             t = JsonToken.VALUE_FALSE;
-            break;
-        case 'n':
-            _matchNull();
-            t = JsonToken.VALUE_NULL;
-            break;
-        case 't':
-            _matchTrue();
-            t = JsonToken.VALUE_TRUE;
-            break;
-        case '[':
-            t = JsonToken.START_ARRAY;
-            break;
-        case '{':
-            t = JsonToken.START_OBJECT;
-            break;
-
-        default:
-            t = _handleUnexpectedValue(i);
-        }
-        _nextToken = t;
-        return nameStr;
+        return _nextProperty(i);
     }
 
     @Override
     public boolean nextName(SerializableString str) throws JacksonException
     {
         // // // Note: most of code below is copied from nextToken()
-        _numTypesValid = NR_UNKNOWN;
         if (_currToken == JsonToken.PROPERTY_NAME) { // can't have name right after name
             _nextAfterName();
             return false;
         }
-        if (_tokenIncomplete) {
-            _skipString();
-        }
-        int i = _skipWSOrEnd();
-        if (i < 0) { // end-of-input
-            close();
-            _updateTokenToNull();
+        int i = _nextItem();
+        if (i < 0) {
             return false;
-        }
-        _binaryValue = null;
-
-        // Closing scope?
-        if (i == INT_RBRACKET) {
-            _closeArrayScope();
-            _updateToken(JsonToken.END_ARRAY);
-            return false;
-        }
-        if (i == INT_RCURLY) {
-            _closeObjectScope();
-            _updateToken(JsonToken.END_OBJECT);
-            return false;
-        }
-
-        // Nope: do we then expect a comma?
-        if (_streamReadContext.expectComma()) {
-            if (i != INT_COMMA) {
-                return _reportUnexpectedChar(i, "was expecting comma to separate "+_streamReadContext.typeDesc()+" entries");
-            }
-            i = _skipWS();
-
-            // Was that a trailing comma?
-            if ((_formatReadFeatures & FEAT_MASK_TRAILING_COMMA) != 0) {
-                if ((i == INT_RBRACKET) || (i == INT_RCURLY)) {
-                    _closeScope(i);
-                    return false;
-                }
-            }
         }
         if (!_streamReadContext.inObject()) {
             _updateLocation();
-            _nextTokenNotInObject(i);
+            _startValue(_valueToken(i));
             return false;
         }
 
-        // // // This part differs, name parsing
-        _updateNameLocation();
         if (i == INT_QUOTE) {
             // when doing literal match, must consider escaping:
             byte[] nameBytes = str.asQuotedUTF8();
@@ -1101,9 +881,12 @@ public class UTF8StreamJsonParser
                     int ptr = _inputPtr;
                     while (true) {
                         if (ptr == end) { // yes, match!
+                            _updateNameLocation();
                             _streamReadContext.setCurrentName(str.getValue());
+                            _updateToken(JsonToken.PROPERTY_NAME);
                             i = _skipColonFast(ptr+1);
-                            _isNextTokenNameYes(i);
+                            _updateLocation();
+                            _nextToken = _valueToken(i);
                             return true;
                         }
                         if (nameBytes[offset] != _inputBuffer[ptr]) {
@@ -1115,7 +898,7 @@ public class UTF8StreamJsonParser
                 }
             }
         }
-        return _isNextTokenNameMaybe(i, str);
+        return _nextProperty(i).equals(str.getValue());
     }
 
     @Override
@@ -1136,52 +919,18 @@ public class UTF8StreamJsonParser
     private int _nextNameMatch(PropertyNameMatcher matcher, boolean fused) throws JacksonException
     {
         // // // Note: this is almost a verbatim copy of nextToken()
-        _numTypesValid = NR_UNKNOWN;
         if (_currToken == JsonToken.PROPERTY_NAME) {
             _nextAfterName();
             return PropertyNameMatcher.MATCH_ODD_TOKEN;
         }
-        if (_tokenIncomplete) {
-            _skipString();
-        }
-        int i = _skipWSOrEnd();
+        int i = _nextItem();
         if (i < 0) {
-            close();
-            _updateTokenToNull();
-            return PropertyNameMatcher.MATCH_ODD_TOKEN;
+            return (_currToken == JsonToken.END_OBJECT)
+                    ? PropertyNameMatcher.MATCH_END_OBJECT : PropertyNameMatcher.MATCH_ODD_TOKEN;
         }
-        _binaryValue = null;
-
-        if (i == INT_RBRACKET) {
-            _closeArrayScope();
-            _updateToken(JsonToken.END_ARRAY);
-            return PropertyNameMatcher.MATCH_ODD_TOKEN;
-        }
-        if (i == INT_RCURLY) {
-            _closeObjectScope();
-            _updateToken(JsonToken.END_OBJECT);
-            return PropertyNameMatcher.MATCH_END_OBJECT;
-        }
-
-        // Nope: do we then expect a comma?
-        if (_streamReadContext.expectComma()) {
-            if (i != INT_COMMA) {
-                return _reportUnexpectedChar(i, "was expecting comma to separate "+_streamReadContext.typeDesc()+" entries");
-            }
-            i = _skipWS();
-            // Was that a trailing comma?
-            if ((_formatReadFeatures & FEAT_MASK_TRAILING_COMMA) != 0) {
-                boolean isEndObject = (i == INT_RCURLY);
-                if (isEndObject || (i == INT_RBRACKET)) {
-                    _closeScope(i);
-                    return isEndObject ? PropertyNameMatcher.MATCH_END_OBJECT : PropertyNameMatcher.MATCH_ODD_TOKEN;
-                }
-            }
-        }
-
         if (!_streamReadContext.inObject()) {
             _updateLocation();
-            _nextTokenNotInObject(i);
+            _startValue(_valueToken(i));
             return PropertyNameMatcher.MATCH_ODD_TOKEN;
         }
 
@@ -1200,7 +949,7 @@ public class UTF8StreamJsonParser
                 throw new RuntimeException("No name match!");
             }
             */
-            name = _parseName(i);
+            name = _parseKey(i);
             match = matcher.matchName(name);
         }
 
@@ -1220,63 +969,10 @@ public class UTF8StreamJsonParser
             }
             return match;
         }
-        JsonToken t;
-        switch (i) {
-        case '-':
-            t = _parseSignedNumber(true);
-            break;
-        case '+':
-            if (isEnabled(JsonReadFeature.ALLOW_LEADING_PLUS_SIGN_FOR_NUMBERS)) {
-                t = _parseSignedNumber(false);
-            } else {
-                t = _handleUnexpectedValue(i);
-            }
-            break;
-        case '.': // [core#611]:
-            t = _parseFloatThatStartsWithPeriod(false, false);
-            break;
-        case '0':
-        case '1':
-        case '2':
-        case '3':
-        case '4':
-        case '5':
-        case '6':
-        case '7':
-        case '8':
-        case '9':
-            t = _parseUnsignedNumber(i);
-            break;
-        case 'f':
-            _matchFalse();
-             t = JsonToken.VALUE_FALSE;
-            break;
-        case 'n':
-            _matchNull();
-            t = JsonToken.VALUE_NULL;
-            break;
-        case 't':
-            _matchTrue();
-            t = JsonToken.VALUE_TRUE;
-            break;
-        case '[':
-            t = JsonToken.START_ARRAY;
-            break;
-        case '{':
-            t = JsonToken.START_OBJECT;
-            break;
-
-        default:
-            t = _handleUnexpectedValue(i);
-        }
+        final JsonToken t = _valueToken(i);
         if (fused && match >= 0) {
             _nameCopied = false;
-            if (t == JsonToken.START_ARRAY) {
-                createChildArrayContext(_tokenInputRow, _tokenInputCol);
-            } else if (t == JsonToken.START_OBJECT) {
-                createChildObjectContext(_tokenInputRow, _tokenInputCol);
-            }
-            _updateToken(t);
+            _startValue(t);
         } else {
             _nextToken = t;
         }
@@ -1290,14 +986,14 @@ public class UTF8StreamJsonParser
         if (i == INT_COLON) { // common case, no leading space
             i = _inputBuffer[ptr++];
             if (i > INT_SPACE) { // nor trailing
-                if (i != INT_SLASH && i != INT_HASH) {
+                if (i != INT_SLASH) {
                     _inputPtr = ptr;
                     return i;
                 }
             } else if (i == INT_SPACE || i == INT_TAB) {
                 i = _inputBuffer[ptr++];
                 if (i > INT_SPACE) {
-                    if (i != INT_SLASH && i != INT_HASH) {
+                    if (i != INT_SLASH) {
                         _inputPtr = ptr;
                         return i;
                     }
@@ -1312,14 +1008,14 @@ public class UTF8StreamJsonParser
         if (i == INT_COLON) {
             i = _inputBuffer[ptr++];
             if (i > INT_SPACE) {
-                if (i != INT_SLASH && i != INT_HASH) {
+                if (i != INT_SLASH) {
                     _inputPtr = ptr;
                     return i;
                 }
             } else if (i == INT_SPACE || i == INT_TAB) {
                 i = _inputBuffer[ptr++];
                 if (i > INT_SPACE) {
-                    if (i != INT_SLASH && i != INT_HASH) {
+                    if (i != INT_SLASH) {
                         _inputPtr = ptr;
                         return i;
                     }
@@ -1330,133 +1026,6 @@ public class UTF8StreamJsonParser
         }
         _inputPtr = ptr-1;
         return _skipColon2(false);
-    }
-
-    private final void _isNextTokenNameYes(int i) throws JacksonException
-    {
-        _updateToken(JsonToken.PROPERTY_NAME);
-        _updateLocation();
-
-        switch (i) {
-        case '"':
-            _tokenIncomplete = true;
-            _nextToken = JsonToken.VALUE_STRING;
-            return;
-        case '[':
-            _nextToken = JsonToken.START_ARRAY;
-            return;
-        case '{':
-            _nextToken = JsonToken.START_OBJECT;
-            return;
-        case 't':
-            _matchTrue();
-            _nextToken = JsonToken.VALUE_TRUE;
-            return;
-        case 'f':
-            _matchFalse();
-            _nextToken = JsonToken.VALUE_FALSE;
-            return;
-        case 'n':
-            _matchNull();
-            _nextToken = JsonToken.VALUE_NULL;
-            return;
-        case '-':
-            _nextToken = _parseSignedNumber(true);
-            return;
-        case '+':
-            if (isEnabled(JsonReadFeature.ALLOW_LEADING_PLUS_SIGN_FOR_NUMBERS)) {
-                _nextToken = _parseSignedNumber(false);
-            } else {
-                _nextToken = _handleUnexpectedValue(i);
-            }
-            return;
-        case '.': // [core#611]
-            _nextToken = _parseFloatThatStartsWithPeriod(false, false);
-            return;
-        case '0':
-        case '1':
-        case '2':
-        case '3':
-        case '4':
-        case '5':
-        case '6':
-        case '7':
-        case '8':
-        case '9':
-            _nextToken = _parseUnsignedNumber(i);
-            return;
-        }
-        _nextToken = _handleUnexpectedValue(i);
-    }
-
-    private final boolean _isNextTokenNameMaybe(int i, SerializableString str) throws JacksonException
-    {
-        // // // and this is back to standard nextToken()
-
-        String n = _parseName(i);
-        _streamReadContext.setCurrentName(n);
-        final boolean match = n.equals(str.getValue());
-        _updateToken(JsonToken.PROPERTY_NAME);
-        i = _skipColon();
-        _updateLocation();
-
-        // Ok: we must have a value... what is it? Strings are very common, check first:
-        if (i == INT_QUOTE) {
-            _tokenIncomplete = true;
-            _nextToken = JsonToken.VALUE_STRING;
-            return match;
-        }
-        JsonToken t;
-
-        switch (i) {
-        case '[':
-            t = JsonToken.START_ARRAY;
-            break;
-        case '{':
-            t = JsonToken.START_OBJECT;
-            break;
-        case 't':
-            _matchTrue();
-            t = JsonToken.VALUE_TRUE;
-            break;
-        case 'f':
-            _matchFalse();
-             t = JsonToken.VALUE_FALSE;
-            break;
-        case 'n':
-            _matchNull();
-            t = JsonToken.VALUE_NULL;
-            break;
-        case '-':
-            t = _parseSignedNumber(true);
-            break;
-        case '+':
-            if (isEnabled(JsonReadFeature.ALLOW_LEADING_PLUS_SIGN_FOR_NUMBERS)) {
-                t = _parseSignedNumber(false);
-            } else {
-                t = _handleUnexpectedValue(i);
-            }
-            break;
-        case '.': // [core#611]
-            t = _parseFloatThatStartsWithPeriod(false, false);
-            break;
-        case '0':
-        case '1':
-        case '2':
-        case '3':
-        case '4':
-        case '5':
-        case '6':
-        case '7':
-        case '8':
-        case '9':
-            t = _parseUnsignedNumber(i);
-            break;
-        default:
-            t = _handleUnexpectedValue(i);
-        }
-        _nextToken = t;
-        return match;
     }
 
     protected final int _matchName(PropertyNameMatcher matcher, int i) throws JacksonException
@@ -1697,191 +1266,34 @@ public class UTF8StreamJsonParser
     /**********************************************************************
      */
 
-    @Override
-    public String nextStringValue() throws JacksonException
-    {
-        // two distinct cases; either got name and we know next type, or 'other'
-        if (_currToken == JsonToken.PROPERTY_NAME) { // mostly copied from '_nextAfterName'
-            _nameCopied = false;
-            JsonToken t = _nextToken;
-            _nextToken = null;
-            _updateToken(t);
-            if (t == JsonToken.VALUE_STRING) {
-                if (_tokenIncomplete) {
-                    _tokenIncomplete = false;
-                    return _finishAndReturnString();
-                }
-                return _textBuffer.contentsAsString();
-            }
-            if (t == JsonToken.START_ARRAY) {
-                createChildArrayContext(_tokenInputRow, _tokenInputCol);
-            } else if (t == JsonToken.START_OBJECT) {
-                createChildObjectContext(_tokenInputRow, _tokenInputCol);
-            }
-            return null;
-        }
-        // !!! TODO: optimize this case as well
-        return (nextToken() == JsonToken.VALUE_STRING) ? getString() : null;
-    }
-
-    @Override
-    public int nextIntValue(int defaultValue) throws JacksonException
-    {
-        // two distinct cases; either got name and we know next type, or 'other'
-        if (_currToken == JsonToken.PROPERTY_NAME) { // mostly copied from '_nextAfterName'
-            _nameCopied = false;
-            JsonToken t = _nextToken;
-            _nextToken = null;
-            _updateToken(t);
-            if (t == JsonToken.VALUE_NUMBER_INT) {
-                return getIntValue();
-            }
-            if (t == JsonToken.START_ARRAY) {
-                createChildArrayContext(_tokenInputRow, _tokenInputCol);
-            } else if (t == JsonToken.START_OBJECT) {
-                createChildObjectContext(_tokenInputRow, _tokenInputCol);
-            }
-            return defaultValue;
-        }
-        // !!! TODO: optimize this case as well
-        return (nextToken() == JsonToken.VALUE_NUMBER_INT) ? getIntValue() : defaultValue;
-    }
-
-    @Override
-    public long nextLongValue(long defaultValue) throws JacksonException
-    {
-        // two distinct cases; either got name and we know next type, or 'other'
-        if (_currToken == JsonToken.PROPERTY_NAME) { // mostly copied from '_nextAfterName'
-            _nameCopied = false;
-            JsonToken t = _nextToken;
-            _nextToken = null;
-            _updateToken(t);
-            if (t == JsonToken.VALUE_NUMBER_INT) {
-                return getLongValue();
-            }
-            if (t == JsonToken.START_ARRAY) {
-                createChildArrayContext(_tokenInputRow, _tokenInputCol);
-            } else if (t == JsonToken.START_OBJECT) {
-                createChildObjectContext(_tokenInputRow, _tokenInputCol);
-            }
-            return defaultValue;
-        }
-        // !!! TODO: optimize this case as well
-        return (nextToken() == JsonToken.VALUE_NUMBER_INT) ? getLongValue() : defaultValue;
-    }
-
-    @Override
-    public Boolean nextBooleanValue() throws JacksonException
-    {
-        // two distinct cases; either got name and we know next type, or 'other'
-        if (_currToken == JsonToken.PROPERTY_NAME) { // mostly copied from '_nextAfterName'
-            _nameCopied = false;
-            JsonToken t = _nextToken;
-            _nextToken = null;
-            _updateToken(t);
-            if (t == JsonToken.VALUE_TRUE) {
-                return Boolean.TRUE;
-            }
-            if (t == JsonToken.VALUE_FALSE) {
-                return Boolean.FALSE;
-            }
-            if (t == JsonToken.START_ARRAY) {
-                createChildArrayContext(_tokenInputRow, _tokenInputCol);
-            } else if (t == JsonToken.START_OBJECT) {
-                createChildObjectContext(_tokenInputRow, _tokenInputCol);
-            }
-            return null;
-        }
-
-        JsonToken t = nextToken();
-        if (t == JsonToken.VALUE_TRUE) {
-            return Boolean.TRUE;
-        }
-        if (t == JsonToken.VALUE_FALSE) {
-            return Boolean.FALSE;
-        }
-        return null;
-    }
-
     /*
     /**********************************************************************
     /* Internal methods, number parsing
     /**********************************************************************
      */
 
-    protected final JsonToken _parseFloatThatStartsWithPeriod(final boolean neg,
-            final boolean hasSign)
-        throws JacksonException
+    protected JsonToken _parseUnsignedNumber(int c) throws JacksonException
     {
-        // [core#611]: allow optionally leading decimal point
-        if (!isEnabled(JsonReadFeature.ALLOW_LEADING_DECIMAL_POINT_FOR_NUMBERS)) {
-            return _handleUnexpectedValue(INT_PERIOD);
-        }
         final char[] outBuf = _textBuffer.emptyAndGetCurrentSegment();
-        int outPtr = 0;
-        // [core#784]: Include sign character ('+' or '-') in textual representation
-        if (hasSign) {
-            outBuf[outPtr++] = neg ? '-' : '+';
-        }
-        return _parseFloat(outBuf, outPtr, INT_PERIOD, neg, 0);
+        outBuf[0] = (char) c;
+        return _parseInteger(outBuf, 1, false, c == INT_0);
     }
 
     /**
-     * Initial parsing method for number values. It needs to be able
-     * to parse enough input to be able to determine whether the
-     * value is to be considered a simple integer value, or a more
-     * generic decimal value: latter of which needs to be expressed
-     * as a floating point number. The basic rule is that if the number
-     * has no fractional or exponential part, it is an integer; otherwise
-     * a floating point number.
-     *<p>
-     * Because much of input has to be processed in any case, no partial
-     * parsing is done: all input text will be stored for further
-     * processing. However, actual numeric value conversion will be
-     * deferred, since it is usually the most complicated and costliest
-     * part of processing.
+     * Reads the digits after the first one.
      *
-     * @param c The first non-null digit character of the number to parse
-     *
-     * @return Type of token decoded, usually {@link JsonToken#VALUE_NUMBER_INT}
-     *    or {@link JsonToken#VALUE_NUMBER_FLOAT}
-     *
-     * @throws JacksonIOException for low-level read issues
-     * @throws StreamReadException for decoding problems
+     * @param zero Whether the first digit is zero, so there can be no others
      */
-    protected JsonToken _parseUnsignedNumber(int c) throws JacksonException
+    private final JsonToken _parseInteger(char[] outBuf, int outPtr, boolean negative, boolean zero)
+        throws JacksonException
     {
-        char[] outBuf = _textBuffer.emptyAndGetCurrentSegment();
-        // One special case: if first char is 0, must not be followed by a digit
-        if (c == INT_0) {
-            // [core#707] JSON5 hexadecimal literal ('0x' / '0X')?
-            // Must be checked BEFORE _verifyNoLeadingZeroes(): leading zeros in
-            // hex digits are valid regardless of ALLOW_LEADING_ZEROS_FOR_NUMBERS.
-            if (_inputPtr < _inputEnd || _loadMore()) {
-                int peek = _inputBuffer[_inputPtr] & 0xFF;
-                if (peek == 'x' || peek == 'X') {
-                    ++_inputPtr;
-                    _checkHexNumbersAllowed(peek);
-                    return _finishHexNumber(false, outBuf, 0, peek);
-                }
-            }
-            c = _verifyNoLeadingZeroes();
-        }
-        // Ok: we can first just add digit we saw first:
-        outBuf[0] = (char) c;
         int intLen = 1;
-        int outPtr = 1;
-        // And then figure out how far we can read without further checks
-        // for either input or output
-        final int end = Math.min(_inputEnd, _inputPtr + outBuf.length - 1); // 1 == outPtr
-        // With this, we have a nice and tight loop.
-        // 16-Oct-2026, pjfanning: unlike other scan loops, this one deliberately keeps
-        //   using `_inputPtr`: with a local pointer C2 treats it as a counted loop and
-        //   unrolls it, which helps long numbers but made typical short ints 6-12% slower
-        //   on JDK 25 (same in _parseSignedNumber())
+        int c;
+        // First: handle the part contained in both the input and output buffers
+        final int end = Math.min(_inputEnd, _inputPtr + outBuf.length - outPtr);
         while (true) {
             if (_inputPtr >= end) { // split across boundary, offline
-                return _parseNumber2(outBuf, outPtr, false, intLen);
+                return _parseNumber2(outBuf, outPtr, negative, intLen, zero);
             }
             c = _inputBuffer[_inputPtr++] & 0xFF;
             if (c < INT_0 || c > INT_9) {
@@ -1890,106 +1302,54 @@ public class UTF8StreamJsonParser
             ++intLen;
             outBuf[outPtr++] = (char) c;
         }
-        if (c == INT_PERIOD || (c | 0x20) == INT_e) { // ~ '.eE'
-            return _parseFloat(outBuf, outPtr, c, false, intLen);
-        }
-        --_inputPtr; // to push back trailing char (comma etc)
-        _textBuffer.setCurrentLength(outPtr);
-        // As per #105, need separating space between root values; check here
-        if (_streamReadContext.inRoot()) {
-            _verifyRootSpace(c);
-        }
-        // And there we have it!
-        return resetInt(false, intLen);
+        return _finishInteger(outBuf, outPtr, c, negative, intLen, zero);
     }
 
-    private final JsonToken _parseSignedNumber(boolean negative) throws JacksonException
+    /** The character {@code c} after the digits has been read. */
+    private final JsonToken _finishInteger(char[] outBuf, int outPtr, int c,
+            boolean negative, int intLen, boolean zero) throws JacksonException
     {
-        char[] outBuf = _textBuffer.emptyAndGetCurrentSegment();
-        int outPtr = 0;
-
-        // [core#784]: Include sign character ('+' or '-') in textual representation
-        outBuf[outPtr++] = negative ? '-' : '+';
-        // Must have something after sign too
-        if (_inputPtr >= _inputEnd) {
-            _loadMoreGuaranteed();
-        }
-        int c = _inputBuffer[_inputPtr++] & 0xFF;
-        // Note: must be followed by a digit
-        if (c <= INT_0) {
-            // One special case: if first char is 0, must not be followed by a digit
-            if (c != INT_0) {
-                if (c == INT_PERIOD) {
-                    return _parseFloatThatStartsWithPeriod(negative, true);
-                }
-                return _handleInvalidNumberStart(c, negative, true);
-            }
-            // [core#707] JSON5 hexadecimal literal ('0x' / '0X') with optional sign?
-            if (_inputPtr < _inputEnd || _loadMore()) {
-                int peek = _inputBuffer[_inputPtr] & 0xFF;
-                if (peek == 'x' || peek == 'X') {
-                    ++_inputPtr;
-                    _checkHexNumbersAllowed(peek);
-                    return _finishHexNumber(negative, outBuf, outPtr, peek);
-                }
-            }
-            c = _verifyNoLeadingZeroes();
-        } else if (c > INT_9) {
-            return _handleInvalidNumberStart(c, negative, true);
-        }
-
-        // Ok: we can first just add digit we saw first:
-        outBuf[outPtr++] = (char) c;
-        int intLen = 1;
-
-        // And then figure out how far we can read without further checks
-        // for either input or output
-        final int end = Math.min(_inputEnd, _inputPtr + outBuf.length - outPtr);
-        // With this, we have a nice and tight loop (keeps `_inputPtr`, see _parseUnsignedNumber()):
-        while (true) {
-            if (_inputPtr >= end) {
-                // Long enough to be split across boundary, so:
-                return _parseNumber2(outBuf, outPtr, negative, intLen);
-            }
-            c = _inputBuffer[_inputPtr++] & 0xFF;
-            if (c < INT_0 || c > INT_9) {
-                break;
-            }
-            ++intLen;
-            outBuf[outPtr++] = (char) c;
-        }
-        if (c == INT_PERIOD || (c | 0x20) == INT_e) { // ~ '.eE'
+        final boolean leadingZero = zero && intLen > 1;
+        if ((c == INT_PERIOD || (c | 0x20) == INT_e) && !leadingZero) { // ~ '.eE'
             return _parseFloat(outBuf, outPtr, c, negative, intLen);
         }
-
         --_inputPtr; // to push back trailing char (comma etc)
         _textBuffer.setCurrentLength(outPtr);
-        // As per #105, need separating space between root values; check here
-        if (_streamReadContext.inRoot()) {
-            _verifyRootSpace(c);
+        if (leadingZero || !FredChars.endsNumber(c)) {
+            return _oddNumber();
         }
-
-        // And there we have it!
         return resetInt(negative, intLen);
     }
 
-    // Method called to handle parsing when input is split across buffer boundary
-    // (or output is longer than segment used to store it)
-    private final JsonToken _parseNumber2(char[] outBuf, int outPtr, boolean negative,
-            int intPartLength) throws JacksonException
+    private final JsonToken _parseNegativeNumber() throws JacksonException
     {
-        // Ok, parse the rest
+        final char[] outBuf = _textBuffer.emptyAndGetCurrentSegment();
+        outBuf[0] = '-';
+        final int c = _peek();
+        if (c < INT_0 || c > INT_9) { // -inf, or an error
+            _textBuffer.setCurrentLength(1);
+            return _oddNumber();
+        }
+        ++_inputPtr;
+        outBuf[1] = (char) c;
+        return _parseInteger(outBuf, 2, true, c == INT_0);
+    }
+
+    /**
+     * Method called to handle parsing when input is split across buffer boundary
+     * (or output is longer than segment used to store it)
+     */
+    private final JsonToken _parseNumber2(char[] outBuf, int outPtr, boolean negative,
+            int intPartLength, boolean zero) throws JacksonException
+    {
         while (true) {
             if (_inputPtr >= _inputEnd && !_loadMore()) {
                 _textBuffer.setCurrentLength(outPtr);
-                return resetInt(negative, intPartLength);
+                return (zero && intPartLength > 1) ? _oddNumber() : resetInt(negative, intPartLength);
             }
-            int c = _inputBuffer[_inputPtr++] & 0xFF;
+            final int c = _inputBuffer[_inputPtr++] & 0xFF;
             if (c > INT_9 || c < INT_0) {
-                if (c == INT_PERIOD || (c | 0x20) == INT_e) { // ~ '.eE'
-                    return _parseFloat(outBuf, outPtr, c, negative, intPartLength);
-                }
-                break;
+                return _finishInteger(outBuf, outPtr, c, negative, intPartLength, zero);
             }
             ++intPartLength;
             if (outPtr >= outBuf.length) {
@@ -1999,112 +1359,6 @@ public class UTF8StreamJsonParser
             }
             outBuf[outPtr++] = (char) c;
         }
-        --_inputPtr; // to push back trailing char (comma etc)
-        _textBuffer.setCurrentLength(outPtr);
-        // As per #105, need separating space between root values; check here
-        if (_streamReadContext.inRoot()) {
-            _verifyRootSpace(_inputBuffer[_inputPtr] & 0xFF);
-        }
-
-        // And there we have it!
-        return resetInt(negative, intPartLength);
-
-    }
-
-    // [core#707] Finish parsing a JSON5 hexadecimal integer literal. On entry the
-    // optional sign (if any) is already in outBuf at indices [0..outPtr-1], and
-    // we have seen '0' followed by 'x'/'X' .
-    // We append '0' then the prefix char then all hex digits.
-    //
-    // @since 3.2
-    private final JsonToken _finishHexNumber(boolean neg, char[] outBuf, int outPtr,
-            int prefixChar)
-        throws JacksonException
-    {
-        // Prepend "0x" prefix
-        if (outPtr >= outBuf.length) {
-            outBuf = _textBuffer.finishCurrentSegment();
-            outPtr = 0;
-        }
-        outBuf[outPtr++] = '0';
-        if (outPtr >= outBuf.length) {
-            outBuf = _textBuffer.finishCurrentSegment();
-            outPtr = 0;
-        }
-        outBuf[outPtr++] = (char) prefixChar;
-
-        int hexLen = 0;
-        int c = 0;
-        boolean eof = false;
-
-        hex_loop:
-        while (true) {
-            if (_inputPtr >= _inputEnd && !_loadMore()) {
-                eof = true;
-                break hex_loop;
-            }
-            c = _inputBuffer[_inputPtr++] & 0xFF;
-            if (CharTypes.charToHex(c) < 0) {
-                break hex_loop;
-            }
-            ++hexLen;
-            if (outPtr >= outBuf.length) {
-                // Validate accumulated length at every segment boundary so that a
-                // pathological hex literal (e.g. millions of digits) is rejected
-                // early rather than after full buffering.
-                _streamReadConstraints.validateIntegerLength(hexLen);
-                outBuf = _textBuffer.finishCurrentSegment();
-                outPtr = 0;
-            }
-            outBuf[outPtr++] = (char) c;
-        }
-
-        if (hexLen == 0) {
-            return _reportUnexpectedNumberChar(c, _hexPrefixNotFollowedMessage((char) prefixChar));
-        }
-
-        if (!eof) {
-            --_inputPtr; // push back the terminating non-hex char
-            if (_streamReadContext.inRoot()) {
-                _verifyRootSpace(c);
-            }
-        }
-        _textBuffer.setCurrentLength(outPtr);
-        return resetIntHex(neg, hexLen);
-    }
-
-    // Method called when we have seen one zero, and want to ensure
-    // it is not followed by another
-    private final int _verifyNoLeadingZeroes() throws JacksonException
-    {
-        // Ok to have plain "0"
-        if (_inputPtr >= _inputEnd && !_loadMore()) {
-            return INT_0;
-        }
-        int ch = _inputBuffer[_inputPtr] & 0xFF;
-        // if not followed by a number (probably '.'); return zero as is, to be included
-        if (ch < INT_0 || ch > INT_9) {
-            return INT_0;
-        }
-        // Optionally may accept leading zeroes:
-        if (!isEnabled(JsonReadFeature.ALLOW_LEADING_ZEROS_FOR_NUMBERS)) {
-            return _reportInvalidNumber("Leading zeroes not allowed");
-        }
-        // if so, just need to skip either all zeroes (if followed by number); or all but one (if non-number)
-        ++_inputPtr; // Leading zero to be skipped
-        if (ch == INT_0) {
-            while (_inputPtr < _inputEnd || _loadMore()) {
-                ch = _inputBuffer[_inputPtr] & 0xFF;
-                if (ch < INT_0 || ch > INT_9) { // followed by non-number; retain one zero
-                    return INT_0;
-                }
-                ++_inputPtr; // skip previous zeroes
-                if (ch != INT_0) { // followed by other number; return
-                    break;
-                }
-            }
-        }
-        return ch;
     }
 
     private final JsonToken _parseFloat(char[] outBuf, int outPtr, int c,
@@ -2142,11 +1396,8 @@ public class UTF8StreamJsonParser
                 }
                 outBuf[outPtr++] = (char) c;
             }
-            // must be followed by sequence of ints, one minimum
-            _verifyFractionDigits(fractLen, integerPartLength, c);
-            // [core#679]: no second decimal point
-            if ((fractLen > 0) && (c == INT_PERIOD)) {
-                _reportUnexpectedNumberChar(c, "Cannot parse number with more than one decimal point");
+            if (fractLen == 0) {
+                return _oddFloat(outPtr, eof);
             }
         }
 
@@ -2193,17 +1444,15 @@ public class UTF8StreamJsonParser
             }
             // must be followed by sequence of ints, one minimum
             if (expLen == 0) {
-                return _reportUnexpectedNumberChar(c, "Exponent indicator not followed by a digit");
+                return _oddFloat(outPtr, false);
             }
         }
 
-        // Ok; unless we hit end-of-input, need to push last char read back
         if (!eof) {
-            --_inputPtr;
-            // As per [core#105], need separating space between root values; check here
-            if (_streamReadContext.inRoot()) {
-                _verifyRootSpace(c);
+            if (!FredChars.endsNumber(c)) {
+                return _oddFloat(outPtr, false);
             }
+            --_inputPtr; // to push back trailing char (comma etc)
         }
         _textBuffer.setCurrentLength(outPtr);
 
@@ -2211,47 +1460,14 @@ public class UTF8StreamJsonParser
         return resetFloat(negative, integerPartLength, fractLen, expLen);
     }
 
-    /**
-     * Method called to ensure that a root-value is followed by a space
-     * token.
-     *<p>
-     * NOTE: caller MUST ensure there is at least one character available;
-     * and that input pointer is AT given char (not past)
-     *
-     * @param ch First character of likely white space to skip
-     *
-     * @throws JacksonIOException for low-level read issues
-     * @throws StreamReadException for decoding problems (invalid white space)
-     */
-    private final void _verifyRootSpace(int ch) throws JacksonException
+    /** A number with separators, or an error; unless at the end of the input, the last character read is not in the buffer. */
+    private final JsonToken _oddFloat(int outPtr, boolean eof) throws JacksonException
     {
-        // caller had pushed it back, before calling; reset
-        ++_inputPtr;
-        switch (ch) {
-        case ' ':
-        case '\t':
-            return;
-        case '\r':
-            // 29-Oct-2022, tatu: [core#834] While issue is only relevant for char-backed
-            //   sources, let's unify handling to keep behavior uniform.
-            // _skipCR();
+        if (!eof) {
             --_inputPtr;
-            return;
-        case '\n':
-            ++_currInputRow;
-            _currInputRowStart = _inputPtr;
-            return;
         }
-
-        if (ch > 0x7F) {
-            // 19-Aug-2026, tatu: [core#1664] Decode multi-byte character for better
-            //   error message; but if input ends mid-sequence, report lead byte as-is
-            //   (content is malformed here regardless of what would follow)
-            try {
-                ch = _decodeCharForError(ch);
-            } catch (UnexpectedEndOfInputException e) { }
-        }
-        _reportMissingRootWS(ch);
+        _textBuffer.setCurrentLength(outPtr);
+        return _oddNumber();
     }
 
     /*
@@ -2260,7 +1476,8 @@ public class UTF8StreamJsonParser
     /**********************************************************************
      */
 
-    protected final String _parseName(int i) throws JacksonException
+    @Override
+    final String _parseKey(int i) throws JacksonException
     {
         if (i != INT_QUOTE) {
             return _handleOddName(i);
@@ -2620,44 +1837,22 @@ public class UTF8StreamJsonParser
         return name;
     }
 
-    /**
-     * Method called when we see non-white space character other
-     * than double quote, when expecting a property name.
-     * In standard mode will just throw an exception; but
-     * in non-standard modes may be able to parse name.
-     *
-     * @param ch First undecoded character of possible "odd name" to decode
-     *
-     * @return Name decoded, if allowed and successful
-     *
-     * @throws JacksonIOException for low-level read issues
-     * @throws StreamReadException for decoding problems (invalid name)
-     */
-    protected String _handleOddName(int ch) throws JacksonException
+    /** Reads a key that is not a JSON string. */
+    private String _handleOddName(int ch) throws JacksonException
     {
-        // First: may allow single quotes
-        if (ch == INT_APOS && isEnabled(JsonReadFeature.ALLOW_SINGLE_QUOTES)) {
-            return _parseAposName();
+        if (ch == '`') {
+            return _rawString();
         }
-        // Allow unquoted names only if feature enabled:
-        if (!isEnabled(JsonReadFeature.ALLOW_UNQUOTED_PROPERTY_NAMES)) {
-            // [core#1728]: pass the decoded code point through; a char cast drops supplementary planes
-            return _reportUnexpectedChar(_decodeCharForError(ch),
-                    "was expecting double-quote to start property name");
+        if (!FredChars.isNameStart(_ascii(ch))) {
+            return _reportUnexpected(ch, "expected a property name");
         }
-        /* Also: note that although we use a different table here,
-         * it does NOT handle UTF-8 decoding. It'll just pass those
-         * high-bit codes as acceptable for later decoding.
-         */
-        final int[] codes = CharTypes.getInputCodeUtf8JsNames();
-        // Also: must start with a valid character...
-        if (codes[ch] != 0) {
-            return _reportUnexpectedChar(ch, "was expecting either valid name character (for unquoted name) or double-quote (for quoted) to start property name");
-        }
+        return _parseBareName(ch);
+    }
 
-        // Ok, now; instead of ultra-optimizing parsing here (as with regular
-        // JSON names), let's just use the generic "slow" variant.
-        // Can measure its impact later on if need be.
+    @Override
+    String _parseBareName(int ch) throws JacksonException
+    {
+        final int[] codes = _icNames;
         int[] quads = _quadBuffer;
         int qlen = 0;
         int currQuad = 0;
@@ -2678,7 +1873,7 @@ public class UTF8StreamJsonParser
             }
             if (_inputPtr >= _inputEnd) {
                 if (!_loadMore()) {
-                    return _reportInvalidEOF(" in property name", JsonToken.PROPERTY_NAME);
+                    break; // the name of a nullary tag may end the document
                 }
             }
             ch = _inputBuffer[_inputPtr] & 0xFF;
@@ -2697,129 +1892,6 @@ public class UTF8StreamJsonParser
             quads[qlen++] = _padLastQuad(currQuad, currQuadBytes);
         }
         return _findOrAddUnquotedUTF8Name(_symbols, quads, qlen, currQuadBytes);
-    }
-
-    // Parsing to support apostrope-quoted names. Plenty of duplicated code;
-    // main reason being to try to avoid slowing down fast path
-    // for valid JSON -- more alternatives, more code, generally
-    // bit slower execution.
-    protected String _parseAposName() throws JacksonException
-    {
-        if (_inputPtr >= _inputEnd) {
-            if (!_loadMore()) {
-                return _reportInvalidEOF(": was expecting closing '\'' for property name", JsonToken.PROPERTY_NAME);
-            }
-        }
-        int ch = _inputBuffer[_inputPtr++] & 0xFF;
-        if (ch == INT_APOS) { // special case, ''
-            return "";
-        }
-        int[] quads = _quadBuffer;
-        int qlen = 0;
-        int currQuad = 0;
-        int currQuadBytes = 0;
-
-        // Copied from parseEscapedName, with minor mods:
-
-        final int[] codes = _icLatin1;
-
-        while (true) {
-            if (ch == INT_APOS) {
-                break;
-            }
-            // additional check to skip handling of double-quotes
-            if ((codes[ch] != 0) && (ch != INT_QUOTE)) {
-                if (ch != '\\') {
-                    // Unquoted white space?
-                    // As per [JACKSON-208], call can now return:
-                    _throwUnquotedSpace(ch, "name");
-                } else {
-                    // Nope, escape sequence
-                    ch = _decodeEscaped();
-                }
-                // [jackson-core#1541]: Handle JSON-escaped surrogate pairs in field names
-                if (ch >= 0xD800 && ch <= 0xDBFF) { // high surrogate
-                    if (_inputPtr >= _inputEnd) {
-                        if (!_loadMore()) {
-                            return _reportInvalidEOF(" in property name", JsonToken.PROPERTY_NAME);
-                        }
-                    }
-                    if (_inputBuffer[_inputPtr] != INT_BACKSLASH) {
-                        _reportError("Broken surrogate pair in property name: expected '\\' to start low surrogate, got 0x"
-                                + Integer.toHexString(_inputBuffer[_inputPtr] & 0xFF));
-                    }
-                    ++_inputPtr;
-                    int lo = _decodeEscaped();
-                    ch = _decodeSurrogate(ch, lo);
-                } else if (ch >= 0xDC00 && ch <= 0xDFFF) { // lone low surrogate
-                    _reportUnexpectedLowSurrogate(ch);
-                }
-                // as per main code, inefficient but will have to do
-                if (ch > 127) {
-                    // 09-Oct-2026, tatu: [core#1744] UTF-8 encode all but the last byte here
-                    //   (last byte gets output below)
-                    int b, shift;
-                    if (ch < 0x800) { // 2 bytes
-                        b = 0xc0 | (ch >> 6);
-                        shift = 0;
-                    } else if (ch < 0x10000) { // 3 bytes
-                        b = 0xe0 | (ch >> 12);
-                        shift = 6;
-                    } else { // 4 bytes (supplementary character)
-                        b = 0xf0 | (ch >> 18);
-                        shift = 12;
-                    }
-                    while (true) {
-                        if (currQuadBytes >= 4) {
-                            if (qlen >= quads.length) {
-                                _quadBuffer = quads = _growNameDecodeBuffer(quads, quads.length);
-                            }
-                            quads[qlen++] = currQuad;
-                            currQuad = 0;
-                            currQuadBytes = 0;
-                        }
-                        currQuad = (currQuad << 8) | b;
-                        ++currQuadBytes;
-                        if (shift == 0) {
-                            break;
-                        }
-                        b = 0x80 | ((ch >> shift) & 0x3f);
-                        shift -= 6;
-                    }
-                    ch = 0x80 | (ch & 0x3f);
-                }
-            }
-            // Ok, we have one more byte to add at any rate:
-            if (currQuadBytes < 4) {
-                ++currQuadBytes;
-                currQuad = (currQuad << 8) | ch;
-            } else {
-                if (qlen >= quads.length) {
-                    _quadBuffer = quads = _growNameDecodeBuffer(quads, quads.length);
-                }
-                quads[qlen++] = currQuad;
-                currQuad = ch;
-                currQuadBytes = 1;
-            }
-            if (_inputPtr >= _inputEnd) {
-                if (!_loadMore()) {
-                    return _reportInvalidEOF(" in property name", JsonToken.PROPERTY_NAME);
-                }
-            }
-            ch = _inputBuffer[_inputPtr++] & 0xFF;
-        }
-
-        if (currQuadBytes > 0) {
-            if (qlen >= quads.length) {
-                _quadBuffer = quads = _growNameDecodeBuffer(quads, quads.length);
-            }
-            quads[qlen++] = _padLastQuad(currQuad, currQuadBytes);
-        }
-        String name = _symbols.findName(quads, qlen);
-        if (name == null) {
-            name = _decodeAndAddUTF8Name(_symbols, quads, qlen, currQuadBytes);
-        }
-        return name;
     }
 
     /*
@@ -3208,174 +2280,44 @@ public class UTF8StreamJsonParser
         return totalLen;
     }
 
-    /**
-     * Method for handling cases where first non-space character
-     * of an expected value token is not legal for standard JSON content.
-     *
-     * @param c First undecoded character of possible "odd value" to decode
-     *
-     * @return Type of value decoded, if allowed and successful
-     *
-     * @throws JacksonIOException for low-level read issues
-     * @throws StreamReadException for decoding problems
-     */
-    protected JsonToken _handleUnexpectedValue(int c) throws JacksonException
+    @Override
+    <T> T _reportUnexpected(int c, String expected) throws JacksonException
     {
-        // Most likely an error, unless we are to allow single-quote-strings
-        switch (c) {
-        /* This check proceeds only if `Feature.ALLOW_MISSING_VALUES` is enabled;
-         * it is for missing values. In case of missing values in an array the next token
-         * will be either ',' or ']'. This case, decrements the already incremented _inputPtr
-         * in the buffer in case of comma (`,`) so that the existing flow goes back to checking
-         * the next token which will be comma again and  it parsing continues.
-         * Also the case returns NULL as current token in case of ',' or ']'.
-         */
-        case ']':
-            if (!_streamReadContext.inArray()) {
-                break;
-            }
-            // fall through
-        case ',':
-            // 28-Mar-2016: [core#116]: If Feature.ALLOW_MISSING_VALUES is enabled
-            //   we may allow "missing values", that is, encountering a trailing
-            //   comma or closing marker where value would be expected
-            // 11-May-2020, tatu: [core#616] No commas in root level
-            if (!_streamReadContext.inRoot()) {
-                if ((_formatReadFeatures & FEAT_MASK_ALLOW_MISSING) != 0) {
-                    --_inputPtr;
-                    return JsonToken.VALUE_NULL;
-                }
-            }
-            // fall through
-        case '}':
-            // Error: neither is valid at this point; valid closers have
-            // been handled earlier
-            _reportUnexpectedChar(c, "expected a value");
-        case '\'':
-            if (isEnabled(JsonReadFeature.ALLOW_SINGLE_QUOTES)) {
-                return _handleApos();
-            }
-            break;
-        case 'N':
-            _matchToken("NaN", 1);
-            if (isEnabled(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS)) {
-                return resetAsNaN("NaN", Double.NaN);
-            }
-            _reportError("Non-standard token 'NaN': enable `JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS` to allow");
-            break;
-        case 'I':
-            _matchToken("Infinity", 1);
-            if (isEnabled(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS)) {
-                return resetAsNaN("Infinity", Double.POSITIVE_INFINITY);
-            }
-            _reportError("Non-standard token 'Infinity': enable `JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS` to allow");
-            break;
-        case '+': // note: '-' is taken as number
-            if (_inputPtr >= _inputEnd) {
-                if (!_loadMore()) {
-                    _reportInvalidEOFInValue(JsonToken.VALUE_NUMBER_INT);
-                }
-            }
-            return _handleInvalidNumberStart(_inputBuffer[_inputPtr++] & 0xFF, false, true);
-        }
-        // [core#77] Try to decode most likely token
-        if (c > 0x7F) { // multi-byte UTF-8 char: decode first (consumes rest of its bytes)
-            c = _decodeCharForError(c);
-        }
-        if (Character.isJavaIdentifierStart(c)) {
-            // [core#1728]: keep full code point (no char cast)
-            _reportInvalidToken(new String(Character.toChars(c)), _validJsonTokenList());
-        }
-        // but if it doesn't look like a token:
-        _reportUnexpectedChar(c, "expected a valid value "+_validJsonValueList());
-        return null;
+        return _reportUnexpectedChar((c > 0x7F) ? _decodeCharForError(c) : c, expected);
     }
 
-    protected JsonToken _handleApos() throws JacksonException
+    @Override
+    int _ascii(int c) {
+        return (c > 0x7F) ? 0x100 : c;
+    }
+
+    @Override
+    int _peek() throws JacksonException
     {
-        int c = 0;
-        // Otherwise almost verbatim copy of _finishString()
-        int outPtr = 0;
-        char[] outBuf = _textBuffer.emptyAndGetCurrentSegment();
+        return (_inputPtr < _inputEnd || _loadMore()) ? _inputBuffer[_inputPtr] & 0xFF : -1;
+    }
 
-        // Here we do want to do full decoding, hence:
-        final int[] codes = _icUTF8;
-        final byte[] inputBuffer = _inputBuffer;
-
-        main_loop:
-        while (true) {
-            // Then the tight ascii non-funny-char loop:
-            ascii_loop:
-            while (true) {
-                if (_inputPtr >= _inputEnd) {
-                    _loadMoreGuaranteed();
-                }
-                if (outPtr >= outBuf.length) {
-                    outBuf = _textBuffer.finishCurrentSegment();
-                    outPtr = 0;
-                }
-                int max = _inputEnd;
-                {
-                    final int max2 =
-                        InternalJacksonUtil.addOverflowSafe(_inputPtr, outBuf.length - outPtr);
-                    if (max2 < max) {
-                        max = max2;
-                    }
-                }
-                while (_inputPtr < max) {
-                    c = inputBuffer[_inputPtr++] & 0xFF;
-                    if (c == INT_APOS) {
-                        break main_loop;
-                    }
-                    if ((codes[c] != 0)
-                        // 13-Oct-2021, tatu: [core#721] Alas, regular quote is included as
-                        //    special, need to ignore here
-                            && (c != INT_QUOTE)) {
-                        break ascii_loop;
-                    }
-                    outBuf[outPtr++] = (char) c;
-                }
-            }
-
-            switch (codes[c]) {
-            case 1: // backslash
-                c = _decodeEscaped();
-                break;
-            case 2: // 2-byte UTF
-                c = _decodeUtf8_2(c);
-                break;
-            case 3: // 3-byte UTF
-                if ((_inputEnd - _inputPtr) >= 2) {
-                    c = _decodeUtf8_3fast(c);
-                } else {
-                    c = _decodeUtf8_3(c);
-                }
-                break;
-            case 4: // 4-byte UTF
-                c = _decodeUtf8_4(c);
-                // Let's add first part right away:
-                outBuf[outPtr++] = (char) (0xD800 | (c >> 10));
-                if (outPtr >= outBuf.length) {
-                    outBuf = _textBuffer.finishCurrentSegment();
-                    outPtr = 0;
-                }
-                c = 0xDC00 | (c & 0x3FF);
-                // And let the other char output down below
-                break;
-            default:
-                _handleInvalidStringChar(c);
-            }
-            // Need more room?
-            if (outPtr >= outBuf.length) {
-                outBuf = _textBuffer.finishCurrentSegment();
-                outPtr = 0;
-            }
-            // Ok, let's add char to output:
-            outBuf[outPtr++] = (char) c;
+    @Override
+    int _nextChar() throws JacksonException
+    {
+        if (_inputPtr >= _inputEnd && !_loadMore()) {
+            return -1;
         }
-        _textBuffer.setCurrentLength(outPtr);
-
-        return JsonToken.VALUE_STRING;
+        final int c = _inputBuffer[_inputPtr++] & 0xFF;
+        if (c < 0x80) {
+            return c;
+        }
+        final int needed = _utf8ContinuationCount(c);
+        if (needed < 0) {
+            return _reportInvalidInitial(c);
+        }
+        final int ch = _decodeMultiByteChar(c, needed);
+        if (needed == 2) {
+            _verifyUTF8CodePoint3(ch, _inputPtr);
+        } else if (needed == 3) {
+            _verifyUTF8CodePoint4(ch, _inputPtr);
+        }
+        return ch;
     }
 
     /*
@@ -3384,165 +2326,41 @@ public class UTF8StreamJsonParser
     /**********************************************************************
      */
 
-    // Method called if expected numeric value (due to leading sign) does not
-    // look like a number
-    protected JsonToken _handleInvalidNumberStart(int ch, final boolean neg) throws JacksonException
+    /** Whether the keyword and a delimiter are in the buffer; if not, nothing is read. */
+    private final boolean _matchTrue()
     {
-        return _handleInvalidNumberStart(ch, neg, false);
+        final int ptr = _inputPtr;
+        final byte[] buf = _inputBuffer;
+        if ((ptr + 3) < _inputEnd && buf[ptr] == 'r' && buf[ptr + 1] == 'u' && buf[ptr + 2] == 'e'
+                && FredChars.isDelimiter(buf[ptr + 3] & 0xFF)) {
+            _inputPtr = ptr + 3;
+            return true;
+        }
+        return false;
     }
 
-    protected JsonToken _handleInvalidNumberStart(int ch, final boolean neg, final boolean hasSign) throws JacksonException
+    private final boolean _matchFalse()
     {
-        while (ch == 'I') {
-            if (_inputPtr >= _inputEnd) {
-                if (!_loadMore()) {
-                    _reportInvalidEOFInValue(JsonToken.VALUE_NUMBER_FLOAT); // possibly?
-                }
-            }
-            ch = _inputBuffer[_inputPtr++];
-            String match;
-            if (ch == 'N') {
-                match = neg ? "-INF" :"+INF";
-            } else if (ch == 'n') {
-                match = neg ? "-Infinity" :"+Infinity";
-            } else {
-                break;
-            }
-            _matchToken(match, 3);
-            if (isEnabled(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS)) {
-                return resetAsNaN(match, neg ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY);
-            }
-            return _reportError("Non-standard token '%s': enable `JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS` to allow",
-                    match);
+        final int ptr = _inputPtr;
+        final byte[] buf = _inputBuffer;
+        if ((ptr + 4) < _inputEnd && buf[ptr] == 'a' && buf[ptr + 1] == 'l' && buf[ptr + 2] == 's' && buf[ptr + 3] == 'e'
+                && FredChars.isDelimiter(buf[ptr + 4] & 0xFF)) {
+            _inputPtr = ptr + 4;
+            return true;
         }
-        if (!isEnabled(JsonReadFeature.ALLOW_LEADING_PLUS_SIGN_FOR_NUMBERS) && hasSign && !neg) {
-            _reportLeadingPlusSignNotAllowed();
-        }
-        final String message = neg ?
-                "expected digit (0-9) to follow minus sign, for valid numeric value" :
-                "expected digit (0-9) for valid numeric value";
-        return _reportUnexpectedNumberChar(ch, message);
+        return false;
     }
 
-    // NOTE: first character already decoded
-    protected final void _matchTrue() throws JacksonException
+    private final boolean _matchNull()
     {
-        int ptr = _inputPtr;
-        if ((ptr + 3) < _inputEnd) {
-            byte[] buf = _inputBuffer;
-            if ((buf[ptr++] == 'r')
-                   && (buf[ptr++] == 'u')
-                   && (buf[ptr++] == 'e')) {
-                int ch = buf[ptr] & 0xFF;
-                if (ch < INT_0 || (ch | 0x20) == INT_RCURLY) { //  < '0' || ~ '}]' expected/allowed chars
-                    _inputPtr = ptr;
-                    return;
-                }
-            }
+        final int ptr = _inputPtr;
+        final byte[] buf = _inputBuffer;
+        if ((ptr + 3) < _inputEnd && buf[ptr] == 'u' && buf[ptr + 1] == 'l' && buf[ptr + 2] == 'l'
+                && FredChars.isDelimiter(buf[ptr + 3] & 0xFF)) {
+            _inputPtr = ptr + 3;
+            return true;
         }
-        _matchToken2("true", 1);
-    }
-
-    protected final void _matchFalse() throws JacksonException
-    {
-        int ptr = _inputPtr;
-        if ((ptr + 4) < _inputEnd) {
-            byte[] buf = _inputBuffer;
-            if ((buf[ptr++] == 'a')
-                   && (buf[ptr++] == 'l')
-                   && (buf[ptr++] == 's')
-                   && (buf[ptr++] == 'e')) {
-                int ch = buf[ptr] & 0xFF;
-                if (ch < INT_0 || (ch | 0x20) == INT_RCURLY) { //  < '0' || ~ '}]' expected/allowed chars
-                    _inputPtr = ptr;
-                    return;
-                }
-            }
-        }
-        _matchToken2("false", 1);
-    }
-
-    protected final void _matchNull() throws JacksonException
-    {
-        int ptr = _inputPtr;
-        if ((ptr + 3) < _inputEnd) {
-            byte[] buf = _inputBuffer;
-            if ((buf[ptr++] == 'u')
-                   && (buf[ptr++] == 'l')
-                   && (buf[ptr++] == 'l')) {
-                int ch = buf[ptr] & 0xFF;
-                if (ch < INT_0 || (ch | 0x20) == INT_RCURLY) { //  < '0' || ~ '}]' expected/allowed chars
-                    _inputPtr = ptr;
-                    return;
-                }
-            }
-        }
-        _matchToken2("null", 1);
-    }
-
-    protected final void _matchToken(String matchStr, int i) throws JacksonException
-    {
-        final int len = matchStr.length();
-        if ((_inputPtr + len) >= _inputEnd) {
-            _matchToken2(matchStr, i);
-            return;
-        }
-        do {
-            if (_inputBuffer[_inputPtr] != matchStr.charAt(i)) {
-                _reportInvalidToken(matchStr.substring(0, i));
-            }
-            ++_inputPtr;
-        } while (++i < len);
-
-        int ch = _inputBuffer[_inputPtr] & 0xFF;
-        if (ch >= '0' && ch != ']' && ch != '}') { // expected/allowed chars
-            _checkMatchEnd(matchStr, i, ch);
-        }
-    }
-
-    private final void _matchToken2(String matchStr, int i) throws JacksonException
-    {
-        final int len = matchStr.length();
-        do {
-            if (((_inputPtr >= _inputEnd) && !_loadMore())
-                ||  (_inputBuffer[_inputPtr] != matchStr.charAt(i))) {
-                _reportInvalidToken(matchStr.substring(0, i));
-            }
-            ++_inputPtr;
-        } while (++i < len);
-
-        // but let's also ensure we either get EOF, or non-alphanum char...
-        if (_inputPtr >= _inputEnd && !_loadMore()) {
-            return;
-        }
-        int ch = _inputBuffer[_inputPtr] & 0xFF;
-        if (ch >= '0' && ch != ']' && ch != '}') { // expected/allowed chars
-            _checkMatchEnd(matchStr, i, ch);
-        }
-    }
-
-    private final void _checkMatchEnd(String matchStr, int i, int ch) throws JacksonException {
-        // but actually only alphanums are problematic
-        if (ch < 0x80) { // single-byte char: can check without consuming it
-            if (Character.isJavaIdentifierPart((char) ch)) {
-                _reportInvalidToken(matchStr.substring(0, i));
-            }
-            return;
-        }
-        // Multi-byte char: must consume lead byte (decoding consumes the rest)
-        final int ptr = _inputPtr++;
-        final long processed = _currInputProcessed;
-        // [core#1728]: keep full code point (no char cast)
-        final int c = _decodeCharForError(ch);
-        if (Character.isJavaIdentifierPart(c)) {
-            _reportInvalidToken(matchStr.substring(0, i) + new String(Character.toChars(c)));
-        }
-        // Not part of token: rewind so regular handling reports it -- unless
-        // buffer was reloaded during decoding, in which case must report here
-        if (_currInputProcessed != processed) {
-            _reportUnexpectedChar(c, "expected white space, comma or end marker after token '"+matchStr+"'");
-        }
-        _inputPtr = ptr;
+        return false;
     }
 
     /*
@@ -3551,12 +2369,13 @@ public class UTF8StreamJsonParser
     /**********************************************************************
      */
 
-    private final int _skipWS() throws JacksonException
+    @Override
+    final int _skipWS() throws JacksonException
     {
         while (_inputPtr < _inputEnd) {
             int i = _inputBuffer[_inputPtr++] & 0xFF;
             if (i > INT_SPACE) {
-                if (i == INT_SLASH || i == INT_HASH) {
+                if (i == INT_SLASH) {
                     --_inputPtr;
                     return _skipWS2();
                 }
@@ -3585,11 +2404,6 @@ public class UTF8StreamJsonParser
                     _skipComment();
                     continue;
                 }
-                if (i == INT_HASH) {
-                    if (_skipYAMLComment()) {
-                        continue;
-                    }
-                }
                 return i;
             }
             if (i != INT_SPACE) {
@@ -3606,7 +2420,8 @@ public class UTF8StreamJsonParser
         throw _constructReadException("Unexpected end-of-input within/between "+_streamReadContext.typeDesc()+" entries");
     }
 
-    private final int _skipWSOrEnd() throws JacksonException
+    @Override
+    final int _skipWSOrEnd() throws JacksonException
     {
         // Let's handle first character separately since it is likely that
         // it is either non-whitespace; or we have longer run of white space
@@ -3617,7 +2432,7 @@ public class UTF8StreamJsonParser
         }
         int i = _inputBuffer[_inputPtr++] & 0xFF;
         if (i > INT_SPACE) {
-            if (i == INT_SLASH || i == INT_HASH) {
+            if (i == INT_SLASH) {
                 --_inputPtr;
                 return _skipWSOrEnd2();
             }
@@ -3629,7 +2444,7 @@ public class UTF8StreamJsonParser
                 _currInputRowStart = _inputPtr;
             } else if (i == INT_CR) {
                 _skipCR();
-            } else if (i != INT_TAB  && !_isAllowedCtrlCharRS(i)) {
+            } else if (i != INT_TAB) {
                 _reportInvalidSpace(i);
             }
         }
@@ -3637,7 +2452,7 @@ public class UTF8StreamJsonParser
         while (_inputPtr < _inputEnd) {
             i = _inputBuffer[_inputPtr++] & 0xFF;
             if (i > INT_SPACE) {
-                if (i == INT_SLASH || i == INT_HASH) {
+                if (i == INT_SLASH) {
                     --_inputPtr;
                     return _skipWSOrEnd2();
                 }
@@ -3649,7 +2464,7 @@ public class UTF8StreamJsonParser
                     _currInputRowStart = _inputPtr;
                 } else if (i == INT_CR) {
                     _skipCR();
-                } else if (i != INT_TAB && !_isAllowedCtrlCharRS(i)) {
+                } else if (i != INT_TAB) {
                     _reportInvalidSpace(i);
                 }
             }
@@ -3665,11 +2480,6 @@ public class UTF8StreamJsonParser
                 if (i == INT_SLASH) {
                     _skipComment();
                     continue;
-                }
-                if (i == INT_HASH) {
-                    if (_skipYAMLComment()) {
-                        continue;
-                    }
                 }
                 return i;
             } else if (i != INT_SPACE) {
@@ -3697,7 +2507,7 @@ public class UTF8StreamJsonParser
         if (i == INT_COLON) { // common case, no leading space
             i = _inputBuffer[++_inputPtr];
             if (i > INT_SPACE) { // nor trailing
-                if (i == INT_SLASH || i == INT_HASH) {
+                if (i == INT_SLASH) {
                     return _skipColon2(true);
                 }
                 ++_inputPtr;
@@ -3706,7 +2516,7 @@ public class UTF8StreamJsonParser
             if (i == INT_SPACE || i == INT_TAB) {
                 i = _inputBuffer[++_inputPtr];
                 if (i > INT_SPACE) {
-                    if (i == INT_SLASH || i == INT_HASH) {
+                    if (i == INT_SLASH) {
                         return _skipColon2(true);
                     }
                     ++_inputPtr;
@@ -3721,7 +2531,7 @@ public class UTF8StreamJsonParser
         if (i == INT_COLON) {
             i = _inputBuffer[++_inputPtr];
             if (i > INT_SPACE) {
-                if (i == INT_SLASH || i == INT_HASH) {
+                if (i == INT_SLASH) {
                     return _skipColon2(true);
                 }
                 ++_inputPtr;
@@ -3730,7 +2540,7 @@ public class UTF8StreamJsonParser
             if (i == INT_SPACE || i == INT_TAB) {
                 i = _inputBuffer[++_inputPtr];
                 if (i > INT_SPACE) {
-                    if (i == INT_SLASH || i == INT_HASH) {
+                    if (i == INT_SLASH) {
                         return _skipColon2(true);
                     }
                     ++_inputPtr;
@@ -3751,11 +2561,6 @@ public class UTF8StreamJsonParser
                 if (i == INT_SLASH) {
                     _skipComment();
                     continue;
-                }
-                if (i == INT_HASH) {
-                    if (_skipYAMLComment()) {
-                        continue;
-                    }
                 }
                 if (gotColon) {
                     return i;
@@ -3782,98 +2587,29 @@ public class UTF8StreamJsonParser
 
     private final void _skipComment() throws JacksonException
     {
-        if (!isEnabled(JsonReadFeature.ALLOW_JAVA_COMMENTS)) {
-            _reportUnexpectedChar('/', "maybe a (non-standard) comment? (not recognized as one since Feature 'ALLOW_COMMENTS' not enabled for parser)");
-        }
-        // First: check which comment (if either) it is:
         if (_inputPtr >= _inputEnd && !_loadMore()) {
             _reportInvalidEOF(" in a comment", null);
         }
         int c = _inputBuffer[_inputPtr++] & 0xFF;
-        if (c == INT_SLASH) {
-            _skipLine();
-        } else if (c == INT_ASTERISK) {
-            _skipCComment();
-        } else {
-            _reportUnexpectedChar(c, "was expecting either '*' or '/' for a comment");
-        }
-    }
-
-    private final void _skipCComment() throws JacksonException
-    {
-        // Need to be UTF-8 aware here to decode content (for skipping)
-        final int[] codes = CharTypes.getInputCodeComment();
-
-        // Ok: need the matching '*/'
-        main_loop:
-        while ((_inputPtr < _inputEnd) || _loadMore()) {
-            int i = _inputBuffer[_inputPtr++] & 0xFF;
-            int code = codes[i];
-            if (code != 0) {
-                switch (code) {
-                case '*':
-                    if (_inputPtr >= _inputEnd && !_loadMore()) {
-                        break main_loop;
-                    }
-                    if (_inputBuffer[_inputPtr] == INT_SLASH) {
-                        ++_inputPtr;
-                        return;
-                    }
-                    break;
-                case INT_LF:
-                    ++_currInputRow;
-                    _currInputRowStart = _inputPtr;
-                    break;
-                case INT_CR:
-                    _skipCR();
-                    break;
-                case 2: // 2-byte UTF
-                    _skipUtf8_2();
-                    break;
-                case 3: // 3-byte UTF
-                    _skipUtf8_3(i);
-                    break;
-                case 4: // 4-byte UTF
-                    _skipUtf8_4(i);
-                    break;
-                default: // e.g. -1
-                    // Is this good enough error message?
-                    _reportInvalidChar(i);
-                }
-            }
-        }
-        _reportInvalidEOF(" in a comment", null);
-    }
-
-    private final boolean _skipYAMLComment() throws JacksonException
-    {
-        if (!isEnabled(JsonReadFeature.ALLOW_YAML_COMMENTS)) {
-            return false;
+        if (c != INT_SLASH) {
+            _reportUnexpected(c, "expected '/' to start a comment");
         }
         _skipLine();
-        return true;
     }
 
-    // Method for skipping contents of an input line; usually for CPP
-    // and YAML style comments.
+    /** Only a line feed ends a comment; control characters are allowed in it. */
     private final void _skipLine() throws JacksonException
     {
-        // Ok: need to find EOF or linefeed
-        final int[] codes = CharTypes.getInputCodeComment();
+        final int[] codes = _icUTF8;
         while ((_inputPtr < _inputEnd) || _loadMore()) {
             int i = _inputBuffer[_inputPtr++] & 0xFF;
-            int code = codes[i];
-            if (code != 0) {
-                switch (code) {
-                case INT_LF:
-                    ++_currInputRow;
-                    _currInputRowStart = _inputPtr;
-                    return;
-                case INT_CR:
-                    _skipCR();
-                    return;
-                case '*': // nop for these comments
-                    break;
+            if (i == INT_LF) {
+                ++_currInputRow;
+                _currInputRowStart = _inputPtr;
+                return;
+            }
+            if (i >= 0x80) {
+                switch (codes[i]) {
                 case 2: // 2-byte UTF
                     _skipUtf8_2();
                     break;
@@ -3883,11 +2619,8 @@ public class UTF8StreamJsonParser
                 case 4: // 4-byte UTF
                     _skipUtf8_4(i);
                     break;
-                default: // e.g. -1
-                    if (code < 0) {
-                        // Is this good enough error message?
-                        _reportInvalidChar(i);
-                    }
+                default:
+                    _reportInvalidChar(i);
                 }
             }
         }
@@ -4218,64 +2951,6 @@ public class UTF8StreamJsonParser
     /**********************************************************************
      */
 
-    protected <T> T _reportInvalidToken(String matchedPart, int ptr) throws JacksonException {
-        _inputPtr = ptr;
-        return _reportInvalidToken(matchedPart, _validJsonTokenList());
-    }
-
-    protected <T> T _reportInvalidToken(String matchedPart) throws JacksonException {
-        return _reportInvalidToken(matchedPart, _validJsonTokenList());
-    }
-
-    protected <T> T _reportInvalidToken(String matchedPart, String msg) throws JacksonException
-    {
-        /* Let's just try to find what appears to be the token, using
-         * regular Java identifier character rules. It's just a heuristic,
-         * nothing fancy here (nor fast).
-         */
-        // [core#1180]: Construct JsonLocation at token start BEFORE _loadMore() may change buffer state
-        final int tokenStartPtr = _inputPtr - matchedPart.length();
-        final int col = tokenStartPtr - _currInputRowStart + 1; // 1-based
-        final TokenStreamLocation loc = new TokenStreamLocation(_contentReference(),
-                _currInputProcessed + tokenStartPtr, -1L, // bytes, chars
-                _currInputRow, col);
-
-        StringBuilder sb = new StringBuilder(matchedPart);
-        final int maxTokenLength = _ioContext.errorReportConfiguration().getMaxErrorTokenLength();
-        while ((_inputPtr < _inputEnd) || _loadMore()) {
-            int i = _inputBuffer[_inputPtr++];
-            // [core#1728]: keep full code point (no char cast)
-            final int c = _decodeCharForError(i);
-            if (!Character.isJavaIdentifierPart(c)) {
-                // 11-Jan-2016, tatu: note: we will fully consume the character,
-                //   included or not, so if recovery was possible, it'd be off-by-one...
-                // 04-Apr-2021, tatu: ... and the reason we can't do much about it is
-                //   because it may be multi-byte UTF-8 character (and even if saved
-                //   offset, on buffer boundary it would not work, still)
-                break;
-            }
-            sb.appendCodePoint(c);
-            if (sb.length() >= maxTokenLength) {
-                sb.append("...");
-                break;
-            }
-        }
-        final String fullMsg = String.format("Unrecognized token '%s': was expecting %s", sb, msg);
-        throw _constructReadException(fullMsg, loc);
-    }
-
-    @Override // @since 2.21.8
-    protected void _handleLinefeedInString(int c) throws JacksonException
-    {
-        // with "\r\n", count row on '\n' instead
-        if (c == INT_CR
-                && (_inputPtr < _inputEnd || _loadMore()) && _inputBuffer[_inputPtr] == BYTE_LF) {
-            return;
-        }
-        ++_currInputRow;
-        _currInputRowStart = _inputPtr;
-    }
-
     /*
     /**********************************************************************
     /* Internal methods, binary access
@@ -4447,13 +3122,8 @@ public class UTF8StreamJsonParser
     @Override
     public TokenStreamLocation currentTokenLocation()
     {
-        if (_currToken == JsonToken.PROPERTY_NAME) {
-            long total = _currInputProcessed + (_nameStartOffset-1);
-            return new TokenStreamLocation(_contentReference(),
-                    total, -1L, _nameStartRow, _nameStartCol);
-        }
         return new TokenStreamLocation(_contentReference(),
-                _tokenInputTotal-1, -1L, _tokenInputRow, _tokenInputCol);
+                _tokenOffset(), -1L, _tokenRow(), _tokenCol());
     }
 
     @Override
@@ -4474,50 +3144,10 @@ public class UTF8StreamJsonParser
                 _currInputRow, col);
     }
 
-    private final void _updateLocation()
-    {
-        _tokenInputRow = _currInputRow;
-        final int ptr = _inputPtr;
-        _tokenInputTotal = _currInputProcessed + ptr;
-        _tokenInputCol = ptr - _currInputRowStart;
-    }
-
-    private final void _updateNameLocation()
-    {
-        _nameStartRow = _currInputRow;
-        final int ptr = _inputPtr;
-        _nameStartOffset = ptr;
-        _nameStartCol = ptr - _currInputRowStart;
-    }
-
     /*
     /**********************************************************************
     /* Internal methods, other
     /**********************************************************************
      */
 
-    private final JsonToken _closeScope(int i) throws StreamReadException {
-        if (i == INT_RCURLY) {
-            _closeObjectScope();
-            return _updateToken(JsonToken.END_OBJECT);
-        }
-        _closeArrayScope();
-        return _updateToken(JsonToken.END_ARRAY);
-    }
-
-    private final void _closeArrayScope() throws StreamReadException {
-        _updateLocation();
-        if (!_streamReadContext.inArray()) {
-            _reportMismatchedEndMarker(']', '}');
-        }
-        _streamReadContext = _streamReadContext.clearAndGetParent();
-    }
-
-    private final void _closeObjectScope() throws StreamReadException {
-        _updateLocation();
-        if (!_streamReadContext.inObject()) {
-            _reportMismatchedEndMarker('}', ']');
-        }
-        _streamReadContext = _streamReadContext.clearAndGetParent();
-    }
 }

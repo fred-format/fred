@@ -1,22 +1,26 @@
-package tools.jackson.core.json;
+package io.github.fredformat.fred;
 
 import tools.jackson.core.*;
 import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.core.io.ContentReference;
+import tools.jackson.core.json.DupDetector;
 
 /**
  * Extension of {@link TokenStreamContext}, which implements
  * core methods needed, and also exposes
  * more complete API to parser implementation classes.
  */
-public class JsonReadContext extends TokenStreamContext
+class FredReadContext extends TokenStreamContext
 {
+    /** The metadata of a tag: neither an array nor an object of the document. */
+    static final int TYPE_META = 3;
+
     // // // Configuration
 
     /**
      * Parent context for this context; null for root context.
      */
-    protected final JsonReadContext _parent;
+    protected final FredReadContext _parent;
 
     // // // Optional duplicate detection
 
@@ -30,7 +34,7 @@ public class JsonReadContext extends TokenStreamContext
     /**********************************************************************
      */
 
-    protected JsonReadContext _child;
+    protected FredReadContext _child;
 
     /*
     /**********************************************************************
@@ -61,7 +65,7 @@ public class JsonReadContext extends TokenStreamContext
      * 
      * @since 2.15
      */
-    public JsonReadContext(JsonReadContext parent, int nestingDepth,
+    public FredReadContext(FredReadContext parent, int nestingDepth,
             DupDetector dups, int type, int lineNr, int colNr) {
         super();
         _parent = parent;
@@ -86,7 +90,7 @@ public class JsonReadContext extends TokenStreamContext
      *
      * @return This context instance (to allow call-chaining)
      */
-    public JsonReadContext reset(int type, int lineNr, int colNr) {
+    public FredReadContext reset(int type, int lineNr, int colNr) {
         _type = type;
         _index = -1;
         _lineNr = lineNr;
@@ -105,7 +109,7 @@ public class JsonReadContext extends TokenStreamContext
     }
     */
 
-    public JsonReadContext withDupDetector(DupDetector dups) {
+    public FredReadContext withDupDetector(DupDetector dups) {
         _dups = dups;
         return this;
     }
@@ -126,18 +130,18 @@ public class JsonReadContext extends TokenStreamContext
     /**********************************************************************
      */
 
-    public static JsonReadContext createRootContext(int lineNr, int colNr, DupDetector dups) {
-        return new JsonReadContext(null, 0, dups, TYPE_ROOT, lineNr, colNr);
+    public static FredReadContext createRootContext(int lineNr, int colNr, DupDetector dups) {
+        return new FredReadContext(null, 0, dups, TYPE_ROOT, lineNr, colNr);
     }
 
-    public static JsonReadContext createRootContext(DupDetector dups) {
-        return new JsonReadContext(null, 0, dups, TYPE_ROOT, 1, 0);
+    public static FredReadContext createRootContext(DupDetector dups) {
+        return new FredReadContext(null, 0, dups, TYPE_ROOT, 1, 0);
     }
 
-    public JsonReadContext createChildArrayContext(int lineNr, int colNr) {
-        JsonReadContext ctxt = _child;
+    public FredReadContext createChildArrayContext(int lineNr, int colNr) {
+        FredReadContext ctxt = _child;
         if (ctxt == null) {
-            _child = ctxt = new JsonReadContext(this, _nestingDepth+1,
+            _child = ctxt = new FredReadContext(this, _nestingDepth+1,
                     (_dups == null) ? null : _dups.child(), TYPE_ARRAY, lineNr, colNr);
         } else {
             ctxt.reset(TYPE_ARRAY, lineNr, colNr);
@@ -145,14 +149,20 @@ public class JsonReadContext extends TokenStreamContext
         return ctxt;
     }
 
-    public JsonReadContext createChildObjectContext(int lineNr, int colNr) {
-        JsonReadContext ctxt = _child;
+    public FredReadContext createChildObjectContext(int lineNr, int colNr) {
+        FredReadContext ctxt = _child;
         if (ctxt == null) {
-            _child = ctxt = new JsonReadContext(this, _nestingDepth+1,
+            _child = ctxt = new FredReadContext(this, _nestingDepth+1,
                     (_dups == null) ? null : _dups.child(), TYPE_OBJECT, lineNr, colNr);
             return ctxt;
         }
         ctxt.reset(TYPE_OBJECT, lineNr, colNr);
+        return ctxt;
+    }
+
+    public FredReadContext createChildMetaContext(int lineNr, int colNr) {
+        FredReadContext ctxt = createChildObjectContext(lineNr, colNr);
+        ctxt._type = TYPE_META;
         return ctxt;
     }
 
@@ -169,7 +179,7 @@ public class JsonReadContext extends TokenStreamContext
 
     @Override public boolean hasCurrentName() { return _currentName != null; }
 
-    @Override public JsonReadContext getParent() { return _parent; }
+    @Override public FredReadContext getParent() { return _parent; }
 
     @Override
     public TokenStreamLocation startLocation(ContentReference srcRef) {
@@ -195,7 +205,7 @@ public class JsonReadContext extends TokenStreamContext
      *
      * @return Parent context of this context node, if any; {@code null} for root context
      */
-    public JsonReadContext clearAndGetParent() {
+    public FredReadContext clearAndGetParent() {
         _currentValue = null;
         // could also clear the current name, but seems cheap enough to leave?
         return _parent;
