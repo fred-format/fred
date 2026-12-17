@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"encoding"
@@ -22,7 +22,7 @@ func TestMakeStructFields(t *testing.T) {
 	}
 	type Recursive struct {
 		A          string
-		*Recursive `json:",embed"`
+		*Recursive `fred:",embed"`
 		B          string
 	}
 	type MapStringAny map[string]any
@@ -35,10 +35,10 @@ func TestMakeStructFields(t *testing.T) {
 		name: jsontest.Name("Names"),
 		in: struct {
 			F1 string
-			F2 string `json:"-"`
-			F3 string `json:"json_name"`
+			F2 string `fred:"-"`
+			F3 string `fred:"json_name"`
 			f3 string
-			F5 string `json:"json_name_nocase,case:ignore"`
+			F5 string `fred:"json_name_nocase,case:ignore"`
 		}{},
 		want: structFields{
 			flattened: []structField{
@@ -55,17 +55,17 @@ func TestMakeStructFields(t *testing.T) {
 				L2A string
 				L2B struct {
 					L3A string
-				} `json:",embed"`
+				} `fred:",embed"`
 				L2C string
-			} `json:",embed"`
+			} `fred:",embed"`
 			L1C string
 			L1D struct {
 				L2D string
 				L2E struct {
 					L3B string
-				} `json:",embed"`
+				} `fred:",embed"`
 				L2F string
-			} `json:",embed"`
+			} `fred:",embed"`
 			L1E string
 		}{},
 		want: structFields{
@@ -89,15 +89,15 @@ func TestMakeStructFields(t *testing.T) {
 					A string // loses in precedence to A
 					B string // cancels out with X2.X.B
 					D string // loses in precedence to D
-				} `json:",embed"`
-			} `json:",embed"`
+				} `fred:",embed"`
+			} `fred:",embed"`
 			X2 struct {
 				X struct {
 					B string // cancels out with X1.X.B
 					C string
 					D string // loses in precedence to D
-				} `json:",embed"`
-			} `json:",embed"`
+				} `fred:",embed"`
+			} `fred:",embed"`
 			A string // takes precedence over X1.X.A
 			D string // takes precedence over X1.X.D and X2.X.D
 		}{},
@@ -113,13 +113,13 @@ func TestMakeStructFields(t *testing.T) {
 		in: struct {
 			X1 struct {
 				A string // loses in precedence to X2.A
-			} `json:",embed"`
+			} `fred:",embed"`
 			X2 struct {
-				A string `json:"A"`
-			} `json:",embed"`
+				A string `fred:"A"`
+			} `fred:",embed"`
 			X3 struct {
 				A string // loses in precedence to X2.A
-			} `json:",embed"`
+			} `fred:",embed"`
 		}{},
 		want: structFields{
 			flattened: []structField{
@@ -131,13 +131,13 @@ func TestMakeStructFields(t *testing.T) {
 		in: struct {
 			X1 struct {
 				A string // loses in precedence to X2.A or X3.A
-			} `json:",embed"`
+			} `fred:",embed"`
 			X2 struct {
-				A string `json:"A"` // cancels out with X3.A
-			} `json:",embed"`
+				A string `fred:"A"` // cancels out with X3.A
+			} `fred:",embed"`
 			X3 struct {
-				A string `json:"A"` // cancels out with X2.A
-			} `json:",embed"`
+				A string `fred:"A"` // cancels out with X2.A
+			} `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{}},
 	}, {
@@ -153,7 +153,7 @@ func TestMakeStructFields(t *testing.T) {
 	}, {
 		name: jsontest.Name("Embed/Explicit"),
 		in: struct {
-			Embed `json:",embed"`
+			Embed `fred:",embed"`
 		}{},
 		want: structFields{
 			flattened: []structField{
@@ -164,7 +164,7 @@ func TestMakeStructFields(t *testing.T) {
 		name: jsontest.Name("Recursive"),
 		in: struct {
 			A         string
-			Recursive `json:",embed"`
+			Recursive `fred:",embed"`
 			C         string
 		}{},
 		want: structFields{
@@ -178,26 +178,26 @@ func TestMakeStructFields(t *testing.T) {
 		name: jsontest.Name("EmbeddedFallback/Cancelation"),
 		in: struct {
 			X1 struct {
-				X jsontext.Value `json:",embed"`
-			} `json:",embed"`
+				X fredtext.Value `fred:",embed"`
+			} `fred:",embed"`
 			X2 struct {
-				X map[string]any `json:",embed"`
-			} `json:",embed"`
+				X map[string]any `fred:",embed"`
+			} `fred:",embed"`
 		}{},
 		want: structFields{},
 	}, {
 		name: jsontest.Name("EmbeddedFallback/Precedence"),
 		in: struct {
 			X1 struct {
-				X jsontext.Value `json:",embed"`
-			} `json:",embed"`
+				X fredtext.Value `fred:",embed"`
+			} `fred:",embed"`
 			X2 struct {
-				X map[string]any `json:",embed"`
-			} `json:",embed"`
-			X map[string]jsontext.Value `json:",embed"`
+				X map[string]any `fred:",embed"`
+			} `fred:",embed"`
+			X map[string]fredtext.Value `fred:",embed"`
 		}{},
 		want: structFields{
-			embeddedFallback: &structField{id: 0, index: []int{2}, typ: T[map[string]jsontext.Value](), fieldOptions: fieldOptions{name: "X", quotedName: `"X"`, embed: true}},
+			embeddedFallback: &structField{id: 0, index: []int{2}, typ: T[map[string]fredtext.Value](), fieldOptions: fieldOptions{name: "X", quotedName: `"X"`, embed: true}},
 		},
 	}, {
 		name: jsontest.Name("EmbeddedFallback/InvalidImplicit"),
@@ -209,25 +209,25 @@ func TestMakeStructFields(t *testing.T) {
 				{id: 0, index: []int{0}, typ: reflect.TypeOf(MapStringAny(nil)), fieldOptions: fieldOptions{name: "MapStringAny", quotedName: `"MapStringAny"`}},
 			},
 		},
-		wantErr: errors.New("embedded Go struct field MapStringAny of non-struct type must be explicitly given a JSON name"),
+		wantErr: errors.New("embedded Go struct field MapStringAny of non-struct type must be explicitly given a FRED name"),
 	}, {
 		name: jsontest.Name("DuplicateName"),
 		in: struct {
-			A string `json:"same"`
-			B string `json:"same"`
+			A string `fred:"same"`
+			B string `fred:"same"`
 		}{},
 		want:    structFields{flattened: []structField{}},
-		wantErr: errors.New(`Go struct fields A and B conflict over JSON object name "same"`),
+		wantErr: errors.New(`Go struct fields A and B conflict over FRED object name "same"`),
 	}, {
 		name: jsontest.Name("EmbedWithOptions"),
 		in: struct {
-			A struct{} `json:",embed,omitempty"`
+			A struct{} `fred:",embed,omitempty"`
 		}{},
 		wantErr: errors.New("Go struct field A cannot have any options other than `embed` specified"),
 	}, {
 		name: jsontest.Name("UnknownWithOptions"),
 		in: struct {
-			A map[string]any `json:",embed,omitempty"`
+			A map[string]any `fred:",embed,omitempty"`
 		}{},
 		want: structFields{embeddedFallback: &structField{
 			index: []int{0},
@@ -242,7 +242,7 @@ func TestMakeStructFields(t *testing.T) {
 	}, {
 		name: jsontest.Name("EmbedTextMarshaler"),
 		in: struct {
-			A struct{ encoding.TextMarshaler } `json:",embed"`
+			A struct{ encoding.TextMarshaler } `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index: []int{0, 0},
@@ -256,7 +256,7 @@ func TestMakeStructFields(t *testing.T) {
 	}, {
 		name: jsontest.Name("EmbedTextAppender"),
 		in: struct {
-			A struct{ encoding.TextAppender } `json:",embed"`
+			A struct{ encoding.TextAppender } `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index: []int{0, 0},
@@ -270,7 +270,7 @@ func TestMakeStructFields(t *testing.T) {
 	}, {
 		name: jsontest.Name("EmbedJSONMarshaler"),
 		in: struct {
-			A struct{ Marshaler } `json:",embed"`
+			A struct{ Marshaler } `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index: []int{0, 0},
@@ -280,11 +280,11 @@ func TestMakeStructFields(t *testing.T) {
 				quotedName: `"Marshaler"`,
 			},
 		}}},
-		wantErr: errors.New(`embedded Go struct field A of type struct { json.Marshaler } must not implement marshal or unmarshal methods`),
+		wantErr: errors.New(`embedded Go struct field A of type struct { fred.Marshaler } must not implement marshal or unmarshal methods`),
 	}, {
 		name: jsontest.Name("EmbedJSONMarshalerTo"),
 		in: struct {
-			A struct{ MarshalerTo } `json:",embed"`
+			A struct{ MarshalerTo } `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index: []int{0, 0},
@@ -294,11 +294,11 @@ func TestMakeStructFields(t *testing.T) {
 				quotedName: `"MarshalerTo"`,
 			},
 		}}},
-		wantErr: errors.New(`embedded Go struct field A of type struct { json.MarshalerTo } must not implement marshal or unmarshal methods`),
+		wantErr: errors.New(`embedded Go struct field A of type struct { fred.MarshalerTo } must not implement marshal or unmarshal methods`),
 	}, {
 		name: jsontest.Name("EmbedTextUnmarshaler"),
 		in: struct {
-			A *struct{ encoding.TextUnmarshaler } `json:",embed"`
+			A *struct{ encoding.TextUnmarshaler } `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index: []int{0, 0},
@@ -312,7 +312,7 @@ func TestMakeStructFields(t *testing.T) {
 	}, {
 		name: jsontest.Name("EmbedJSONUnmarshaler"),
 		in: struct {
-			A *struct{ Unmarshaler } `json:",embed"`
+			A *struct{ Unmarshaler } `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index: []int{0, 0},
@@ -322,11 +322,11 @@ func TestMakeStructFields(t *testing.T) {
 				quotedName: `"Unmarshaler"`,
 			},
 		}}},
-		wantErr: errors.New(`embedded Go struct field A of type struct { json.Unmarshaler } must not implement marshal or unmarshal methods`),
+		wantErr: errors.New(`embedded Go struct field A of type struct { fred.Unmarshaler } must not implement marshal or unmarshal methods`),
 	}, {
 		name: jsontest.Name("EmbedJSONUnmarshalerFrom"),
 		in: struct {
-			A struct{ UnmarshalerFrom } `json:",embed"`
+			A struct{ UnmarshalerFrom } `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index: []int{0, 0},
@@ -336,65 +336,65 @@ func TestMakeStructFields(t *testing.T) {
 				quotedName: `"UnmarshalerFrom"`,
 			},
 		}}},
-		wantErr: errors.New(`embedded Go struct field A of type struct { json.UnmarshalerFrom } must not implement marshal or unmarshal methods`),
+		wantErr: errors.New(`embedded Go struct field A of type struct { fred.UnmarshalerFrom } must not implement marshal or unmarshal methods`),
 	}, {
 		name: jsontest.Name("EmbedUnsupported/MapIntKey"),
 		in: struct {
-			A map[int]any `json:",embed"`
+			A map[int]any `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index:        []int{0},
 			typ:          reflect.TypeFor[map[int]any](),
 			fieldOptions: fieldOptions{name: "A", quotedName: `"A"`, embed: true},
 		}}},
-		wantErr: errors.New(`embedded Go struct field A of type map[int]interface {} must be a Go struct, Go map of string key, or jsontext.Value`),
+		wantErr: errors.New(`embedded Go struct field A of type map[int]interface {} must be a Go struct, Go map of string key, or fredtext.Value`),
 	}, {
 		name: jsontest.Name("EmbedUnsupported/MapTextMarshalerStringKey"),
 		in: struct {
-			A map[nocaseString]any `json:",embed"`
+			A map[nocaseString]any `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index:        []int{0},
 			typ:          reflect.TypeFor[map[nocaseString]any](),
 			fieldOptions: fieldOptions{name: "A", quotedName: `"A"`, embed: true},
 		}}},
-		wantErr: errors.New(`embedded map field A of type map[json.nocaseString]interface {} must have a string key that does not implement marshal or unmarshal methods`),
+		wantErr: errors.New(`embedded map field A of type map[fred.nocaseString]interface {} must have a string key that does not implement marshal or unmarshal methods`),
 	}, {
 		name: jsontest.Name("EmbedUnsupported/MapMarshalerStringKey"),
 		in: struct {
-			A map[stringMarshalEmpty]any `json:",embed"`
+			A map[stringMarshalEmpty]any `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index:        []int{0},
 			typ:          reflect.TypeFor[map[stringMarshalEmpty]any](),
 			fieldOptions: fieldOptions{name: "A", quotedName: `"A"`, embed: true},
 		}}},
-		wantErr: errors.New(`embedded map field A of type map[json.stringMarshalEmpty]interface {} must have a string key that does not implement marshal or unmarshal methods`),
+		wantErr: errors.New(`embedded map field A of type map[fred.stringMarshalEmpty]interface {} must have a string key that does not implement marshal or unmarshal methods`),
 	}, {
 		name: jsontest.Name("EmbedUnsupported/DoublePointer"),
 		in: struct {
-			A **struct{} `json:",embed"`
+			A **struct{} `fred:",embed"`
 		}{},
 		want: structFields{flattened: []structField{{
 			index:        []int{0},
 			typ:          reflect.TypeFor[**struct{}](),
 			fieldOptions: fieldOptions{name: "A", quotedName: `"A"`, embed: true},
 		}}},
-		wantErr: errors.New(`embedded Go struct field A of type *struct {} must be a Go struct, Go map of string key, or jsontext.Value`),
+		wantErr: errors.New(`embedded Go struct field A of type *struct {} must be a Go struct, Go map of string key, or fredtext.Value`),
 	}, {
 		name: jsontest.Name("DuplicateEmbed"),
 		in: struct {
-			A map[string]any `json:",embed"`
-			B jsontext.Value `json:",embed"`
+			A map[string]any `fred:",embed"`
+			B fredtext.Value `fred:",embed"`
 		}{},
-		wantErr: errors.New(`embedded Go struct fields A and B cannot both be a Go map or jsontext.Value`),
+		wantErr: errors.New(`embedded Go struct fields A and B cannot both be a Go map or fredtext.Value`),
 	}, {
 		name: jsontest.Name("DuplicateEmbedEmbed"),
 		in: struct {
-			A MapStringAny   `json:",embed"`
-			B jsontext.Value `json:",embed"`
+			A MapStringAny   `fred:",embed"`
+			B fredtext.Value `fred:",embed"`
 		}{},
-		wantErr: errors.New(`embedded Go struct fields A and B cannot both be a Go map or jsontext.Value`),
+		wantErr: errors.New(`embedded Go struct fields A and B cannot both be a Go map or fredtext.Value`),
 	}}
 
 	for _, tt := range tests {
@@ -471,29 +471,29 @@ func TestParseTagOptions(t *testing.T) {
 	}, {
 		name: jsontest.Name("GoNameWithOptions"),
 		in: struct {
-			FieldName int `json:",embed"`
+			FieldName int `fred:",embed"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, embed: true},
 	}, {
 		name: jsontest.Name("Empty"),
 		in: struct {
-			V int `json:""`
+			V int `fred:""`
 		}{},
 		wantOpts: fieldOptions{name: "V", quotedName: `"V"`},
 	}, {
 		name: jsontest.Name("Unexported"),
 		in: struct {
-			v int `json:"Hello"`
+			v int `fred:"Hello"`
 		}{},
 		wantIgnored: true,
-		wantErr:     errors.New("unexported Go struct field v cannot have non-ignored `json:\"Hello\"` tag"),
+		wantErr:     errors.New("unexported Go struct field v cannot have non-ignored `fred:\"Hello\"` tag"),
 	}, {
 		name: jsontest.Name("UnexportedEmpty"),
 		in: struct {
-			v int `json:""`
+			v int `fred:""`
 		}{},
 		wantIgnored: true,
-		wantErr:     errors.New("unexported Go struct field v cannot have non-ignored `json:\"\"` tag"),
+		wantErr:     errors.New("unexported Go struct field v cannot have non-ignored `fred:\"\"` tag"),
 	}, {
 		name: jsontest.Name("EmbedUnexported"),
 		in: struct {
@@ -503,185 +503,185 @@ func TestParseTagOptions(t *testing.T) {
 	}, {
 		name: jsontest.Name("Ignored"),
 		in: struct {
-			V int `json:"-"`
+			V int `fred:"-"`
 		}{},
 		wantIgnored: true,
 	}, {
 		name: jsontest.Name("IgnoredEmbedUnexported"),
 		in: struct {
-			unexported `json:"-"`
+			unexported `fred:"-"`
 		}{},
 		wantIgnored: true,
 	}, {
 		name: jsontest.Name("DashComma"),
 		in: struct {
-			V int `json:"-,"`
+			V int `fred:"-,"`
 		}{},
 		wantOpts: fieldOptions{hasName: true, name: "-", quotedName: `"-"`},
-		wantErr:  errors.New("Go struct field V has malformed `json` tag: invalid trailing ',' character"),
+		wantErr:  errors.New("Go struct field V has malformed `fred` tag: invalid trailing ',' character"),
 	}, {
 		name: jsontest.Name("LatinPunctuationName"),
 		in: struct {
-			V int `json:"$%-/"`
+			V int `fred:"$%-/"`
 		}{},
 		wantOpts: fieldOptions{hasName: true, name: "$%-/", quotedName: `"$%-/"`},
 	}, {
 		name: jsontest.Name("LatinDigitsName"),
 		in: struct {
-			V int `json:"0123456789"`
+			V int `fred:"0123456789"`
 		}{},
 		wantOpts: fieldOptions{hasName: true, name: "0123456789", quotedName: `"0123456789"`},
 	}, {
 		name: jsontest.Name("LatinUppercaseName"),
 		in: struct {
-			V int `json:"ABCDEFGHIJKLMOPQRSTUVWXYZ"`
+			V int `fred:"ABCDEFGHIJKLMOPQRSTUVWXYZ"`
 		}{},
 		wantOpts: fieldOptions{hasName: true, name: "ABCDEFGHIJKLMOPQRSTUVWXYZ", quotedName: `"ABCDEFGHIJKLMOPQRSTUVWXYZ"`},
 	}, {
 		name: jsontest.Name("LatinLowercaseName"),
 		in: struct {
-			V int `json:"abcdefghijklmnopqrstuvwxyz_"`
+			V int `fred:"abcdefghijklmnopqrstuvwxyz_"`
 		}{},
 		wantOpts: fieldOptions{hasName: true, name: "abcdefghijklmnopqrstuvwxyz_", quotedName: `"abcdefghijklmnopqrstuvwxyz_"`},
 	}, {
 		name: jsontest.Name("GreekName"),
 		in: struct {
-			V string `json:"Ελλάδα"`
+			V string `fred:"Ελλάδα"`
 		}{},
 		wantOpts: fieldOptions{hasName: true, name: "Ελλάδα", quotedName: `"Ελλάδα"`},
 	}, {
 		name: jsontest.Name("ChineseName"),
 		in: struct {
-			V string `json:"世界"`
+			V string `fred:"世界"`
 		}{},
 		wantOpts: fieldOptions{hasName: true, name: "世界", quotedName: `"世界"`},
 	}, {
 		name: jsontest.Name("PercentSlashName"),
 		in: struct {
-			V int `json:"text/html%"`
+			V int `fred:"text/html%"`
 		}{},
 		wantOpts: fieldOptions{hasName: true, name: "text/html%", quotedName: `"text/html%"`},
 	}, {
 		name: jsontest.Name("PunctuationName"),
 		in: struct {
-			V string `json:"!#$%&()*+-./:;<=>?@[]^_{|}~ "`
+			V string `fred:"!#$%&()*+-./:;<=>?@[]^_{|}~ "`
 		}{},
 		wantOpts: fieldOptions{hasName: true, name: "!#$%&()*+-./:;<=>?@[]^_{|}~ ", quotedName: `"!#$%&()*+-./:;<=>?@[]^_{|}~ "`, nameNeedEscape: true},
 	}, {
 		name: jsontest.Name("SingleComma"),
 		in: struct {
-			V int `json:","`
+			V int `fred:","`
 		}{},
 		wantOpts: fieldOptions{name: "V", quotedName: `"V"`},
-		wantErr:  errors.New("Go struct field V has malformed `json` tag: invalid trailing ',' character"),
+		wantErr:  errors.New("Go struct field V has malformed `fred` tag: invalid trailing ',' character"),
 	}, {
 		name: jsontest.Name("SuperfluousCommas"),
 		in: struct {
-			V int `json:",,,,\"\",,embed,,,,,"`
+			V int `fred:",,,,\"\",,embed,,,,,"`
 		}{},
 		wantOpts: fieldOptions{name: "V", quotedName: `"V"`, embed: true},
-		wantErr:  errors.New("Go struct field V has malformed `json` tag: invalid character ',' at start of option (expecting Unicode letter)"),
+		wantErr:  errors.New("Go struct field V has malformed `fred` tag: invalid character ',' at start of option (expecting Unicode letter)"),
 	}, {
 		name: jsontest.Name("CaseAloneOption"),
 		in: struct {
-			FieldName int `json:",case"`
+			FieldName int `fred:",case"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`},
 		wantErr:  errors.New("Go struct field FieldName is missing value for `case` tag option; specify `case:ignore` or `case:strict` instead"),
 	}, {
 		name: jsontest.Name("CaseIgnoreOption"),
 		in: struct {
-			FieldName int `json:",case:ignore"`
+			FieldName int `fred:",case:ignore"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, casing: caseIgnore},
 	}, {
 		name: jsontest.Name("CaseStrictOption"),
 		in: struct {
-			FieldName int `json:",case:strict"`
+			FieldName int `fred:",case:strict"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, casing: caseStrict},
 	}, {
 		name: jsontest.Name("CaseUnknownOption"),
 		in: struct {
-			FieldName int `json:",case:unknown"`
+			FieldName int `fred:",case:unknown"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`},
 		wantErr:  errors.New("Go struct field FieldName has unknown `case:unknown` tag value"),
 	}, {
 		name: jsontest.Name("CaseQuotedOption"),
 		in: struct {
-			FieldName int `json:",case:'ignore'"`
+			FieldName int `fred:",case:'ignore'"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`},
 		wantErr:  errors.New("Go struct field FieldName has malformed value for `case` tag option: invalid character '\\'' at start of option (expecting Unicode letter)"),
 	}, {
 		name: jsontest.Name("BothCaseOptions"),
 		in: struct {
-			FieldName int `json:",case:ignore,case:strict"`
+			FieldName int `fred:",case:ignore,case:strict"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, casing: caseIgnore | caseStrict},
 		wantErr:  errors.New("Go struct field FieldName cannot have both `case:ignore` and `case:strict` tag options"),
 	}, {
 		name: jsontest.Name("EmbedOption"),
 		in: struct {
-			FieldName int `json:",embed"`
+			FieldName int `fred:",embed"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, embed: true},
 	}, {
 		name: jsontest.Name("OmitZeroOption"),
 		in: struct {
-			FieldName int `json:",omitzero"`
+			FieldName int `fred:",omitzero"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, omitzero: true},
 	}, {
 		name: jsontest.Name("OmitEmptyOption"),
 		in: struct {
-			FieldName int `json:",omitempty"`
+			FieldName int `fred:",omitempty"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, omitempty: true},
 	}, {
 		name: jsontest.Name("StringOption"),
 		in: struct {
-			FieldName int `json:",string"`
+			FieldName int `fred:",string"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, string: true},
 	}, {
 		name: jsontest.Name("FormatOptionEqual"),
 		in: struct {
-			FieldName int `json:",format=fizzbuzz"`
+			FieldName int `fred:",format=fizzbuzz"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`},
 		wantErr:  errors.New("Go struct field FieldName is missing value for `format` tag option"),
 	}, {
 		name: jsontest.Name("FormatOptionColon"),
 		in: struct {
-			FieldName int `json:",format:fizzbuzz"`
+			FieldName int `fred:",format:fizzbuzz"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, format: "fizzbuzz"},
 	}, {
 		name: jsontest.Name("FormatOptionQuoted"),
 		in: struct {
-			FieldName int `json:",format:'2006-01-02'"`
+			FieldName int `fred:",format:'2006-01-02'"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, format: "2006-01-02"},
 	}, {
 		name: jsontest.Name("FormatOptionInvalid"),
 		in: struct {
-			FieldName int `json:",format:'2006-01-02"`
+			FieldName int `fred:",format:'2006-01-02"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`},
 		wantErr:  errors.New("Go struct field FieldName has malformed value for `format` tag option: single-quoted string not terminated: '2006-01-0..."),
 	}, {
 		name: jsontest.Name("FormatOptionNotLast"),
 		in: struct {
-			FieldName int `json:",format:alpha,ordered"`
+			FieldName int `fred:",format:alpha,ordered"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, format: "alpha"},
 		wantErr:  errors.New("Go struct field FieldName has `format` tag option that was not specified last"),
 	}, {
 		name: jsontest.Name("AllOptions"),
 		in: struct {
-			FieldName int `json:",case:ignore,embed,omitzero,omitempty,string,format:format"`
+			FieldName int `fred:",case:ignore,embed,omitzero,omitempty,string,format:format"`
 		}{},
 		wantOpts: fieldOptions{
 			name:       "FieldName",
@@ -696,21 +696,21 @@ func TestParseTagOptions(t *testing.T) {
 	}, {
 		name: jsontest.Name("AllOptionsCaseSensitive"),
 		in: struct {
-			FieldName int `json:",CASE:IGNORE,INLINE,UNKNOWN,OMITZERO,OMITEMPTY,STRING,FORMAT:FORMAT"`
+			FieldName int `fred:",CASE:IGNORE,INLINE,UNKNOWN,OMITZERO,OMITEMPTY,STRING,FORMAT:FORMAT"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`},
 		wantErr:  errors.New("Go struct field FieldName has invalid appearance of `CASE` tag option; specify `case` instead"),
 	}, {
 		name: jsontest.Name("AllOptionsSpaceSensitive"),
 		in: struct {
-			FieldName int `json:", case:ignore , embed , omitzero , omitempty , string , format:format "`
+			FieldName int `fred:", case:ignore , embed , omitzero , omitempty , string , format:format "`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`},
-		wantErr:  errors.New("Go struct field FieldName has malformed `json` tag: invalid character ' ' at start of option (expecting Unicode letter)"),
+		wantErr:  errors.New("Go struct field FieldName has malformed `fred` tag: invalid character ' ' at start of option (expecting Unicode letter)"),
 	}, {
 		name: jsontest.Name("UnknownTagOption"),
 		in: struct {
-			FieldName int `json:",embed,whoknows,string"`
+			FieldName int `fred:",embed,whoknows,string"`
 		}{},
 		wantOpts: fieldOptions{name: "FieldName", quotedName: `"FieldName"`, embed: true, string: true},
 	}, {

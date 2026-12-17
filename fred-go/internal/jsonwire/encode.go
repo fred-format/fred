@@ -49,7 +49,7 @@ func NeedEscape(src []byte) bool {
 	return false
 }
 
-// AppendQuote appends src to dst as a JSON string per RFC 7159, section 7.
+// AppendQuote appends src to dst as a FRED string per RFC 7159, section 7.
 //
 // It takes in flags and respects the following:
 //   - EscapeForHTML escapes '<', '>', and '&'.
@@ -142,7 +142,7 @@ func appendEscapedUTF16(dst []byte, x uint16) []byte {
 	return append(dst, '\\', 'u', hex[(x>>12)&0xf], hex[(x>>8)&0xf], hex[(x>>4)&0xf], hex[(x>>0)&0xf])
 }
 
-// ReformatString consumes a JSON string from src and appends it to dst,
+// ReformatString consumes a FRED string from src and appends it to dst,
 // reformatting it if necessary according to the specified flags.
 // It returns the appended output and the number of consumed input bytes.
 func ReformatString(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error) {
@@ -197,7 +197,7 @@ func ReformatString(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error
 	return dst, n, nil
 }
 
-// AppendFloat appends src to dst as a JSON number per RFC 7159, section 6.
+// AppendFloat appends src to dst as a FRED number per RFC 7159, section 6.
 // It formats numbers similar to the ES6 number-to-string conversion.
 // See https://go.dev/issue/14135.
 //
@@ -233,7 +233,7 @@ func AppendFloat(dst []byte, src float64, bits int) []byte {
 	return dst
 }
 
-// ReformatNumber consumes a JSON number from src and appends it to dst,
+// ReformatNumber consumes a FRED number from src and appends it to dst,
 // canonicalizing it if specified.
 // It returns the appended output and the number of consumed input bytes.
 func ReformatNumber(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error) {

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"bytes"
@@ -29,9 +29,9 @@ var (
 
 func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 	// Ideally, time types would implement MarshalerTo and UnmarshalerFrom,
-	// but that would incur a dependency on package json from package time.
+	// but that would incur a dependency on package fred from package time.
 	// Given how widely used time is, it is more acceptable that we incur a
-	// dependency on time from json.
+	// dependency on time from fred.
 	//
 	// Injecting the arshaling functionality like this will not be identical
 	// to actually declaring methods on the time types since embedding of the
@@ -39,7 +39,7 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 	switch t {
 	case timeDurationType:
 		fncs.nonDefault = true
-		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
+		fncs.marshal = func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 			xe := export.Encoder(enc)
 			var m durationArshaler
 			if mo.Flags.Has(jsonflags.FormatTag) {
@@ -68,7 +68,7 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			}
 			return nil
 		}
-		fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
+		fncs.unmarshal = func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			xd := export.Decoder(dec)
 			var u durationArshaler
 			if uo.Flags.Has(jsonflags.FormatTag) {
@@ -122,7 +122,7 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		}
 	case timeTimeType:
 		fncs.nonDefault = true
-		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) (err error) {
+		fncs.marshal = func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) (err error) {
 			xe := export.Encoder(enc)
 			var m timeArshaler
 			if mo.Flags.Has(jsonflags.FormatTag) {
@@ -144,7 +144,7 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			}
 			return nil
 		}
-		fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) (err error) {
+		fncs.unmarshal = func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) (err error) {
 			xd := export.Decoder(dec)
 			var u timeArshaler
 			if uo.Flags.Has(jsonflags.FormatTag) {
@@ -501,7 +501,7 @@ var errInaccurateDateUnits = errors.New("inaccurate year, month, week, or day un
 //
 //	https://tc39.es/proposal-temporal/#prod-Duration
 //
-// We follow JavaScript's grammar as JSON itself is derived from JavaScript.
+// We follow JavaScript's grammar as FRED itself is derived from JavaScript.
 // The Temporal.Duration.toJSON method is guaranteed to produce an output
 // that can be parsed by this function so long as arithmetic in JavaScript
 // does not use a largestUnit value higher than "hours" (which is the default).

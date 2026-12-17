@@ -2,14 +2,14 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"github.com/fred-format/fred/fred-go/internal/jsonflags"
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-// AppendQuote appends a double-quoted JSON string literal representing src
+// AppendQuote appends a double-quoted FRED string literal representing src
 // to dst and returns the extended buffer.
 // It uses the minimal string representation per RFC 8785, section 3.2.2.2.
 // Invalid UTF-8 bytes are replaced with the Unicode replacement character
@@ -24,11 +24,11 @@ func AppendQuote[Bytes ~[]byte | ~string](dst []byte, src Bytes) ([]byte, error)
 }
 
 // AppendUnquote appends the decoded interpretation of src as a
-// double-quoted JSON string literal to dst and returns the extended buffer.
-// The input src must be a JSON string without any surrounding whitespace.
+// double-quoted FRED string literal to dst and returns the extended buffer.
+// The input src must be a FRED string without any surrounding whitespace.
 // Invalid UTF-8 bytes are replaced with the Unicode replacement character
 // and an error is returned at the end indicating the presence of invalid UTF-8.
-// Any trailing bytes after the JSON string literal results in an error.
+// Any trailing bytes after the FRED string literal results in an error.
 // The dst must not overlap with the src.
 func AppendUnquote[Bytes ~[]byte | ~string](dst []byte, src Bytes) ([]byte, error) {
 	dst, err := jsonwire.AppendUnquote(dst, []byte(src))

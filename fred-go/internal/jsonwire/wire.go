@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Package jsonwire implements stateless functionality for handling JSON text.
+// Package jsonwire implements stateless functionality for handling FRED text.
 package jsonwire
 
 import (
@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-// TrimSuffixWhitespace trims JSON whitespace from the end of b.
+// TrimSuffixWhitespace trims FRED whitespace from the end of b.
 func TrimSuffixWhitespace(b []byte) []byte {
 	// NOTE: The arguments and logic are kept simple to keep this inlinable.
 	n := len(b) - 1
@@ -25,8 +25,8 @@ func TrimSuffixWhitespace(b []byte) []byte {
 	return b[:n+1]
 }
 
-// TrimSuffixString trims a valid JSON string at the end of b.
-// The behavior is undefined if there is not a valid JSON string present.
+// TrimSuffixString trims a valid FRED string at the end of b.
+// The behavior is undefined if there is not a valid FRED string present.
 func TrimSuffixString(b []byte) []byte {
 	// NOTE: The arguments and logic are kept simple to keep this inlinable.
 	if len(b) > 0 && b[len(b)-1] == '"' {

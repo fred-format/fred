@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"errors"
@@ -65,15 +65,15 @@ func JoinUnmarshalers(us ...*Unmarshalers) *Unmarshalers {
 	return newUnmarshalers(us...)
 }
 
-type typedMarshalers = typedArshalers[jsontext.Encoder]
-type typedUnmarshalers = typedArshalers[jsontext.Decoder]
+type typedMarshalers = typedArshalers[fredtext.Encoder]
+type typedUnmarshalers = typedArshalers[fredtext.Decoder]
 type typedArshalers[Coder any] struct {
 	nonComparable
 
 	fncVals  []typedArshaler[Coder]
 	fncCache sync.Map // map[reflect.Type]arshaler
 
-	// fromAny reports whether any of Go types used to represent arbitrary JSON
+	// fromAny reports whether any of Go types used to represent arbitrary FRED
 	// (i.e., any, bool, string, float64, map[string]any, or []any) matches
 	// any of the provided type-specific arshalers.
 	//
@@ -84,8 +84,8 @@ type typedArshalers[Coder any] struct {
 	// if this is true.
 	fromAny bool
 }
-type typedMarshaler = typedArshaler[jsontext.Encoder]
-type typedUnmarshaler = typedArshaler[jsontext.Decoder]
+type typedMarshaler = typedArshaler[fredtext.Encoder]
+type typedUnmarshaler = typedArshaler[fredtext.Decoder]
 type typedArshaler[Coder any] struct {
 	typ     reflect.Type
 	fnc     func(*Coder, addressableValue, *jsonopts.Struct) error
@@ -167,7 +167,7 @@ func MarshalFunc[T any](fn func(T) ([]byte, error)) *Marshalers {
 	assertCastableTo(t, true)
 	typFnc := typedMarshaler{
 		typ: t,
-		fnc: func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
+		fnc: func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 			v, _ := reflect.TypeAssert[T](va.castTo(t))
 			val, err := fn(v)
 			if err != nil {
@@ -196,14 +196,14 @@ func MarshalFunc[T any](fn func(T) ([]byte, error)) *Marshalers {
 //
 // Implementations must follow the requirements of [MarshalerTo].
 //
-// Implementations must not retain the pointer to [jsontext.Encoder] or the
+// Implementations must not retain the pointer to [fredtext.Encoder] or the
 // value of T.
-func MarshalToFunc[T any](fn func(*jsontext.Encoder, T) error) *Marshalers {
+func MarshalToFunc[T any](fn func(*fredtext.Encoder, T) error) *Marshalers {
 	t := reflect.TypeFor[T]()
 	assertCastableTo(t, true)
 	typFnc := typedMarshaler{
 		typ: t,
-		fnc: func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
+		fnc: func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 			xe := export.Encoder(enc)
 			prevDepth, prevLength := xe.Tokens.DepthLength()
 			xe.Flags.Set(jsonflags.WithinArshalCall | 1)
@@ -247,7 +247,7 @@ func UnmarshalFunc[T any](fn func([]byte, T) error) *Unmarshalers {
 	assertCastableTo(t, false)
 	typFnc := typedUnmarshaler{
 		typ: t,
-		fnc: func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
+		fnc: func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			val, err := dec.ReadValue()
 			if err != nil {
 				return err // must be a syntactic or I/O error
@@ -273,14 +273,14 @@ func UnmarshalFunc[T any](fn func([]byte, T) error) *Unmarshalers {
 //
 // Implementations must follow the requirements of [UnmarshalerFrom].
 //
-// Implementations must not retain the pointer to [jsontext.Decoder] or the
+// Implementations must not retain the pointer to [fredtext.Decoder] or the
 // value of T.
-func UnmarshalFromFunc[T any](fn func(*jsontext.Decoder, T) error) *Unmarshalers {
+func UnmarshalFromFunc[T any](fn func(*fredtext.Decoder, T) error) *Unmarshalers {
 	t := reflect.TypeFor[T]()
 	assertCastableTo(t, false)
 	typFnc := typedUnmarshaler{
 		typ: t,
-		fnc: func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
+		fnc: func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			xd := export.Decoder(dec)
 			prevDepth, prevLength := xd.Tokens.DepthLength()
 			if prevDepth == 1 && xd.AtEOF() {
@@ -393,7 +393,7 @@ func (va addressableValue) castTo(to reflect.Type) reflect.Value {
 }
 
 // castableToFromAny reports whether "to" can be casted to from any
-// of the dynamic types used to represent arbitrary JSON.
+// of the dynamic types used to represent arbitrary FRED.
 func castableToFromAny(to reflect.Type) bool {
 	for _, from := range []reflect.Type{anyType, boolType, stringType, float64Type, mapStringAnyType, sliceAnyType} {
 		if castableTo(from, to) {

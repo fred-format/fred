@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"fmt"
@@ -17,9 +17,8 @@ import (
 // Each function takes in a variadic list of options, where properties
 // set in later options override the value of previously set properties.
 //
-// The Options type is identical to [encoding/json.Options] and
-// [encoding/json/jsontext.Options]. Options from the other packages can
-// be used interchangeably with functionality in this package.
+// The Options type is identical to [fredtext.Options]. Options from that
+// package can be used with functionality in this package.
 //
 // An Options value represents either a single option or a set of options.
 // It can be thought of as a Go map of option properties
@@ -84,10 +83,10 @@ func JoinOptions(srcs ...Options) Options {
 //
 // Example usage:
 //
-//	v, ok := json.GetOption(opts, json.Deterministic)
+//	v, ok := fred.GetOption(opts, fred.Deterministic)
 //
-// Options are most commonly introspected to alter the JSON representation of
-// [MarshalerTo.MarshalJSONTo] and [UnmarshalerFrom.UnmarshalJSONFrom] methods, and
+// Options are most commonly introspected to alter the FRED representation of
+// [MarshalerTo.MarshalFREDTo] and [UnmarshalerFrom.UnmarshalFREDFrom] methods, and
 // [MarshalToFunc] and [UnmarshalFromFunc] functions.
 // In such cases, the presence bit should generally be ignored.
 func GetOption[T any](opts Options, setter func(T) Options) (T, bool) {
@@ -101,30 +100,30 @@ func DefaultOptions() Options {
 }
 
 // StringifyNumbers specifies that types that would normally be
-// encoded as a JSON number instead be encoded as a JSON string
-// containing the equivalent JSON number value.
-// When unmarshaling, the value is parsed from a JSON string
-// containing the JSON number without any surrounding whitespace.
+// encoded as a FRED number instead be encoded as a FRED string
+// containing the equivalent FRED number value.
+// When unmarshaling, the value is parsed from a FRED string
+// containing the FRED number without any surrounding whitespace.
 //
 // Specifying the `string` tag option on a Go struct field applies this option
-// to the top-level JSON value for that field. When applied via the `string`
+// to the top-level FRED value for that field. When applied via the `string`
 // tag option, StringifyNumbers option does not recursively apply to nested
-// JSON numbers within a JSON object or array.
+// FRED numbers within a FRED object or array.
 //
 // Like all options, explicitly specifying this option in a call to [Marshal],
 // [Unmarshal], etc, will apply recursively.
 //
-// A Go type with custom marshal/unmarshal that represents a JSON number
+// A Go type with custom marshal/unmarshal that represents a FRED number
 // should respect the StringifyNumbers option and if specified
-// serialize as a JSON number within a JSON string.
-// Custom marshal/unmarshal should handle nested JSON objects using
+// serialize as a FRED number within a FRED string.
+// Custom marshal/unmarshal should handle nested FRED objects using
 // [MarshalEncode]/[UnmarshalDecode], which will automatically apply the
 // non-recursive `string` tag option behavior.
 //
-// According to RFC 8259, section 6, a JSON implementation may choose to
-// limit the representation of a JSON number to an IEEE 754 binary64 value.
+// According to RFC 8259, section 6, a FRED implementation may choose to
+// limit the representation of a FRED number to an IEEE 754 binary64 value.
 // This may cause decoders to lose precision for int64 and uint64 types.
-// Quoting JSON numbers as a JSON string preserves the exact precision.
+// Quoting FRED numbers as a FRED string preserves the exact precision.
 //
 // This affects either marshaling or unmarshaling.
 func StringifyNumbers(v bool) Options {
@@ -158,8 +157,8 @@ func Deterministic(v bool) Options {
 }
 
 // FormatNilSliceAsNull specifies that a nil Go slice should marshal as a
-// JSON null instead of the default representation as an empty JSON array
-// (or an empty JSON string in the case of ~[]byte).
+// FRED null instead of the default representation as an empty FRED array
+// (or an empty FRED string in the case of ~[]byte).
 //
 // This only affects marshaling and is ignored when unmarshaling.
 func FormatNilSliceAsNull(v bool) Options {
@@ -171,7 +170,7 @@ func FormatNilSliceAsNull(v bool) Options {
 }
 
 // FormatNilMapAsNull specifies that a nil Go map should marshal as a
-// JSON null instead of the default representation as an empty JSON object.
+// FRED null instead of the default representation as an empty FRED object.
 //
 // This only affects marshaling and is ignored when unmarshaling.
 func FormatNilMapAsNull(v bool) Options {
@@ -198,7 +197,7 @@ func OmitZeroStructFields(v bool) Options {
 	}
 }
 
-// MatchCaseInsensitiveNames specifies that JSON object members are matched
+// MatchCaseInsensitiveNames specifies that FRED object members are matched
 // against Go struct fields using a case-insensitive match of the name.
 // If a name matches multiple fields, the field whose name matches exactly is chosen.
 // If there is none, an error is reported.
@@ -209,7 +208,7 @@ func OmitZeroStructFields(v bool) Options {
 // This affects either marshaling or unmarshaling.
 //
 // Matching names case-insensitively also affects duplicate name detection
-// (assuming [jsontext.AllowDuplicateNames] is false) since
+// (assuming [fredtext.AllowDuplicateNames] is false) since
 // variations of the same name may match the same Go struct field.
 // For example, when unmarshaling, the names "foo" and "Foo" may both
 // match the same Go struct field and therefore be considered a duplicate name.
@@ -228,7 +227,7 @@ func MatchCaseInsensitiveNames(v bool) Options {
 }
 
 // RejectUnknownMembers specifies that unknown members should be rejected
-// when unmarshaling a JSON object.
+// when unmarshaling a FRED object.
 //
 // This only affects unmarshaling and is ignored when marshaling.
 func RejectUnknownMembers(v bool) Options {
@@ -264,8 +263,8 @@ type (
 	unmarshalersOption Unmarshalers
 )
 
-func (*marshalersOption) JSONOptions(internal.NotForPublicUse)   {}
-func (*unmarshalersOption) JSONOptions(internal.NotForPublicUse) {}
+func (*marshalersOption) FREDOptions(internal.NotForPublicUse)   {}
+func (*unmarshalersOption) FREDOptions(internal.NotForPublicUse) {}
 
 // Inject support into "jsonopts" to handle these types.
 func init() {

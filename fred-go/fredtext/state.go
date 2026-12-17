@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"errors"
@@ -15,15 +15,15 @@ import (
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-// ErrDuplicateName indicates that a JSON token could not be
-// encoded or decoded because it results in a duplicate JSON object name.
+// ErrDuplicateName indicates that a FRED token could not be
+// encoded or decoded because it results in a duplicate FRED object name.
 // This error is directly wrapped within a [SyntacticError] when produced.
 //
-// The name of a duplicate JSON object member can be extracted as:
+// The name of a duplicate FRED object member can be extracted as:
 //
 //	err := ...
-//	serr, ok := errors.AsType[*jsontext.SyntacticError](err)
-//	if ok && serr.Err == jsontext.ErrDuplicateName {
+//	serr, ok := errors.AsType[*fredtext.SyntacticError](err)
+//	if ok && serr.Err == fredtext.ErrDuplicateName {
 //		ptr := serr.JSONPointer // JSON pointer to duplicate name
 //		name := ptr.LastToken() // duplicate name itself
 //		...
@@ -32,9 +32,9 @@ import (
 // This error is only returned if [AllowDuplicateNames] is false.
 var ErrDuplicateName = errors.New("duplicate object member name")
 
-// ErrNonStringName indicates that a JSON token could not be
+// ErrNonStringName indicates that a FRED token could not be
 // encoded or decoded because it is not a string,
-// as required for JSON object names according to RFC 8259, section 4.
+// as required for FRED object names according to RFC 8259, section 4.
 // This error is directly wrapped within a [SyntacticError] when produced.
 var ErrNonStringName = errors.New("object member name must be a string")
 
@@ -77,15 +77,15 @@ func (s *state) reset() {
 	s.Namespaces.reset()
 }
 
-// Pointer is a JSON Pointer (RFC 6901) that references a particular JSON value
-// relative to the root of the top-level JSON value.
+// Pointer is a JSON Pointer (RFC 6901) that references a particular FRED value
+// relative to the root of the top-level FRED value.
 //
 // A Pointer is a slash-separated list of tokens, where each token is
-// either a JSON object name or an index to a JSON array element
+// either a FRED object name or an index to a FRED array element
 // encoded as a base-10 integer value.
 // It is impossible to distinguish between an array index and an object name
 // (that happens to be a base-10 encoded integer) without also knowing
-// the structure of the top-level JSON value that the pointer refers to.
+// the structure of the top-level FRED value that the pointer refers to.
 //
 // There is exactly one representation of a pointer to a particular value,
 // so comparability of Pointer values is equivalent to checking whether
@@ -106,8 +106,8 @@ func (p Pointer) IsValid() bool {
 	return len(p) == 0 || p[0] == '/'
 }
 
-// Contains reports whether the JSON value that p points to
-// is equal to or contains the JSON value that pc points to.
+// Contains reports whether the FRED value that p points to
+// is equal to or contains the FRED value that pc points to.
 func (p Pointer) Contains(pc Pointer) bool {
 	// Invariant: len(p) <= len(pc) if p.Contains(pc)
 	suffix, ok := strings.CutPrefix(string(pc), string(p))
@@ -163,7 +163,7 @@ func unescapePointerToken(token string) string {
 //
 //   - If where is -1, then it points to the previously processed token.
 //
-//   - If where is 0, then it points to the parent JSON object or array,
+//   - If where is 0, then it points to the parent FRED object or array,
 //     or an object member if in-between an object member key and value.
 //     This is useful when the position is ambiguous whether
 //     we are interested in the previous or next token, or
@@ -171,9 +171,9 @@ func unescapePointerToken(token string) string {
 //     continues or terminates the current object or array.
 //
 //   - If where is +1, then it points to the next expected value,
-//     assuming that it continues the current JSON object or array.
-//     As a special case, if the next token is a JSON object name,
-//     then it points to the parent JSON object.
+//     assuming that it continues the current FRED object or array.
+//     As a special case, if the next token is a FRED object name,
+//     then it points to the parent FRED object.
 //
 // Invariant: Must call s.names.copyQuotedBuffer beforehand.
 func (s state) appendStackPointer(b []byte, where int) []byte {
@@ -216,14 +216,14 @@ func appendEscapePointerName(b, name []byte) []byte {
 }
 
 // stateMachine is a push-down automaton that validates whether
-// a sequence of tokens is valid or not according to the JSON grammar.
+// a sequence of tokens is valid or not according to the FRED grammar.
 // It is useful for both encoding and decoding.
 //
-// It is a stack where each entry represents a nested JSON object or array.
+// It is a stack where each entry represents a nested FRED object or array.
 // The stack has a minimum depth of 1 where the first level is a
-// virtual JSON array to handle a stream of top-level JSON values.
-// The top-level virtual JSON array is special in that it doesn't require commas
-// between each JSON value.
+// virtual FRED array to handle a stream of top-level FRED values.
+// The top-level virtual FRED array is special in that it doesn't require commas
+// between each FRED value.
 //
 // For performance, most methods are carefully written to be inlinable.
 // The zero value is a valid state machine ready for use.
@@ -242,7 +242,7 @@ func (m *stateMachine) reset() {
 	m.Last = stateTypeArray
 }
 
-// Depth is the current nested depth of JSON objects and arrays.
+// Depth is the current nested depth of FRED objects and arrays.
 // It is one-indexed (i.e., top-level values have a depth of 1).
 func (m stateMachine) Depth() int {
 	return len(m.Stack) + 1
@@ -258,12 +258,12 @@ func (m *stateMachine) index(i int) *stateEntry {
 }
 
 // DepthLength reports the current nested depth and
-// the length of the last JSON object or array.
+// the length of the last FRED object or array.
 func (m stateMachine) DepthLength() (int, int64) {
 	return m.Depth(), m.Last.Length()
 }
 
-// appendLiteral appends a JSON literal as the next token in the sequence.
+// appendLiteral appends a FRED literal as the next token in the sequence.
 // If an error is returned, the state is not mutated.
 func (m *stateMachine) appendLiteral() error {
 	switch {
@@ -277,7 +277,7 @@ func (m *stateMachine) appendLiteral() error {
 	}
 }
 
-// appendString appends a JSON string as the next token in the sequence.
+// appendString appends a FRED string as the next token in the sequence.
 // If an error is returned, the state is not mutated.
 func (m *stateMachine) appendString() error {
 	switch {
@@ -289,13 +289,13 @@ func (m *stateMachine) appendString() error {
 	}
 }
 
-// appendNumber appends a JSON number as the next token in the sequence.
+// appendNumber appends a FRED number as the next token in the sequence.
 // If an error is returned, the state is not mutated.
 func (m *stateMachine) appendNumber() error {
 	return m.appendLiteral()
 }
 
-// pushObject appends a JSON begin object token as next in the sequence.
+// pushObject appends a FRED begin object token as next in the sequence.
 // If an error is returned, the state is not mutated.
 func (m *stateMachine) pushObject() error {
 	switch {
@@ -313,7 +313,7 @@ func (m *stateMachine) pushObject() error {
 	}
 }
 
-// popObject appends a JSON end object token as next in the sequence.
+// popObject appends a FRED end object token as next in the sequence.
 // If an error is returned, the state is not mutated.
 func (m *stateMachine) popObject() error {
 	switch {
@@ -330,7 +330,7 @@ func (m *stateMachine) popObject() error {
 	}
 }
 
-// pushArray appends a JSON begin array token as next in the sequence.
+// pushArray appends a FRED begin array token as next in the sequence.
 // If an error is returned, the state is not mutated.
 func (m *stateMachine) pushArray() error {
 	switch {
@@ -348,11 +348,11 @@ func (m *stateMachine) pushArray() error {
 	}
 }
 
-// popArray appends a JSON end array token as next in the sequence.
+// popArray appends a FRED end array token as next in the sequence.
 // If an error is returned, the state is not mutated.
 func (m *stateMachine) popArray() error {
 	switch {
-	case !m.Last.isArray() || len(m.Stack) == 0: // forbid popping top-level virtual JSON array
+	case !m.Last.isArray() || len(m.Stack) == 0: // forbid popping top-level virtual FRED array
 		return errMismatchDelim
 	case !m.Last.isValidNamespace():
 		return errInvalidNamespace
@@ -426,19 +426,19 @@ func (m *stateMachine) InvalidateDisabledNamespaces() {
 }
 
 // stateEntry encodes several artifacts within a single unsigned integer:
-//   - whether this represents a JSON object or array,
+//   - whether this represents a FRED object or array,
 //   - whether this object should check for duplicate names, and
-//   - how many elements are in this JSON object or array.
+//   - how many elements are in this FRED object or array.
 type stateEntry uint64
 
 const (
-	// The type mask (1 bit) records whether this is a JSON object or array.
+	// The type mask (1 bit) records whether this is a FRED object or array.
 	stateTypeMask   stateEntry = 0x8000_0000_0000_0000
 	stateTypeObject stateEntry = 0x8000_0000_0000_0000
 	stateTypeArray  stateEntry = 0x0000_0000_0000_0000
 
 	// The name check mask (2 bits) records whether to update
-	// the namespaces for the current JSON object and
+	// the namespaces for the current FRED object and
 	// whether the namespace is valid.
 	stateNamespaceMask    stateEntry = 0x6000_0000_0000_0000
 	stateDisableNamespace stateEntry = 0x4000_0000_0000_0000
@@ -451,42 +451,42 @@ const (
 	stateCountEven    stateEntry = 0x0000_0000_0000_0000
 )
 
-// Length reports the number of elements in the JSON object or array.
+// Length reports the number of elements in the FRED object or array.
 // Each name and value in an object entry is treated as a separate element.
 func (e stateEntry) Length() int64 {
 	return int64(e & stateCountMask)
 }
 
-// isObject reports whether this is a JSON object.
+// isObject reports whether this is a FRED object.
 func (e stateEntry) isObject() bool {
 	return e&stateTypeMask == stateTypeObject
 }
 
-// isArray reports whether this is a JSON array.
+// isArray reports whether this is a FRED array.
 func (e stateEntry) isArray() bool {
 	return e&stateTypeMask == stateTypeArray
 }
 
-// NeedObjectName reports whether the next token must be a JSON string,
-// which is necessary for JSON object names.
+// NeedObjectName reports whether the next token must be a FRED string,
+// which is necessary for FRED object names.
 func (e stateEntry) NeedObjectName() bool {
 	return e&(stateTypeMask|stateCountLSBMask) == stateTypeObject|stateCountEven
 }
 
 // needImplicitColon reports whether a colon should occur next,
-// which always occurs after JSON object names.
+// which always occurs after FRED object names.
 func (e stateEntry) needImplicitColon() bool {
 	return e.needObjectValue()
 }
 
-// needObjectValue reports whether the next token must be a JSON value,
-// which is necessary after every JSON object name.
+// needObjectValue reports whether the next token must be a FRED value,
+// which is necessary after every FRED object name.
 func (e stateEntry) needObjectValue() bool {
 	return e&(stateTypeMask|stateCountLSBMask) == stateTypeObject|stateCountOdd
 }
 
 // needImplicitComma reports whether a comma should occur next,
-// which always occurs after a value in a JSON object or array
+// which always occurs after a value in a FRED object or array
 // before the next value (or name).
 func (e stateEntry) needImplicitComma(next Kind) bool {
 	return !e.needObjectValue() && e.Length() > 0 && next != '}' && next != ']'
@@ -505,31 +505,31 @@ func (e *stateEntry) decrement() {
 	(*e)--
 }
 
-// DisableNamespace disables the JSON object namespace such that the
+// DisableNamespace disables the FRED object namespace such that the
 // Encoder or Decoder no longer updates the namespace.
 func (e *stateEntry) DisableNamespace() {
 	*e |= stateDisableNamespace
 }
 
-// isActiveNamespace reports whether the JSON object namespace is actively
+// isActiveNamespace reports whether the FRED object namespace is actively
 // being updated and used for duplicate name checks.
 func (e stateEntry) isActiveNamespace() bool {
 	return e&(stateDisableNamespace) == 0
 }
 
-// invalidateNamespace marks the JSON object namespace as being invalid.
+// invalidateNamespace marks the FRED object namespace as being invalid.
 func (e *stateEntry) invalidateNamespace() {
 	*e |= stateInvalidNamespace
 }
 
-// isValidNamespace reports whether the JSON object namespace is valid.
+// isValidNamespace reports whether the FRED object namespace is valid.
 func (e stateEntry) isValidNamespace() bool {
 	return e&(stateInvalidNamespace) == 0
 }
 
-// objectNameStack is a stack of names when descending into a JSON object.
+// objectNameStack is a stack of names when descending into a FRED object.
 // In contrast to objectNamespaceStack, this only has to remember a single name
-// per JSON object.
+// per FRED object.
 //
 // This data structure may contain offsets to encodeBuffer or decodeBuffer.
 // It violates clean abstraction of layers, but is significantly more efficient.
@@ -577,10 +577,10 @@ func (ns *objectNameStack) getUnquoted(i int) []byte {
 	}
 }
 
-// invalidOffset indicates that the last JSON object currently has no name.
+// invalidOffset indicates that the last FRED object currently has no name.
 const invalidOffset = math.MinInt
 
-// push descends into a nested JSON object.
+// push descends into a nested FRED object.
 func (ns *objectNameStack) push() {
 	ns.offsets = append(ns.offsets, invalidOffset)
 }
@@ -610,13 +610,13 @@ func (ns *objectNameStack) replaceLastUnquotedName(s string) {
 	ns.offsets[len(ns.offsets)-1] = len(ns.unquotedNames)
 }
 
-// clearLast removes any name in the last JSON object.
+// clearLast removes any name in the last FRED object.
 // It is semantically equivalent to ns.push followed by ns.pop.
 func (ns *objectNameStack) clearLast() {
 	ns.offsets[len(ns.offsets)-1] = invalidOffset
 }
 
-// pop ascends out of a nested JSON object.
+// pop ascends out of a nested FRED object.
 func (ns *objectNameStack) pop() {
 	ns.offsets = ns.offsets[:len(ns.offsets)-1]
 }
@@ -640,7 +640,7 @@ func (ns *objectNameStack) copyQuotedBuffer(b []byte) {
 			} else {
 				ns.offsets[i] = ns.offsets[i-1]
 			}
-			break // last JSON object had a push without any names
+			break // last FRED object had a push without any names
 		}
 
 		// As a form of Hyrum proofing, we write an invalid character into the
@@ -683,7 +683,7 @@ func (nss *objectNamespaceStack) reset() {
 	*nss = (*nss)[:0]
 }
 
-// push starts a new namespace for a nested JSON object.
+// push starts a new namespace for a nested FRED object.
 func (nss *objectNamespaceStack) push() {
 	if cap(*nss) > len(*nss) {
 		*nss = (*nss)[:len(*nss)+1]
@@ -693,19 +693,19 @@ func (nss *objectNamespaceStack) push() {
 	}
 }
 
-// Last returns a pointer to the last JSON object namespace.
+// Last returns a pointer to the last FRED object namespace.
 func (nss objectNamespaceStack) Last() *objectNamespace {
 	return &nss[len(nss)-1]
 }
 
-// pop terminates the namespace for a nested JSON object.
+// pop terminates the namespace for a nested FRED object.
 func (nss *objectNamespaceStack) pop() {
 	*nss = (*nss)[:len(*nss)-1]
 }
 
-// objectNamespace is the namespace for a JSON object.
+// objectNamespace is the namespace for a FRED object.
 // In contrast to objectNameStack, this needs to remember all names
-// per JSON object.
+// per FRED object.
 //
 // The zero value is an empty namespace ready for use.
 type objectNamespace struct {
@@ -756,7 +756,7 @@ func (ns *objectNamespace) lastUnquoted() []byte {
 
 // insertQuoted inserts a name and reports whether it was inserted,
 // which only occurs if name is not already in the namespace.
-// The provided name must be a valid JSON string.
+// The provided name must be a valid FRED string.
 func (ns *objectNamespace) insertQuoted(name []byte, isVerbatim bool) bool {
 	if isVerbatim {
 		name = name[len(`"`) : len(name)-len(`"`)]

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"bytes"
@@ -18,24 +18,24 @@ import (
 )
 
 // This package supports "embedding" a Go struct field, where the contents
-// of the serialized field (which must be a JSON object) are treated as if
-// they are part of the parent Go struct (which represents a JSON object).
+// of the serialized field (which must be a FRED object) are treated as if
+// they are part of the parent Go struct (which represents a FRED object).
 //
 // Generally, embedded fields are of a Go struct type, where the fields of the
 // nested struct are virtually hoisted up to the parent struct using rules
-// similar to how Go embedding works (but operating within the JSON namespace).
+// similar to how Go embedding works (but operating within the FRED namespace).
 //
 // However, embedded fields may also be of a Go map type with a string key or
-// a jsontext.Value. Such embedded fields are called "fallback" fields since they
-// represent any arbitrary JSON object member. Explicitly named fields take
+// a fredtext.Value. Such embedded fields are called "fallback" fields since they
+// represent any arbitrary FRED object member. Explicitly named fields take
 // precedence over the embedded fallback. Only one embedded fallback is allowed.
 
-var errRawEmbedNotObject = errors.New("embedded raw value must be a JSON object")
+var errRawEmbedNotObject = errors.New("embedded raw value must be a FRED object")
 
-var jsontextValueType = reflect.TypeFor[jsontext.Value]()
+var fredtextValueType = reflect.TypeFor[fredtext.Value]()
 
 // marshalEmbeddedFallbackAll marshals all the members in an embedded fallback.
-func marshalEmbeddedFallbackAll(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct, f *structField, insertUnquotedName func([]byte) bool) error {
+func marshalEmbeddedFallbackAll(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct, f *structField, insertUnquotedName func([]byte) bool) error {
 	v := addressableValue{va.Field(f.index0)} // addressable if struct value is addressable
 	if len(f.index) > 0 {
 		v = v.fieldByIndex(f.index, false)
@@ -48,8 +48,8 @@ func marshalEmbeddedFallbackAll(enc *jsontext.Encoder, va addressableValue, mo *
 		return nil
 	}
 
-	if v.Type() == jsontextValueType {
-		b, _ := reflect.TypeAssert[jsontext.Value](v.Value)
+	if v.Type() == fredtextValueType {
+		b, _ := reflect.TypeAssert[fredtext.Value](v.Value)
 		if len(b) == 0 { // TODO: Should this be nil? What if it were all whitespace?
 			return nil
 		}
@@ -70,7 +70,7 @@ func marshalEmbeddedFallbackAll(enc *jsontext.Encoder, va addressableValue, mo *
 			return newMarshalErrorBefore(enc, v.Type(), errRawEmbedNotObject)
 		}
 		for dec.PeekKind() != '}' {
-			// Parse the JSON object name.
+			// Parse the FRED object name.
 			var flags jsonwire.ValueFlags
 			val, err := xd.ReadValue(&flags)
 			if err != nil {
@@ -86,7 +86,7 @@ func marshalEmbeddedFallbackAll(enc *jsontext.Encoder, va addressableValue, mo *
 				return err
 			}
 
-			// Parse the JSON object value.
+			// Parse the FRED object value.
 			val, err = xd.ReadValue(&flags)
 			if err != nil {
 				return newMarshalErrorBefore(enc, v.Type(), err)
@@ -164,15 +164,15 @@ func marshalEmbeddedFallbackAll(enc *jsontext.Encoder, va addressableValue, mo *
 }
 
 // unmarshalEmbeddedFallbackNext unmarshals only the next member in an embedded fallback.
-func unmarshalEmbeddedFallbackNext(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct, f *structField, quotedName, unquotedName []byte) error {
+func unmarshalEmbeddedFallbackNext(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct, f *structField, quotedName, unquotedName []byte) error {
 	v := addressableValue{va.Field(f.index0)} // addressable if struct value is addressable
 	if len(f.index) > 0 {
 		v = v.fieldByIndex(f.index, true)
 	}
 	v = v.indirect(true)
 
-	if v.Type() == jsontextValueType {
-		b, _ := reflect.TypeAssert[*jsontext.Value](v.Addr())
+	if v.Type() == fredtextValueType {
+		b, _ := reflect.TypeAssert[*fredtext.Value](v.Addr())
 		if len(*b) == 0 { // TODO: Should this be nil? What if it were all whitespace?
 			*b = append(*b, '{')
 		} else {

@@ -11,8 +11,8 @@ import (
 
 // Options is the common options type shared across json packages.
 type Options interface {
-	// JSONOptions is exported so related json packages can implement Options.
-	JSONOptions(internal.NotForPublicUse)
+	// FREDOptions is exported so related json packages can implement Options.
+	FREDOptions(internal.NotForPublicUse)
 }
 
 // experimentalFormatTagSupporter is a special option method that allows
@@ -38,7 +38,7 @@ type CoderValues struct {
 
 type ArshalValues struct {
 	// The Marshalers and Unmarshalers fields use the any type to avoid a
-	// concrete dependency on *json.Marshalers and *json.Unmarshalers,
+	// concrete dependency on *fred.Marshalers and *fred.Unmarshalers,
 	// which would in turn create a dependency on the "reflect" package.
 
 	Marshalers   any // jsonflags.Marshalers
@@ -55,9 +55,9 @@ var DefaultOptions = Struct{
 	},
 }
 
-func (*Struct) JSONOptions(internal.NotForPublicUse) {}
+func (*Struct) FREDOptions(internal.NotForPublicUse) {}
 
-// GetUnknownOption is injected by the "json" package to handle Options
+// GetUnknownOption is injected by the "fred" package to handle Options
 // declared in that package so that "jsonopts" can handle them.
 var GetUnknownOption = func(Struct, Options) (any, bool) { panic("unknown option") }
 
@@ -110,7 +110,7 @@ func GetOption[T any](opts Options, setter func(T) Options) (T, bool) {
 	}
 }
 
-// JoinUnknownOption is injected by the "json" package to handle Options
+// JoinUnknownOption is injected by the "fred" package to handle Options
 // declared in that package so that "jsonopts" can handle them.
 var JoinUnknownOption = func(Struct, Options) Struct { panic("unknown option") }
 
@@ -193,15 +193,15 @@ func ChangedWhitespace(s1, s2 Struct) bool {
 }
 
 type (
-	Indent       string // jsontext.WithIndent
-	IndentPrefix string // jsontext.WithIndentPrefix
-	ByteLimit    int64  // jsontext.WithByteLimit
-	DepthLimit   int    // jsontext.WithDepthLimit
-	// type for jsonflags.Marshalers declared in "json" package
-	// type for jsonflags.Unmarshalers declared in "json" package
+	Indent       string // fredtext.WithIndent
+	IndentPrefix string // fredtext.WithIndentPrefix
+	ByteLimit    int64  // fredtext.WithByteLimit
+	DepthLimit   int    // fredtext.WithDepthLimit
+	// type for jsonflags.Marshalers declared in "fred" package
+	// type for jsonflags.Unmarshalers declared in "fred" package
 )
 
-func (Indent) JSONOptions(internal.NotForPublicUse)       {}
-func (IndentPrefix) JSONOptions(internal.NotForPublicUse) {}
-func (ByteLimit) JSONOptions(internal.NotForPublicUse)    {}
-func (DepthLimit) JSONOptions(internal.NotForPublicUse)   {}
+func (Indent) FREDOptions(internal.NotForPublicUse)       {}
+func (IndentPrefix) FREDOptions(internal.NotForPublicUse) {}
+func (ByteLimit) FREDOptions(internal.NotForPublicUse)    {}
+func (DepthLimit) FREDOptions(internal.NotForPublicUse)   {}

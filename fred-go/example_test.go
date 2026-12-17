@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json_test
+package fred_test
 
 import (
 	"bytes"
@@ -25,7 +25,7 @@ import (
 
 // If a type implements [encoding.TextMarshaler] and/or [encoding.TextUnmarshaler],
 // then the MarshalText and UnmarshalText methods are used to encode/decode
-// the value to/from a JSON string.
+// the value to/from a FRED string.
 func Example_textMarshal() {
 	// Round-trip marshal and unmarshal a hostname map where the netip.Addr type
 	// implements both encoding.TextMarshaler and encoding.TextUnmarshaler.
@@ -34,12 +34,12 @@ func Example_textMarshal() {
 		netip.MustParseAddr("192.168.0.101"): "obsidian",
 		netip.MustParseAddr("192.168.0.102"): "diamond",
 	}
-	b, err := json.Marshal(&want, json.Deterministic(true))
+	b, err := fred.Marshal(&want, fred.Deterministic(true))
 	if err != nil {
 		log.Fatal(err)
 	}
 	var got map[netip.Addr]string
-	err = json.Unmarshal(b, &got)
+	err = fred.Unmarshal(b, &got)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func Example_textMarshal() {
 	}
 
 	// Indent output for readability.
-	v := jsontext.Value(b)
+	v := fredtext.Value(b)
 	v.Indent()
 	fmt.Println(string(v))
 
@@ -62,31 +62,31 @@ func Example_textMarshal() {
 	// }
 }
 
-// By default, JSON object names for Go struct fields are derived from
-// the Go field name, but may be specified in the `json` tag.
-// Due to JSON's heritage in JavaScript, the most common naming convention
-// used for JSON object names is camelCase.
+// By default, FRED object names for Go struct fields are derived from
+// the Go field name, but may be specified in the `fred` tag.
+// Due to FRED's heritage in JavaScript, the most common naming convention
+// used for FRED object names is camelCase.
 func Example_fieldNames() {
 	var value struct {
 		// This field is explicitly ignored with the special "-" name.
-		Ignored any `json:"-"`
-		// No JSON name is not provided, so the Go field name is used.
+		Ignored any `fred:"-"`
+		// No FRED name is not provided, so the Go field name is used.
 		GoName any
-		// A JSON name is provided without any special characters.
-		JSONName any `json:"jsonName"`
-		// No JSON name is not provided, so the Go field name is used.
-		Option any `json:",case:ignore"`
+		// A FRED name is provided without any special characters.
+		JSONName any `fred:"jsonName"`
+		// No FRED name is not provided, so the Go field name is used.
+		Option any `fred:",case:ignore"`
 		// An unexported field is always ignored.
 		unexported any
 	}
 
-	b, err := json.Marshal(value)
+	b, err := fred.Marshal(value)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	// Indent output for readability.
-	v := jsontext.Value(b)
+	v := fredtext.Value(b)
 	v.Indent()
 	fmt.Println(string(v))
 
@@ -98,12 +98,12 @@ func Example_fieldNames() {
 	// }
 }
 
-// Unmarshal matches JSON object names with Go struct fields using
+// Unmarshal matches FRED object names with Go struct fields using
 // a case-sensitive match, but can be configured to use a case-insensitive
 // match with the "case:ignore" option. This permits unmarshaling from inputs
 // that use naming conventions such as camelCase, snake_case, or kebab-case.
 func Example_caseSensitivity() {
-	// JSON input using various naming conventions.
+	// FRED input using various naming conventions.
 	const input = `[
 		{"firstname": true},
 		{"firstName": true},
@@ -118,9 +118,9 @@ func Example_caseSensitivity() {
 
 	// Without "case:ignore", Unmarshal looks for an exact match.
 	var caseStrict []struct {
-		X bool `json:"firstName"`
+		X bool `fred:"firstName"`
 	}
-	if err := json.Unmarshal([]byte(input), &caseStrict); err != nil {
+	if err := fred.Unmarshal([]byte(input), &caseStrict); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println(caseStrict) // exactly 1 match found
@@ -128,9 +128,9 @@ func Example_caseSensitivity() {
 	// With "case:ignore", Unmarshal looks first for an exact match,
 	// then for a case-insensitive match if none found.
 	var caseIgnore []struct {
-		X bool `json:"firstName,case:ignore"`
+		X bool `fred:"firstName,case:ignore"`
 	}
-	if err := json.Unmarshal([]byte(input), &caseIgnore); err != nil {
+	if err := fred.Unmarshal([]byte(input), &caseIgnore); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println(caseIgnore) // 8 matches found
@@ -141,40 +141,40 @@ func Example_caseSensitivity() {
 }
 
 // Go struct fields can be omitted from the output depending on either
-// the input Go value or the output JSON encoding of the value.
+// the input Go value or the output FRED encoding of the value.
 // The "omitzero" option omits a field if it is the zero Go value or
 // implements a "IsZero() bool" method that reports true.
-// The "omitempty" option omits a field if it encodes as an empty JSON value,
-// which we define as a JSON null or empty JSON string, object, or array.
+// The "omitempty" option omits a field if it encodes as an empty FRED value,
+// which we define as a FRED null or empty FRED string, object, or array.
 // In many cases, the behavior of "omitzero" and "omitempty" are equivalent.
 // If both provide the desired effect, then using "omitzero" is preferred.
 func Example_omitFields() {
 	type MyStruct struct {
-		Foo string `json:",omitzero"`
-		Bar []int  `json:",omitempty"`
+		Foo string `fred:",omitzero"`
+		Bar []int  `fred:",omitempty"`
 		// Both "omitzero" and "omitempty" can be specified together,
 		// in which case the field is omitted if either would take effect.
 		// This omits the Baz field either if it is a nil pointer or
-		// if it would have encoded as an empty JSON object.
-		Baz *MyStruct `json:",omitzero,omitempty"`
+		// if it would have encoded as an empty FRED object.
+		Baz *MyStruct `fred:",omitzero,omitempty"`
 	}
 
 	// Demonstrate behavior of "omitzero".
-	b, err := json.Marshal(struct {
-		Bool         bool        `json:",omitzero"`
-		Int          int         `json:",omitzero"`
-		String       string      `json:",omitzero"`
-		Time         time.Time   `json:",omitzero"`
-		Addr         netip.Addr  `json:",omitzero"`
-		Struct       MyStruct    `json:",omitzero"`
-		SliceNil     []int       `json:",omitzero"`
-		Slice        []int       `json:",omitzero"`
-		MapNil       map[int]int `json:",omitzero"`
-		Map          map[int]int `json:",omitzero"`
-		PointerNil   *string     `json:",omitzero"`
-		Pointer      *string     `json:",omitzero"`
-		InterfaceNil any         `json:",omitzero"`
-		Interface    any         `json:",omitzero"`
+	b, err := fred.Marshal(struct {
+		Bool         bool        `fred:",omitzero"`
+		Int          int         `fred:",omitzero"`
+		String       string      `fred:",omitzero"`
+		Time         time.Time   `fred:",omitzero"`
+		Addr         netip.Addr  `fred:",omitzero"`
+		Struct       MyStruct    `fred:",omitzero"`
+		SliceNil     []int       `fred:",omitzero"`
+		Slice        []int       `fred:",omitzero"`
+		MapNil       map[int]int `fred:",omitzero"`
+		Map          map[int]int `fred:",omitzero"`
+		PointerNil   *string     `fred:",omitzero"`
+		Pointer      *string     `fred:",omitzero"`
+		InterfaceNil any         `fred:",omitzero"`
+		Interface    any         `fred:",omitzero"`
 	}{
 		// Bool is omitted since false is the zero value for a Go bool.
 		Bool: false,
@@ -209,55 +209,55 @@ func Example_omitFields() {
 		log.Fatal(err)
 	}
 	// Indent output for readability.
-	v := jsontext.Value(b)
+	v := fredtext.Value(b)
 	v.Indent()
 	fmt.Println("OmitZero:", string(v)) // outputs "Struct", "Slice", "Map", "Pointer", and "Interface"
 
 	// Demonstrate behavior of "omitempty".
-	b, err = json.Marshal(struct {
-		Bool         bool        `json:",omitempty"`
-		Int          int         `json:",omitempty"`
-		String       string      `json:",omitempty"`
-		Time         time.Time   `json:",omitempty"`
-		Addr         netip.Addr  `json:",omitempty"`
-		Struct       MyStruct    `json:",omitempty"`
-		Slice        []int       `json:",omitempty"`
-		Map          map[int]int `json:",omitempty"`
-		PointerNil   *string     `json:",omitempty"`
-		Pointer      *string     `json:",omitempty"`
-		InterfaceNil any         `json:",omitempty"`
-		Interface    any         `json:",omitempty"`
+	b, err = fred.Marshal(struct {
+		Bool         bool        `fred:",omitempty"`
+		Int          int         `fred:",omitempty"`
+		String       string      `fred:",omitempty"`
+		Time         time.Time   `fred:",omitempty"`
+		Addr         netip.Addr  `fred:",omitempty"`
+		Struct       MyStruct    `fred:",omitempty"`
+		Slice        []int       `fred:",omitempty"`
+		Map          map[int]int `fred:",omitempty"`
+		PointerNil   *string     `fred:",omitempty"`
+		Pointer      *string     `fred:",omitempty"`
+		InterfaceNil any         `fred:",omitempty"`
+		Interface    any         `fred:",omitempty"`
 	}{
-		// Bool is NOT omitted since false is not an empty JSON value.
+		// Bool is NOT omitted since false is not an empty FRED value.
 		Bool: false,
-		// Int is NOT omitted since 0 is not a empty JSON value.
+		// Int is NOT omitted since 0 is not a empty FRED value.
 		Int: 0,
-		// String is omitted since "" is an empty JSON string.
+		// String is omitted since "" is an empty FRED string.
 		String: "",
-		// Time is NOT omitted since this encodes as a non-empty JSON string.
+		// Time is NOT omitted since this encodes as a non-empty FRED string.
 		Time: time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC),
-		// Addr is omitted since this encodes as an empty JSON string.
+		// Addr is omitted since this encodes as an empty FRED string.
 		Addr: netip.Addr{},
-		// Struct is omitted since {} is an empty JSON object.
+		// Struct is omitted since {} is an empty FRED object.
 		Struct: MyStruct{Bar: []int{}, Baz: new(MyStruct)},
-		// Slice is omitted since [] is an empty JSON array.
+		// Slice is omitted since [] is an empty FRED array.
 		Slice: []int{},
-		// Map is omitted since {} is an empty JSON object.
+		// Map is omitted since {} is an empty FRED object.
 		Map: map[int]int{},
-		// PointerNil is omitted since null is an empty JSON value.
+		// PointerNil is omitted since null is an empty FRED value.
 		PointerNil: nil,
-		// Pointer is omitted since "" is an empty JSON string.
+		// Pointer is omitted since "" is an empty FRED string.
 		Pointer: new(string),
-		// InterfaceNil is omitted since null is an empty JSON value.
+		// InterfaceNil is omitted since null is an empty FRED value.
 		InterfaceNil: nil,
-		// Interface is omitted since null is an empty JSON value.
+		// Interface is omitted since null is an empty FRED value.
 		Interface: (*string)(nil),
 	})
 	if err != nil {
 		log.Fatal(err)
 	}
 	// Indent output for readability.
-	v = jsontext.Value(b)
+	v = fredtext.Value(b)
 	v.Indent()
 	fmt.Println("OmitEmpty:", string(v)) // outputs "Bool", "Int", and "Time"
 
@@ -276,14 +276,14 @@ func Example_omitFields() {
 	// }
 }
 
-// JSON objects can be embedded within a parent object similar to
+// FRED objects can be embedded within a parent object similar to
 // how Go structs can be embedded within a parent struct.
-// The JSON embedding rules are similar to those of Go embedding,
-// but operates upon the JSON namespace.
+// The FRED embedding rules are similar to those of Go embedding,
+// but operates upon the FRED namespace.
 func Example_embeddedFields() {
 	// Base is embedded within Container.
 	type Base struct {
-		// ID is promoted into the JSON object for Container.
+		// ID is promoted into the FRED object for Container.
 		ID string
 		// Type is ignored due to presence of Container.Type.
 		Type string
@@ -294,31 +294,31 @@ func Example_embeddedFields() {
 	type Other struct{ Cost float64 }
 	// Container embeds Base and Other.
 	type Container struct {
-		// Base is an embedded struct and is implicitly JSON embedded.
+		// Base is an embedded struct and is implicitly FRED embedded.
 		Base
 		// Type takes precedence over Base.Type.
 		Type int
-		// Embed is a named Go field, but is explicitly JSON embedded.
+		// Embed is a named Go field, but is explicitly FRED embedded.
 		Embed struct {
-			// User is promoted into the JSON object for Container.
+			// User is promoted into the FRED object for Container.
 			User string
 			// Time cancels out with Base.Time.
 			Time string
-		} `json:",embed"`
-		// ID does not conflict with Base.ID since the JSON name is different.
-		ID string `json:"uuid"`
-		// Other is not JSON embedded since it has an explicit JSON name.
-		Other `json:"other"`
+		} `fred:",embed"`
+		// ID does not conflict with Base.ID since the FRED name is different.
+		ID string `fred:"uuid"`
+		// Other is not FRED embedded since it has an explicit FRED name.
+		Other `fred:"other"`
 	}
 
-	// Format an empty Container to show what fields are JSON serializable.
+	// Format an empty Container to show what fields are FRED serializable.
 	var input Container
-	b, err := json.Marshal(&input)
+	b, err := fred.Marshal(&input)
 	if err != nil {
 		log.Fatal(err)
 	}
 	// Indent output for readability.
-	v := jsontext.Value(b)
+	v := fredtext.Value(b)
 	v.Indent()
 	fmt.Println(string(v))
 
@@ -338,18 +338,18 @@ func Example_embeddedFields() {
 // [io.Reader] and an [io.Writer]. The [MarshalWrite] and [UnmarshalRead] functions
 // assist in operating on such input/output types.
 // [UnmarshalRead] reads the entirety of the [io.Reader] to ensure that [io.EOF]
-// is encountered without any unexpected bytes after the top-level JSON value.
+// is encountered without any unexpected bytes after the top-level FRED value.
 func Example_serveHTTP() {
 	// Some global state maintained by the server.
 	var n int64
 
-	// The "add" endpoint accepts a POST request with a JSON object
+	// The "add" endpoint accepts a POST request with a FRED object
 	// containing a number to atomically add to the server's global counter.
 	// It returns the updated value of the counter.
 	http.HandleFunc("/api/add", func(w http.ResponseWriter, r *http.Request) {
 		// Unmarshal the request from the client.
 		var val struct{ N int64 }
-		if err := json.UnmarshalRead(r.Body, &val); err != nil {
+		if err := fred.UnmarshalRead(r.Body, &val); err != nil {
 			// Inability to unmarshal the input suggests a client-side problem.
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -357,21 +357,21 @@ func Example_serveHTTP() {
 
 		// Marshal a response from the server.
 		val.N = atomic.AddInt64(&n, val.N)
-		if err := json.MarshalWrite(w, &val); err != nil {
+		if err := fred.MarshalWrite(w, &val); err != nil {
 			// Inability to marshal the output suggests a server-side problem.
 			// This error is not always observable by the client since
-			// json.MarshalWrite may have already written to the output.
+			// fred.MarshalWrite may have already written to the output.
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 	})
 }
 
-// Some Go types have a custom JSON representation where the implementation
-// is delegated to some external package. Consequently, the "json" package
+// Some Go types have a custom FRED representation where the implementation
+// is delegated to some external package. Consequently, the "fred" package
 // will not know how to use that external implementation.
 // For example, the [google.golang.org/protobuf/encoding/protojson] package
-// implements JSON for all [google.golang.org/protobuf/proto.Message] types.
+// implements FRED for all [google.golang.org/protobuf/proto.Message] types.
 // [WithMarshalers] and [WithUnmarshalers] can be used
 // to configure "json" and "protojson" to cooperate together.
 func Example_protoJSON() {
@@ -386,11 +386,11 @@ func Example_protoJSON() {
 	}
 
 	// This value mixes both non-proto.Message types and proto.Message types.
-	// It should use the "json" package to handle non-proto.Message types and
+	// It should use the "fred" package to handle non-proto.Message types and
 	// should use the "protojson" package to handle proto.Message types.
 	var value struct {
 		// GoStruct does not implement proto.Message and
-		// should use the default behavior of the "json" package.
+		// should use the default behavior of the "fred" package.
 		GoStruct struct {
 			Name string
 			Age  int
@@ -402,17 +402,17 @@ func Example_protoJSON() {
 	}
 
 	// Marshal using protojson.Marshal for proto.Message types.
-	b, err := json.Marshal(&value,
+	b, err := fred.Marshal(&value,
 		// Use protojson.Marshal as a type-specific marshaler.
-		json.WithMarshalers(json.MarshalFunc(protojson.Marshal)))
+		fred.WithMarshalers(fred.MarshalFunc(protojson.Marshal)))
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	// Unmarshal using protojson.Unmarshal for proto.Message types.
-	err = json.Unmarshal(b, &value,
+	err = fred.Unmarshal(b, &value,
 		// Use protojson.Unmarshal as a type-specific unmarshaler.
-		json.WithUnmarshalers(json.UnmarshalFunc(protojson.Unmarshal)))
+		fred.WithUnmarshalers(fred.UnmarshalFunc(protojson.Unmarshal)))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -420,36 +420,36 @@ func Example_protoJSON() {
 
 // Many error types are not serializable since they tend to be Go structs
 // without any exported fields (e.g., errors constructed with [errors.New]).
-// Some applications, may desire to marshal an error as a JSON string
+// Some applications, may desire to marshal an error as a FRED string
 // even if these errors cannot be unmarshaled.
 func ExampleWithMarshalers_errors() {
 	// Response to serialize with some Go errors encountered.
 	response := []struct {
-		Result string `json:",omitzero"`
-		Error  error  `json:",omitzero"`
+		Result string `fred:",omitzero"`
+		Error  error  `fred:",omitzero"`
 	}{
 		{Result: "Oranges are a good source of Vitamin C."},
 		{Error: &strconv.NumError{Func: "ParseUint", Num: "-1234", Err: strconv.ErrSyntax}},
 		{Error: &os.PathError{Op: "ReadFile", Path: "/path/to/secret/file", Err: os.ErrPermission}},
 	}
 
-	b, err := json.Marshal(&response,
+	b, err := fred.Marshal(&response,
 		// Intercept every attempt to marshal an error type.
-		json.WithMarshalers(json.JoinMarshalers(
+		fred.WithMarshalers(fred.JoinMarshalers(
 			// Suppose we consider strconv.NumError to be a safe to serialize:
 			// this type-specific marshal function intercepts this type
-			// and encodes the error message as a JSON string.
-			json.MarshalToFunc(func(enc *jsontext.Encoder, err *strconv.NumError) error {
-				return enc.WriteToken(jsontext.String(err.Error()))
+			// and encodes the error message as a FRED string.
+			fred.MarshalToFunc(func(enc *fredtext.Encoder, err *strconv.NumError) error {
+				return enc.WriteToken(fredtext.String(err.Error()))
 			}),
 			// Error messages may contain sensitive information that may not
 			// be appropriate to serialize. For all errors not handled above,
 			// report some generic error message.
-			json.MarshalFunc(func(error) ([]byte, error) {
+			fred.MarshalFunc(func(error) ([]byte, error) {
 				return []byte(`"internal server error"`), nil
 			}),
 		)),
-		jsontext.Multiline(true)) // expand for readability
+		fredtext.Multiline(true)) // expand for readability
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -469,23 +469,23 @@ func ExampleWithMarshalers_errors() {
 	// ]
 }
 
-// In some applications, the exact precision of JSON numbers needs to be
+// In some applications, the exact precision of FRED numbers needs to be
 // preserved when unmarshaling. This can be accomplished using a type-specific
 // unmarshal function that intercepts all any types and pre-populates the
-// interface value with a [jsontext.Value], which can represent a JSON number exactly.
+// interface value with a [fredtext.Value], which can represent a FRED number exactly.
 func ExampleWithUnmarshalers_rawNumber() {
-	// Input with JSON numbers beyond the representation of a float64.
+	// Input with FRED numbers beyond the representation of a float64.
 	const input = `[false, 1e-1000, 3.141592653589793238462643383279, 1e+1000, true]`
 
 	var value any
-	err := json.Unmarshal([]byte(input), &value,
+	err := fred.Unmarshal([]byte(input), &value,
 		// Intercept every attempt to unmarshal into the any type.
-		json.WithUnmarshalers(
-			json.UnmarshalFromFunc(func(dec *jsontext.Decoder, val *any) error {
-				// If the next value to be decoded is a JSON number,
+		fred.WithUnmarshalers(
+			fred.UnmarshalFromFunc(func(dec *fredtext.Decoder, val *any) error {
+				// If the next value to be decoded is a FRED number,
 				// then provide a concrete Go type to unmarshal into.
 				if dec.PeekKind() == '0' {
-					*val = jsontext.Value(nil)
+					*val = fredtext.Value(nil)
 				}
 				// Return ErrUnsupported to fallback on default unmarshal behavior.
 				return errors.ErrUnsupported
@@ -497,7 +497,7 @@ func ExampleWithUnmarshalers_rawNumber() {
 	fmt.Println(value)
 
 	// Sanity check.
-	want := []any{false, jsontext.Value("1e-1000"), jsontext.Value("3.141592653589793238462643383279"), jsontext.Value("1e+1000"), true}
+	want := []any{false, fredtext.Value("1e-1000"), fredtext.Value("3.141592653589793238462643383279"), fredtext.Value("1e+1000"), true}
 	if !reflect.DeepEqual(value, want) {
 		log.Fatalf("value mismatch:\ngot  %v\nwant %v", value, want)
 	}
@@ -506,7 +506,7 @@ func ExampleWithUnmarshalers_rawNumber() {
 	// [false 1e-1000 3.141592653589793238462643383279 1e+1000 true]
 }
 
-// When using JSON for parsing configuration files,
+// When using FRED for parsing configuration files,
 // the parsing logic often needs to report an error with a line and column
 // indicating where in the input an error occurred.
 func ExampleWithUnmarshalers_recordOffsets() {
@@ -521,15 +521,15 @@ func ExampleWithUnmarshalers_recordOffsets() {
 		Destination netip.AddrPort
 
 		// ByteOffset is populated during unmarshal with the byte offset
-		// within the JSON input of the JSON object for this Go struct.
-		ByteOffset int64 `json:"-"` // metadata to be ignored for JSON serialization
+		// within the FRED input of the FRED object for this Go struct.
+		ByteOffset int64 `fred:"-"` // metadata to be ignored for FRED serialization
 	}
 
 	var tunnels []Tunnel
-	err := json.Unmarshal([]byte(input), &tunnels,
+	err := fred.Unmarshal([]byte(input), &tunnels,
 		// Intercept every attempt to unmarshal into the Tunnel type.
-		json.WithUnmarshalers(
-			json.UnmarshalFromFunc(func(dec *jsontext.Decoder, tunnel *Tunnel) error {
+		fred.WithUnmarshalers(
+			fred.UnmarshalFromFunc(func(dec *fredtext.Decoder, tunnel *Tunnel) error {
 				// Decoder.InputOffset reports the offset after the last token,
 				// but we want to record the offset before the next token.
 				//
@@ -570,7 +570,7 @@ func ExampleWithUnmarshalers_recordOffsets() {
 }
 
 // UnmarshalDecode can be used to unmarshal a stream of whitespace-delimited
-// JSON values.
+// FRED values.
 func ExampleUnmarshalDecode_stream() {
 	const jsonStream = `
 	{"Name": "Platypus", "Order": "Monotremata"}
@@ -581,10 +581,10 @@ func ExampleUnmarshalDecode_stream() {
 		Name  string
 		Order string
 	}
-	dec := jsontext.NewDecoder(strings.NewReader(jsonStream))
+	dec := fredtext.NewDecoder(strings.NewReader(jsonStream))
 	for {
 		var a Animal
-		if err := json.UnmarshalDecode(dec, &a); err == io.EOF {
+		if err := fred.UnmarshalDecode(dec, &a); err == io.EOF {
 			break
 		} else if err != nil {
 			log.Fatal(err)
@@ -597,10 +597,10 @@ func ExampleUnmarshalDecode_stream() {
 	// Gopher: Rodentia
 }
 
-// Use [jsontext.Multiline] to create multiline, idented output for more
+// Use [fredtext.Multiline] to create multiline, idented output for more
 // readable output for human consumption.
 //
-// See [jsontext.Multiline] for additional options that customize the multiline
+// See [fredtext.Multiline] for additional options that customize the multiline
 // output.
 func ExampleMarshal_multiline() {
 	type Pet struct {
@@ -615,7 +615,7 @@ func ExampleMarshal_multiline() {
 		Breed:   "Goldendoodle",
 	}
 
-	b, err := json.Marshal(p, jsontext.Multiline(true))
+	b, err := fred.Marshal(p, fredtext.Multiline(true))
 	if err != nil {
 		log.Fatal(err)
 	}

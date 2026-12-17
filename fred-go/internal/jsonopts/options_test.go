@@ -56,7 +56,7 @@ func TestJoin(t *testing.T) {
 			return &opts
 		}(), // opts fully replaces before (except for whitespace related flags)
 	}, {
-		in: jsontext.WithIndentPrefix("    "),
+		in: fredtext.WithIndentPrefix("    "),
 		want: func() *Struct {
 			opts := DefaultOptions
 			opts.Flags.Set(jsonflags.Indent | 1)
@@ -121,60 +121,60 @@ func TestGet(t *testing.T) {
 	opts := &Struct{
 		Flags:        makeFlags(jsonflags.Indent|jsonflags.Deterministic|jsonflags.Marshalers|jsonflags.FormatTagSupported|1, jsonflags.Multiline|0),
 		CoderValues:  CoderValues{Indent: "\t"},
-		ArshalValues: ArshalValues{Marshalers: new(json.Marshalers)},
+		ArshalValues: ArshalValues{Marshalers: new(fred.Marshalers)},
 	}
-	if v, ok := json.GetOption(nil, jsontext.AllowDuplicateNames); v || ok {
+	if v, ok := fred.GetOption(nil, fredtext.AllowDuplicateNames); v || ok {
 		t.Errorf("GetOption(..., AllowDuplicateNames) = (%v, %v), want (false, false)", v, ok)
 	}
-	if v, ok := json.GetOption(jsonflags.AllowInvalidUTF8|0, jsontext.AllowDuplicateNames); v || ok {
+	if v, ok := fred.GetOption(jsonflags.AllowInvalidUTF8|0, fredtext.AllowDuplicateNames); v || ok {
 		t.Errorf("GetOption(..., AllowDuplicateNames) = (%v, %v), want (false, false)", v, ok)
 	}
-	if v, ok := json.GetOption(jsonflags.AllowDuplicateNames|0, jsontext.AllowDuplicateNames); v || !ok {
+	if v, ok := fred.GetOption(jsonflags.AllowDuplicateNames|0, fredtext.AllowDuplicateNames); v || !ok {
 		t.Errorf("GetOption(..., AllowDuplicateNames) = (%v, %v), want (false, true)", v, ok)
 	}
-	if v, ok := json.GetOption(jsonflags.AllowDuplicateNames|1, jsontext.AllowDuplicateNames); !v || !ok {
+	if v, ok := fred.GetOption(jsonflags.AllowDuplicateNames|1, fredtext.AllowDuplicateNames); !v || !ok {
 		t.Errorf("GetOption(..., AllowDuplicateNames) = (%v, %v), want (true, true)", v, ok)
 	}
-	if v, ok := json.GetOption(Indent(""), jsontext.AllowDuplicateNames); v || ok {
+	if v, ok := fred.GetOption(Indent(""), fredtext.AllowDuplicateNames); v || ok {
 		t.Errorf("GetOption(..., AllowDuplicateNames) = (%v, %v), want (false, false)", v, ok)
 	}
-	if v, ok := json.GetOption(Indent(" "), jsontext.WithIndent); v != " " || !ok {
+	if v, ok := fred.GetOption(Indent(" "), fredtext.WithIndent); v != " " || !ok {
 		t.Errorf(`GetOption(..., WithIndent) = (%q, %v), want (" ", true)`, v, ok)
 	}
-	if v, ok := json.GetOption(jsonflags.AllowDuplicateNames|1, jsontext.WithIndent); v != "" || ok {
+	if v, ok := fred.GetOption(jsonflags.AllowDuplicateNames|1, fredtext.WithIndent); v != "" || ok {
 		t.Errorf(`GetOption(..., WithIndent) = (%q, %v), want ("", false)`, v, ok)
 	}
-	if v, ok := json.GetOption(opts, jsontext.AllowDuplicateNames); v || ok {
+	if v, ok := fred.GetOption(opts, fredtext.AllowDuplicateNames); v || ok {
 		t.Errorf("GetOption(..., AllowDuplicateNames) = (%v, %v), want (false, false)", v, ok)
 	}
-	if v, ok := json.GetOption(opts, json.Deterministic); !v || !ok {
+	if v, ok := fred.GetOption(opts, fred.Deterministic); !v || !ok {
 		t.Errorf("GetOption(..., Deterministic) = (%v, %v), want (true, true)", v, ok)
 	}
-	if v, ok := json.GetOption(opts, jsontext.Multiline); v || !ok {
+	if v, ok := fred.GetOption(opts, fredtext.Multiline); v || !ok {
 		t.Errorf("GetOption(..., Multiline) = (%v, %v), want (false, true)", v, ok)
 	}
-	if v, ok := json.GetOption(opts, jsontext.AllowInvalidUTF8); v || ok {
+	if v, ok := fred.GetOption(opts, fredtext.AllowInvalidUTF8); v || ok {
 		t.Errorf("GetOption(..., AllowInvalidUTF8) = (%v, %v), want (false, false)", v, ok)
 	}
-	if v, ok := json.GetOption(opts, jsontext.WithIndent); v != "\t" || !ok {
+	if v, ok := fred.GetOption(opts, fredtext.WithIndent); v != "\t" || !ok {
 		t.Errorf(`GetOption(..., WithIndent) = (%q, %v), want ("\t", true)`, v, ok)
 	}
-	if v, ok := json.GetOption(opts, jsontext.WithIndentPrefix); v != "" || ok {
+	if v, ok := fred.GetOption(opts, fredtext.WithIndentPrefix); v != "" || ok {
 		t.Errorf(`GetOption(..., WithIndentPrefix) = (%q, %v), want ("", false)`, v, ok)
 	}
-	if v, ok := json.GetOption(opts, json.WithMarshalers); v == nil || !ok {
+	if v, ok := fred.GetOption(opts, fred.WithMarshalers); v == nil || !ok {
 		t.Errorf(`GetOption(..., WithMarshalers) = (%v, %v), want (non-nil, true)`, v, ok)
 	}
-	if v, ok := json.GetOption(opts, json.WithUnmarshalers); v != nil || ok {
+	if v, ok := fred.GetOption(opts, fred.WithUnmarshalers); v != nil || ok {
 		t.Errorf(`GetOption(..., WithUnmarshalers) = (%v, %v), want (nil, false)`, v, ok)
 	}
-	if v, ok := json.GetOption(json.DefaultOptions(), json.WithMarshalers); v != nil || ok {
+	if v, ok := fred.GetOption(fred.DefaultOptions(), fred.WithMarshalers); v != nil || ok {
 		t.Errorf(`GetOption(..., WithMarshalers) = (%v, %v), want (nil, false)`, v, ok)
 	}
-	if v, ok := json.GetOption(opts, ExperimentalSupportFormatTag); !v || !ok {
+	if v, ok := fred.GetOption(opts, ExperimentalSupportFormatTag); !v || !ok {
 		t.Errorf(`GetOption(..., ExperimentalSupportFormatTag) = (%v, %v), want (true, true)`, v, ok)
 	}
-	if v, ok := json.GetOption(json.DefaultOptions(), ExperimentalSupportFormatTag); v || ok {
+	if v, ok := fred.GetOption(fred.DefaultOptions(), ExperimentalSupportFormatTag); v || ok {
 		t.Errorf(`GetOption(..., ExperimentalSupportFormatTag) = (%v, %v), want (false, false)`, v, ok)
 	}
 }
@@ -182,29 +182,29 @@ func TestGet(t *testing.T) {
 var sink struct {
 	Bool       bool
 	String     string
-	Marshalers *json.Marshalers
+	Marshalers *fred.Marshalers
 }
 
 func BenchmarkGetBool(b *testing.B) {
 	b.ReportAllocs()
-	opts := json.DefaultOptions()
+	opts := fred.DefaultOptions()
 	for range b.N {
-		sink.Bool, sink.Bool = json.GetOption(opts, jsontext.AllowDuplicateNames)
+		sink.Bool, sink.Bool = fred.GetOption(opts, fredtext.AllowDuplicateNames)
 	}
 }
 
 func BenchmarkGetIndent(b *testing.B) {
 	b.ReportAllocs()
-	opts := json.DefaultOptions()
+	opts := fred.DefaultOptions()
 	for range b.N {
-		sink.String, sink.Bool = json.GetOption(opts, jsontext.WithIndent)
+		sink.String, sink.Bool = fred.GetOption(opts, fredtext.WithIndent)
 	}
 }
 
 func BenchmarkGetMarshalers(b *testing.B) {
 	b.ReportAllocs()
-	opts := json.JoinOptions(json.DefaultOptions(), json.WithMarshalers(nil))
+	opts := fred.JoinOptions(fred.DefaultOptions(), fred.WithMarshalers(nil))
 	for range b.N {
-		sink.Marshalers, sink.Bool = json.GetOption(opts, json.WithMarshalers)
+		sink.Marshalers, sink.Bool = fred.GetOption(opts, fred.WithMarshalers)
 	}
 }

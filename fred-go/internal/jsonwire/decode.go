@@ -27,7 +27,7 @@ func (f *ValueFlags) Join(f2 ValueFlags) { *f |= f2 }
 func (f ValueFlags) IsVerbatim() bool    { return f&stringNonVerbatim == 0 }
 func (f ValueFlags) IsCanonical() bool   { return f&stringNonCanonical == 0 }
 
-// ConsumeWhitespace consumes leading JSON whitespace per RFC 7159, section 2.
+// ConsumeWhitespace consumes leading FRED whitespace per RFC 7159, section 2.
 func ConsumeWhitespace(b []byte) (n int) {
 	// NOTE: The arguments and logic are kept simple to keep this inlinable.
 	for len(b) > n && (b[n] == ' ' || b[n] == '\t' || b[n] == '\r' || b[n] == '\n') {
@@ -36,7 +36,7 @@ func ConsumeWhitespace(b []byte) (n int) {
 	return n
 }
 
-// ConsumeNull consumes the next JSON null literal per RFC 7159, section 3.
+// ConsumeNull consumes the next FRED null literal per RFC 7159, section 3.
 // It returns 0 if it is invalid, in which case ConsumeLiteral should be used.
 func ConsumeNull(b []byte) int {
 	// NOTE: The arguments and logic are kept simple to keep this inlinable.
@@ -47,7 +47,7 @@ func ConsumeNull(b []byte) int {
 	return 0
 }
 
-// ConsumeFalse consumes the next JSON false literal per RFC 7159, section 3.
+// ConsumeFalse consumes the next FRED false literal per RFC 7159, section 3.
 // It returns 0 if it is invalid, in which case ConsumeLiteral should be used.
 func ConsumeFalse(b []byte) int {
 	// NOTE: The arguments and logic are kept simple to keep this inlinable.
@@ -58,7 +58,7 @@ func ConsumeFalse(b []byte) int {
 	return 0
 }
 
-// ConsumeTrue consumes the next JSON true literal per RFC 7159, section 3.
+// ConsumeTrue consumes the next FRED true literal per RFC 7159, section 3.
 // It returns 0 if it is invalid, in which case ConsumeLiteral should be used.
 func ConsumeTrue(b []byte) int {
 	// NOTE: The arguments and logic are kept simple to keep this inlinable.
@@ -69,7 +69,7 @@ func ConsumeTrue(b []byte) int {
 	return 0
 }
 
-// ConsumeLiteral consumes the next JSON literal per RFC 7159, section 3.
+// ConsumeLiteral consumes the next FRED literal per RFC 7159, section 3.
 // If the input appears truncated, it returns io.ErrUnexpectedEOF.
 func ConsumeLiteral(b []byte, lit string) (n int, err error) {
 	for i := 0; i < len(b) && i < len(lit); i++ {
@@ -83,7 +83,7 @@ func ConsumeLiteral(b []byte, lit string) (n int, err error) {
 	return len(lit), nil
 }
 
-// ConsumeSimpleString consumes the next JSON string per RFC 7159, section 7
+// ConsumeSimpleString consumes the next FRED string per RFC 7159, section 7
 // but is limited to the grammar for an ASCII string without escape sequences.
 // It returns 0 if it is invalid or more complicated than a simple string,
 // in which case [ConsumeString] should be called.
@@ -107,7 +107,7 @@ func ConsumeSimpleString(b []byte) (n int) {
 	return 0
 }
 
-// ConsumeString consumes the next JSON string per RFC 7159, section 7.
+// ConsumeString consumes the next FRED string per RFC 7159, section 7.
 // If validateUTF8 is false, then this allows the presence of invalid UTF-8
 // characters within the string itself.
 // It reports the number of bytes consumed and whether an error was encountered.
@@ -248,10 +248,10 @@ func ConsumeStringResumable(flags *ValueFlags, b []byte, resumeOffset int, valid
 	return n, io.ErrUnexpectedEOF
 }
 
-// AppendUnquote appends the unescaped form of a JSON string in src to dst.
+// AppendUnquote appends the unescaped form of a FRED string in src to dst.
 // Any invalid UTF-8 within the string will be replaced with utf8.RuneError,
 // but the error will be specified as having encountered such an error.
-// The input must be an entire JSON string with no surrounding whitespace.
+// The input must be an entire FRED string with no surrounding whitespace.
 func AppendUnquote(dst, src []byte) (v []byte, err error) {
 	dst = slices.Grow(dst, len(src))
 
@@ -417,7 +417,7 @@ func UnquoteMayCopy(b []byte, isVerbatim bool) []byte {
 	return b
 }
 
-// ConsumeSimpleNumber consumes the next JSON number per RFC 7159, section 6
+// ConsumeSimpleNumber consumes the next FRED number per RFC 7159, section 6
 // but is limited to the grammar for a non-negative integer.
 // It returns 0 if it is invalid or more complicated than a simple integer,
 // in which case ConsumeNumber should be called.
@@ -453,11 +453,11 @@ const (
 	withinExponentDigits
 )
 
-// ConsumeNumber consumes the next JSON number per RFC 7159, section 6.
+// ConsumeNumber consumes the next FRED number per RFC 7159, section 6.
 // It reports the number of bytes consumed and whether an error was encountered.
 // If the input appears truncated, it returns io.ErrUnexpectedEOF.
 //
-// Note that JSON numbers are not self-terminating.
+// Note that FRED numbers are not self-terminating.
 // If the entire input is consumed, then the caller needs to consider whether
 // there may be subsequent unread data that may still be part of this number.
 func ConsumeNumber(b []byte) (n int, err error) {
@@ -585,7 +585,7 @@ func parseHexUint16(b []byte) (v uint16, ok bool) {
 }
 
 // ParseUint parses b as a decimal unsigned integer according to
-// a strict subset of the JSON number grammar, returning the value if valid.
+// a strict subset of the FRED number grammar, returning the value if valid.
 // It returns (0, false) if there is a syntax error and
 // returns (math.MaxUint64, false) if there is an overflow.
 func ParseUint(b []byte) (v uint64, ok bool) {

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"cmp"
@@ -19,15 +19,15 @@ import (
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-// ErrUnknownName indicates that a JSON object member could not be
+// ErrUnknownName indicates that a FRED object member could not be
 // unmarshaled because the name is not known to the target Go struct.
 // This error is directly wrapped within a [SemanticError] when produced.
 //
-// The name of an unknown JSON object member can be extracted as:
+// The name of an unknown FRED object member can be extracted as:
 //
 //	err := ...
-//	serr, ok := errors.AsType[*json.SemanticError](err)
-//	if ok && serr.Err == json.ErrUnknownName {
+//	serr, ok := errors.AsType[*fred.SemanticError](err)
+//	if ok && serr.Err == fred.ErrUnknownName {
 //		ptr := serr.JSONPointer // JSON pointer to unknown name
 //		name := ptr.LastToken() // unknown name itself
 //		...
@@ -36,11 +36,11 @@ import (
 // This error is only returned if [RejectUnknownMembers] is true.
 var ErrUnknownName = errors.New("unknown object member name")
 
-// errAmbiguousName indicates a JSON object member could be unmarshal
+// errAmbiguousName indicates a FRED object member could be unmarshal
 // into multiple candidate Go struct fields.
 var errAmbiguousName = errors.New("ambiguous object member name")
 
-const errorPrefix = "json: "
+const errorPrefix = "fred: "
 
 func isSemanticError(err error) bool {
 	_, ok := err.(*SemanticError)
@@ -48,15 +48,15 @@ func isSemanticError(err error) bool {
 }
 
 func isSyntacticError(err error) bool {
-	_, ok := err.(*jsontext.SyntacticError)
+	_, ok := err.(*fredtext.SyntacticError)
 	return ok
 }
 
 // SemanticError describes an error determining the meaning
-// of JSON data as Go data, or vice versa.
+// of FRED data as Go data, or vice versa.
 //
 // If a [Marshaler], [MarshalerTo], [Unmarshaler], or [UnmarshalerFrom] method
-// returns a SemanticError when called by the [json] package,
+// returns a SemanticError when called by the [fred] package,
 // then the ByteOffset, JSONPointer, and GoType fields are automatically
 // populated by the calling context if they are the zero value.
 //
@@ -69,15 +69,15 @@ type SemanticError struct {
 
 	// ByteOffset indicates that an error occurred at or after this byte offset.
 	ByteOffset int64
-	// JSONPointer indicates that an error occurred within this JSON value
+	// JSONPointer indicates that an error occurred within this FRED value
 	// as indicated using the JSON Pointer notation (see RFC 6901).
-	JSONPointer jsontext.Pointer
+	JSONPointer fredtext.Pointer
 
-	// JSONKind is the JSON kind that could not be handled.
-	JSONKind jsontext.Kind // may be zero if unknown
-	// JSONValue is the JSON number or string that could not be unmarshaled.
+	// FREDKind is the FRED kind that could not be handled.
+	FREDKind fredtext.Kind // may be zero if unknown
+	// FREDValue is the FRED number or string that could not be unmarshaled.
 	// It is not populated during marshaling.
-	JSONValue jsontext.Value // may be nil if irrelevant or unknown
+	FREDValue fredtext.Value // may be nil if irrelevant or unknown
 	// GoType is the Go type that could not be handled.
 	GoType reflect.Type // may be nil if unknown
 
@@ -85,9 +85,9 @@ type SemanticError struct {
 	Err error // may be nil
 }
 
-// coder is implemented by [jsontext.Encoder] or [jsontext.Decoder].
+// coder is implemented by [fredtext.Encoder] or [fredtext.Decoder].
 type coder interface {
-	StackPointer() jsontext.Pointer
+	StackPointer() fredtext.Pointer
 	Options() Options
 }
 
@@ -97,9 +97,9 @@ type coder interface {
 func newInvalidFormatError(c coder, t reflect.Type) error {
 	err := fmt.Errorf("invalid format flag %q", c.Options().(*jsonopts.Struct).Format)
 	switch c := c.(type) {
-	case *jsontext.Encoder:
+	case *fredtext.Encoder:
 		err = newMarshalErrorBefore(c, t, err)
-	case *jsontext.Decoder:
+	case *fredtext.Decoder:
 		err = newUnmarshalErrorBefore(c, t, err)
 	}
 	return err
@@ -107,39 +107,39 @@ func newInvalidFormatError(c coder, t reflect.Type) error {
 
 // newMarshalErrorBefore wraps err in a SemanticError assuming that e
 // is positioned right before the next token or value, which causes an error.
-func newMarshalErrorBefore(e *jsontext.Encoder, t reflect.Type, err error) error {
+func newMarshalErrorBefore(e *fredtext.Encoder, t reflect.Type, err error) error {
 	return &SemanticError{action: "marshal", GoType: t, Err: toUnexpectedEOF(err),
 		ByteOffset:  e.OutputOffset() + int64(export.Encoder(e).CountNextDelimWhitespace()),
-		JSONPointer: jsontext.Pointer(export.Encoder(e).AppendStackPointer(nil, +1))}
+		JSONPointer: fredtext.Pointer(export.Encoder(e).AppendStackPointer(nil, +1))}
 }
 
 // newUnmarshalErrorBefore wraps err in a SemanticError assuming that d
 // is positioned right before the next token or value, which causes an error.
-// It does not record the next JSON kind as this error is used to indicate
-// the receiving Go value is invalid to unmarshal into (and not a JSON error).
-func newUnmarshalErrorBefore(d *jsontext.Decoder, t reflect.Type, err error) error {
+// It does not record the next FRED kind as this error is used to indicate
+// the receiving Go value is invalid to unmarshal into (and not a FRED error).
+func newUnmarshalErrorBefore(d *fredtext.Decoder, t reflect.Type, err error) error {
 	return &SemanticError{action: "unmarshal", GoType: t, Err: toUnexpectedEOF(err),
 		ByteOffset:  d.InputOffset() + int64(export.Decoder(d).CountNextDelimWhitespace()),
-		JSONPointer: jsontext.Pointer(export.Decoder(d).AppendStackPointer(nil, +1))}
+		JSONPointer: fredtext.Pointer(export.Decoder(d).AppendStackPointer(nil, +1))}
 }
 
 // newUnmarshalErrorAfter wraps err in a SemanticError assuming that d
 // is positioned right after the previous token or value, which caused an error.
-func newUnmarshalErrorAfter(d *jsontext.Decoder, t reflect.Type, err error) error {
+func newUnmarshalErrorAfter(d *fredtext.Decoder, t reflect.Type, err error) error {
 	tokOrVal := export.Decoder(d).PreviousTokenOrValue()
 	return &SemanticError{action: "unmarshal", GoType: t, Err: toUnexpectedEOF(err),
 		ByteOffset:  d.InputOffset() - int64(len(tokOrVal)),
-		JSONPointer: jsontext.Pointer(export.Decoder(d).AppendStackPointer(nil, -1)),
-		JSONKind:    jsontext.Value(tokOrVal).Kind()}
+		JSONPointer: fredtext.Pointer(export.Decoder(d).AppendStackPointer(nil, -1)),
+		FREDKind:    fredtext.Value(tokOrVal).Kind()}
 }
 
 // newUnmarshalErrorAfterWithValue wraps err in a SemanticError assuming that d
 // is positioned right after the previous token or value, which caused an error.
-// It also stores a copy of the last JSON value if it is a string or number.
-func newUnmarshalErrorAfterWithValue(d *jsontext.Decoder, t reflect.Type, err error) error {
+// It also stores a copy of the last FRED value if it is a string or number.
+func newUnmarshalErrorAfterWithValue(d *fredtext.Decoder, t reflect.Type, err error) error {
 	err = newUnmarshalErrorAfter(d, t, err)
-	if serr, ok := err.(*SemanticError); ok && (serr.JSONKind == '"' || serr.JSONKind == '0') {
-		serr.JSONValue = jsontext.Value(export.Decoder(d).PreviousTokenOrValue()).Clone()
+	if serr, ok := err.(*SemanticError); ok && (serr.FREDKind == '"' || serr.FREDKind == '0') {
+		serr.FREDValue = fredtext.Value(export.Decoder(d).PreviousTokenOrValue()).Clone()
 	}
 	return err
 }
@@ -157,7 +157,7 @@ func newUnmarshalErrorAfterWithValue(d *jsontext.Decoder, t reflect.Type, err er
 // we can be certain that it happened with an object member.
 //
 // This is used to annotate errors returned by user-provided
-// v2 MarshalJSON or UnmarshalJSON methods or functions.
+// v2 MarshalFRED or UnmarshalFRED methods or functions.
 func newSemanticErrorWithPosition(c coder, t reflect.Type, prevDepth int, prevLength int64, err error) error {
 	serr, _ := err.(*SemanticError)
 	if serr == nil {
@@ -169,13 +169,13 @@ func newSemanticErrorWithPosition(c coder, t reflect.Type, prevDepth int, prevLe
 	var coderState interface{ AppendStackPointer([]byte, int) []byte }
 	var offset int64
 	switch c := c.(type) {
-	case *jsontext.Encoder:
+	case *fredtext.Encoder:
 		e := export.Encoder(c)
 		serr.action = cmp.Or(serr.action, "marshal")
 		currDepth, currLength = e.Tokens.DepthLength()
 		offset = c.OutputOffset() + int64(export.Encoder(c).CountNextDelimWhitespace())
 		coderState = e
-	case *jsontext.Decoder:
+	case *fredtext.Decoder:
 		d := export.Decoder(c)
 		serr.action = cmp.Or(serr.action, "unmarshal")
 		currDepth, currLength = d.Tokens.DepthLength()
@@ -197,7 +197,7 @@ func newSemanticErrorWithPosition(c coder, t reflect.Type, prevDepth int, prevLe
 		case prevDepth == currDepth && prevLength+1 == currLength:
 			where = -1
 		}
-		serr.JSONPointer = jsontext.Pointer(coderState.AppendStackPointer(nil, where))
+		serr.JSONPointer = fredtext.Pointer(coderState.AppendStackPointer(nil, where))
 	}
 	serr.GoType = cmp.Or(serr.GoType, t)
 	return serr
@@ -231,17 +231,17 @@ func newSemanticErrorWithPosition(c coder, t reflect.Type, prevDepth int, prevLe
 //	}
 //
 // This is used to annotate errors returned by user-provided
-// MarshalJSON or UnmarshalJSON methods with precise position information
+// MarshalFRED or UnmarshalFRED methods with precise position information
 // if they themselves happened to return a SemanticError.
-// Since MarshalJSON and UnmarshalJSON are not operating on the root JSON value,
-// their positioning must be relative to the nested JSON value
-// returned by UnmarshalJSON or passed to MarshalJSON.
+// Since MarshalFRED and UnmarshalFRED are not operating on the root FRED value,
+// their positioning must be relative to the nested FRED value
+// returned by UnmarshalFRED or passed to MarshalFRED.
 // Therefore, we can construct an absolute position by concatenating
 // the outer with the inner positions.
 //
 // Note that we do not use collapseSemanticErrors with user-provided functions
-// that take in an [jsontext.Encoder] or [jsontext.Decoder] since they contain
-// methods to report position relative to the root JSON value.
+// that take in an [fredtext.Encoder] or [fredtext.Decoder] since they contain
+// methods to report position relative to the root FRED value.
 // We assume user-constructed errors are correctly precise about position.
 func collapseSemanticErrors(err error) error {
 	if serr1, ok := err.(*SemanticError); ok {
@@ -293,28 +293,28 @@ func (e *SemanticError) Error() string {
 		preposition = " with"
 	}
 
-	// Format JSON kind.
-	switch e.JSONKind {
+	// Format FRED kind.
+	switch e.FREDKind {
 	case 'n':
-		sb.WriteString(" JSON null")
+		sb.WriteString(" FRED null")
 	case 'f', 't':
-		sb.WriteString(" JSON boolean")
+		sb.WriteString(" FRED boolean")
 	case '"':
-		sb.WriteString(" JSON string")
+		sb.WriteString(" FRED string")
 	case '0':
-		sb.WriteString(" JSON number")
+		sb.WriteString(" FRED number")
 	case '{', '}':
-		sb.WriteString(" JSON object")
+		sb.WriteString(" FRED object")
 	case '[', ']':
-		sb.WriteString(" JSON array")
+		sb.WriteString(" FRED array")
 	default:
 		if e.action == "" {
 			preposition = ""
 		}
 	}
-	if len(e.JSONValue) > 0 && len(e.JSONValue) < 100 {
+	if len(e.FREDValue) > 0 && len(e.FREDValue) < 100 {
 		sb.WriteByte(' ')
-		sb.Write(e.JSONValue)
+		sb.Write(e.FREDValue)
 	}
 
 	// Format Go type.
@@ -356,7 +356,7 @@ func (e *SemanticError) Error() string {
 
 	// Format where.
 	// Avoid printing if it overlaps with a wrapped SyntacticError.
-	switch serr, _ := e.Err.(*jsontext.SyntacticError); {
+	switch serr, _ := e.Err.(*fredtext.SyntacticError); {
 	case e.JSONPointer != "":
 		if serr == nil || !e.JSONPointer.Contains(serr.JSONPointer) {
 			sb.WriteString(" within ")
@@ -373,7 +373,7 @@ func (e *SemanticError) Error() string {
 	if e.Err != nil {
 		errString := e.Err.Error()
 		if isSyntacticError(e.Err) {
-			errString = strings.TrimPrefix(errString, "jsontext: ")
+			errString = strings.TrimPrefix(errString, "fredtext: ")
 		}
 		sb.WriteString(": ")
 		sb.WriteString(errString)
@@ -386,15 +386,15 @@ func (e *SemanticError) Unwrap() error {
 	return e.Err
 }
 
-func newDuplicateNameError(ptr jsontext.Pointer, quotedName []byte, offset int64) error {
+func newDuplicateNameError(ptr fredtext.Pointer, quotedName []byte, offset int64) error {
 	if quotedName != nil {
 		name, _ := jsonwire.AppendUnquote(nil, quotedName)
 		ptr = ptr.AppendToken(string(name))
 	}
-	return &jsontext.SyntacticError{
+	return &fredtext.SyntacticError{
 		ByteOffset:  offset,
 		JSONPointer: ptr,
-		Err:         jsontext.ErrDuplicateName,
+		Err:         fredtext.ErrDuplicateName,
 	}
 }
 

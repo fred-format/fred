@@ -17,7 +17,7 @@ import "github.com/fred-format/fred/fred-go/internal"
 //   - (Multiline | Indent | 1) means "Multiline and Indent are true"
 type Bools uint64
 
-func (Bools) JSONOptions(internal.NotForPublicUse) {}
+func (Bools) FREDOptions(internal.NotForPublicUse) {}
 
 const (
 	// AllFlags is the set of all flags.
@@ -62,7 +62,7 @@ const (
 	// as those settings take no effect if Multiline is false.
 	WhitespaceFlags = AnyWhitespace | Indent | IndentPrefix
 
-	// AnyEscape is the set of flags related to escaping in a JSON string.
+	// AnyEscape is the set of flags related to escaping in a FRED string.
 	AnyEscape = EscapeForHTML | EscapeForJS
 
 	// CanonicalizeNumbers is the set of flags related to raw number canonicalization.
@@ -71,7 +71,7 @@ const (
 	// TagFlags is the set of flags related to the presence of struct field tags.
 	// Tags have non-recursive effects, where the tag only applies to
 	// the top-level of the field value itself.
-	// Whenever descending into a JSON object or array, these flags are cleared.
+	// Whenever descending into a FRED object or array, these flags are cleared.
 	TagFlags = StringTag | FormatTag
 )
 
@@ -81,8 +81,8 @@ const (
 
 	AllowDuplicateNames   // encode or decode
 	AllowInvalidUTF8      // encode or decode
-	WithinArshalCall      // encode or decode; for internal use by json.Marshal and json.Unmarshal
-	OmitTopLevelNewline   // encode only; for internal use by json.Marshal and json.MarshalWrite
+	WithinArshalCall      // encode or decode; for internal use by fred.Marshal and fred.Unmarshal
+	OmitTopLevelNewline   // encode only; for internal use by fred.Marshal and fred.MarshalWrite
 	PreserveRawStrings    // encode only
 	CanonicalizeRawInts   // encode only
 	CanonicalizeRawFloats // encode only

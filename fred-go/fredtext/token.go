@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-// NOTE: Token is analogous to v1 json.Token.
+// NOTE: Token is analogous to v1 fred.Token.
 
 const (
 	maxInt64  = math.MaxInt64
@@ -22,17 +22,17 @@ const (
 	maxUint64 = math.MaxUint64
 	minUint64 = 0 // for consistency and readability purposes
 
-	invalidTokenPanic = "invalid jsontext.Token; it has been voided by a subsequent json.Decoder call"
+	invalidTokenPanic = "invalid fredtext.Token; it has been voided by a subsequent fred.Decoder call"
 )
 
-var errInvalidToken = errors.New("invalid jsontext.Token")
+var errInvalidToken = errors.New("invalid fredtext.Token")
 
-// Token represents a lexical JSON token, which may be one of the following:
-//   - a JSON literal (i.e., null, true, or false)
-//   - a JSON string (e.g., "hello, world!")
-//   - a JSON number (e.g., 123.456)
-//   - a begin or end delimiter for a JSON object (i.e., { or } )
-//   - a begin or end delimiter for a JSON array (i.e., [ or ] )
+// Token represents a lexical FRED token, which may be one of the following:
+//   - a FRED literal (i.e., null, true, or false)
+//   - a FRED string (e.g., "hello, world!")
+//   - a FRED number (e.g., 123.456)
+//   - a begin or end delimiter for a FRED object (i.e., { or } )
+//   - a begin or end delimiter for a FRED array (i.e., [ or ] )
 //
 // A Token cannot represent entire array or object values, while a [Value] can.
 // There is no Token to represent commas and colons since
@@ -40,7 +40,7 @@ var errInvalidToken = errors.New("invalid jsontext.Token")
 //
 // A Token stores data in one of two forms:
 //
-//   - As raw JSON text: backed by the internal buffer of the [Decoder]
+//   - As raw FRED text: backed by the internal buffer of the [Decoder]
 //     and only ever produced by [Decoder.ReadToken].
 //     Such a token is only valid until the next call to any method on that
 //     [Decoder] (e.g., [Decoder.PeekKind], [Decoder.ReadToken],
@@ -81,9 +81,9 @@ type Token struct {
 	//   - For tokens stored in "raw" form, the num field contains the
 	//     absolute offset determined by raw.previousOffsetStart().
 	//     The buffer itself is stored in raw.previousBuffer().
-	//   - JSON literals and structural characters are always in the "raw" form.
-	//   - JSON strings and numbers can be in either "raw" or "exact" forms.
-	//   - The exact zero value of JSON strings and numbers in the "exact" forms
+	//   - FRED literals and structural characters are always in the "raw" form.
+	//   - FRED strings and numbers can be in either "raw" or "exact" forms.
+	//   - The exact zero value of FRED strings and numbers in the "exact" forms
 	//     have ambiguous representation. Thus, they are always represented
 	//     in the "raw" form.
 
@@ -92,14 +92,14 @@ type Token struct {
 	// It is only valid if num == raw.previousOffsetStart().
 	raw *decodeBuffer
 
-	// str is the unescaped JSON string if num is zero.
+	// str is the unescaped FRED string if num is zero.
 	// Otherwise, it is "F", "f", "i", or "u" if num should be interpreted
 	// as a float32, float64, int64, or uint64, respectively.
 	str string
 
 	// num is a float32, float64, int64, or uint64 stored as a uint64 value.
 	// For floating-point values, it stores the raw IEEE-754 bit-pattern.
-	// It is non-zero for any JSON number in the "exact" form.
+	// It is non-zero for any FRED number in the "exact" form.
 	num uint64
 }
 
@@ -127,7 +127,7 @@ func rawToken(s string) Token {
 	return Token{raw: &decodeBuffer{buf: []byte(s), prevStart: 0, prevEnd: len(s)}}
 }
 
-// Bool constructs a Token representing a JSON boolean.
+// Bool constructs a Token representing a FRED boolean.
 func Bool(b bool) Token {
 	if b {
 		return True
@@ -135,7 +135,7 @@ func Bool(b bool) Token {
 	return False
 }
 
-// String constructs a Token representing a JSON string.
+// String constructs a Token representing a FRED string.
 // The provided string should contain valid UTF-8, otherwise invalid characters
 // may be mangled as the Unicode replacement character.
 func String(s string) Token {
@@ -145,17 +145,17 @@ func String(s string) Token {
 	return Token{str: s}
 }
 
-// Float32 constructs a Token representing a JSON number as
+// Float32 constructs a Token representing a FRED number as
 // a 32-bit floating-point number formatted according to
 // ECMA-262, 10th edition, section 7.1.12.1,
 // with the exception that -0 is still formatted as -0.
 // The values NaN, +Inf, and -Inf will be represented
-// as a JSON string with the values "NaN", "Infinity", and "-Infinity".
+// as a FRED string with the values "NaN", "Infinity", and "-Infinity".
 //
-// Note that most JSON libraries and standards assume that JSON numbers
+// Note that most FRED libraries and standards assume that FRED numbers
 // are 64-bit floating-point numbers. Use of 32-bit precision should
 // only be used if the corresponding decoder knows that
-// this JSON number token is expected to only have 32-bit precision.
+// this FRED number token is expected to only have 32-bit precision.
 // For all other situations, prefer using the [Float] constructor instead.
 func Float32(n float32) Token {
 	if n != 0 && !math.IsNaN(float64(n)) && !math.IsInf(float64(n), 0) {
@@ -164,12 +164,12 @@ func Float32(n float32) Token {
 	return Float(float64(n)) // handles ±0, NaN, and ±Inf
 }
 
-// Float constructs a Token representing a JSON number as
+// Float constructs a Token representing a FRED number as
 // a 64-bit floating-point number formatted according to
 // ECMA-262, 10th edition, section 7.1.12.1 and RFC 8785, section 3.2.2.3.
 // with the exception that -0 is still formatted as -0.
 // The values NaN, +Inf, and -Inf will be represented
-// as a JSON string with the values "NaN", "Infinity", and "-Infinity".
+// as a FRED string with the values "NaN", "Infinity", and "-Infinity".
 func Float(n float64) Token {
 	switch {
 	case math.Float64bits(n) == 0:
@@ -184,7 +184,7 @@ func Float(n float64) Token {
 	return Token{str: "f", num: math.Float64bits(n)}
 }
 
-// Int constructs a Token representing a JSON number from an int64.
+// Int constructs a Token representing a FRED number from an int64.
 func Int(n int64) Token {
 	if n == 0 {
 		return zeroNumber
@@ -192,7 +192,7 @@ func Int(n int64) Token {
 	return Token{str: "i", num: uint64(n)}
 }
 
-// Uint constructs a Token representing a JSON number from a uint64.
+// Uint constructs a Token representing a FRED number from a uint64.
 func Uint(n uint64) Token {
 	if n == 0 {
 		return zeroNumber
@@ -237,8 +237,8 @@ func (t Token) Clone() Token {
 	return t
 }
 
-// Bool returns the value for a JSON boolean.
-// It panics if the token kind is not a JSON boolean.
+// Bool returns the value for a FRED boolean.
+// It panics if the token kind is not a FRED boolean.
 func (t Token) Bool() bool {
 	switch t.raw {
 	case True.raw:
@@ -246,12 +246,12 @@ func (t Token) Bool() bool {
 	case False.raw:
 		return false
 	default:
-		panic("invalid JSON token kind: " + t.Kind().String())
+		panic("invalid FRED token kind: " + t.Kind().String())
 	}
 }
 
-// appendString appends a JSON string to dst and returns it.
-// It panics if t is not a JSON string.
+// appendString appends a FRED string to dst and returns it.
+// It panics if t is not a FRED string.
 func (t Token) appendString(dst []byte, flags *jsonflags.Flags) ([]byte, error) {
 	if raw := t.raw; raw != nil {
 		// Handle raw string value.
@@ -268,11 +268,11 @@ func (t Token) appendString(dst []byte, flags *jsonflags.Flags) ([]byte, error) 
 		return jsonwire.AppendQuote(dst, []byte(t.str), flags)
 	}
 
-	panic("invalid JSON token kind: " + t.Kind().String())
+	panic("invalid FRED token kind: " + t.Kind().String())
 }
 
-// String returns the unescaped string value for a JSON string.
-// For other JSON kinds, this returns the raw JSON representation.
+// String returns the unescaped string value for a FRED string.
+// For other FRED kinds, this returns the raw FRED representation.
 func (t Token) String() string {
 	// This is inlinable to take advantage of "function outlining".
 	// This avoids an allocation for the string(b) conversion
@@ -295,13 +295,13 @@ func (t Token) string() (string, []byte) {
 			isVerbatim := jsonwire.ConsumeSimpleString(buf) == len(buf)
 			return "", jsonwire.UnquoteMayCopy(buf, isVerbatim)
 		}
-		// Handle tokens that are not JSON strings for fmt.Stringer.
+		// Handle tokens that are not FRED strings for fmt.Stringer.
 		return "", buf
 	}
 	if len(t.str) != 0 && t.num == 0 {
 		return t.str, nil
 	}
-	// Handle tokens that are not JSON strings for fmt.Stringer.
+	// Handle tokens that are not FRED strings for fmt.Stringer.
 	if t.num > 0 {
 		switch t.str[0] {
 		case 'F':
@@ -314,11 +314,11 @@ func (t Token) string() (string, []byte) {
 			return strconv.FormatUint(uint64(t.num), 10), nil
 		}
 	}
-	return "<invalid jsontext.Token>", nil
+	return "<invalid fredtext.Token>", nil
 }
 
-// appendNumber appends a JSON number to dst and returns it.
-// It panics if t is not a JSON number.
+// appendNumber appends a FRED number to dst and returns it.
+// It panics if t is not a FRED number.
 func (t Token) appendNumber(dst []byte, flags *jsonflags.Flags) ([]byte, error) {
 	if raw := t.raw; raw != nil {
 		// Handle raw number value.
@@ -341,26 +341,26 @@ func (t Token) appendNumber(dst []byte, flags *jsonflags.Flags) ([]byte, error) 
 		}
 	}
 
-	panic("invalid JSON token kind: " + t.Kind().String())
+	panic("invalid FRED token kind: " + t.Kind().String())
 }
 
-// Float32 returns the floating-point value for a JSON number
+// Float32 returns the floating-point value for a FRED number
 // parsed according to 32 bits of precision.
 //
-// If the JSON number is outside the representable range of a float32,
+// If the FRED number is outside the representable range of a float32,
 // it returns +Inf or -Inf along with an error
 // that matches [strconv.ErrRange] according to [errors.Is].
 //
-// It returns a NaN, +Inf, or -Inf value for any JSON string
+// It returns a NaN, +Inf, or -Inf value for any FRED string
 // with the values "NaN", "Infinity", or "-Infinity".
 //
-// It panics if the token kind is not a JSON number
-// or a JSON string with the aforementioned values.
+// It panics if the token kind is not a FRED number
+// or a FRED string with the aforementioned values.
 //
-// Note that most JSON libraries and standards assume that JSON numbers
+// Note that most FRED libraries and standards assume that FRED numbers
 // are 64-bit floating-point numbers.
 // This method should only be used if the caller knows
-// from other context that this token is a JSON number
+// from other context that this token is a FRED number
 // formatted only to 32 bits of precision (such as being encoded
 // using the [Float32] constructor). For all other situations,
 // prefer using the [Token.Float] accessor instead.
@@ -369,18 +369,18 @@ func (t Token) Float32() (float32, error) {
 	return float32(f), err
 }
 
-// Float returns the floating-point value for a JSON number
+// Float returns the floating-point value for a FRED number
 // parsed according to 64 bits of precision.
 //
-// If the JSON number is outside the representable range of a float64,
+// If the FRED number is outside the representable range of a float64,
 // it returns +Inf or -Inf along with an error
 // that matches [strconv.ErrRange] according to [errors.Is].
 //
-// It returns a NaN, +Inf, or -Inf value for any JSON string
+// It returns a NaN, +Inf, or -Inf value for any FRED string
 // with the values "NaN", "Infinity", or "-Infinity".
 //
-// It panics if the token kind is not a JSON number
-// or a JSON string with the aforementioned values.
+// It panics if the token kind is not a FRED number
+// or a FRED string with the aforementioned values.
 func (t Token) Float() (float64, error) {
 	f, err := t.float(64)
 	return float64(f), err
@@ -388,7 +388,7 @@ func (t Token) Float() (float64, error) {
 
 func (t Token) float(bits int) (float64, error) {
 	if raw := t.raw; raw != nil {
-		// Handle raw JSON number value.
+		// Handle raw FRED number value.
 		if uint64(raw.previousOffsetStart()) != t.num {
 			panic(invalidTokenPanic)
 		}
@@ -432,24 +432,24 @@ func (t Token) float(bits int) (float64, error) {
 		// We can safely switch from a panic to an error in the future.
 	}
 
-	panic("invalid JSON token kind: " + t.Kind().String())
+	panic("invalid FRED token kind: " + t.Kind().String())
 }
 
-// Int returns the signed integer value for a JSON number.
+// Int returns the signed integer value for a FRED number.
 //
 // It reports an error that matches [strconv.ErrSyntax] according to [errors.Is]
-// if the JSON number does not match the restricted grammar of just a signed integer.
+// if the FRED number does not match the restricted grammar of just a signed integer.
 // It reports an error that matches [strconv.ErrRange] according to [errors.Is]
-// if the JSON number is a signed integer, but outside the range of an int64.
+// if the FRED number is a signed integer, but outside the range of an int64.
 // Even if an error is reported, a reasonable value is still returned.
 // The fractional component of any number is ignored (truncation toward zero).
 // Any number beyond the representation of an int64 will be saturated
 // to the closest representable value.
 //
-// It panics if the token kind is not a JSON number.
+// It panics if the token kind is not a FRED number.
 func (t Token) Int() (int64, error) {
 	if raw := t.raw; raw != nil {
-		// Handle raw JSON number value.
+		// Handle raw FRED number value.
 		if uint64(raw.previousOffsetStart()) != t.num {
 			panic(invalidTokenPanic)
 		}
@@ -502,7 +502,7 @@ func (t Token) Int() (int64, error) {
 		}
 	}
 
-	panic("invalid JSON token kind: " + t.Kind().String())
+	panic("invalid FRED token kind: " + t.Kind().String())
 }
 
 func f64toi64(f64 float64) int64 {
@@ -518,27 +518,27 @@ func f64toi64(f64 float64) int64 {
 	}
 }
 
-// Uint returns the unsigned integer value for a JSON number.
+// Uint returns the unsigned integer value for a FRED number.
 //
-// It reports an error that matches [strconv.ErrSyntax] if the JSON number
+// It reports an error that matches [strconv.ErrSyntax] if the FRED number
 // does not match the restricted grammar of just an unsigned integer.
-// It reports an error that matches [strconv.ErrRange] if the JSON number
+// It reports an error that matches [strconv.ErrRange] if the FRED number
 // is an unsigned integer, but outside the representable range of a uint64.
 // Even if an error is reported, a reasonable value is still returned.
 // The fractional component of any number is ignored (truncation toward zero).
 // Any number beyond the representation of a uint64 will be saturated
 // to the closest representable value.
 //
-// It panics if the token kind is not a JSON number.
+// It panics if the token kind is not a FRED number.
 func (t Token) Uint() (uint64, error) {
-	// NOTE: This accessor returns 0 for any negative JSON number,
+	// NOTE: This accessor returns 0 for any negative FRED number,
 	// which might be surprising, but is at least consistent with the behavior
 	// of saturating out-of-bounds numbers to the closest representable number.
 	// We report ErrSyntax instead of ErrRange since the grammar for
 	// an unsigned integer does not permit a negative sign.
 
 	if raw := t.raw; raw != nil {
-		// Handle raw JSON number value.
+		// Handle raw FRED number value.
 		if uint64(raw.previousOffsetStart()) != t.num {
 			panic(invalidTokenPanic)
 		}
@@ -581,7 +581,7 @@ func (t Token) Uint() (uint64, error) {
 		}
 	}
 
-	panic("invalid JSON token kind: " + t.Kind().String())
+	panic("invalid FRED token kind: " + t.Kind().String())
 }
 
 func f64tou64(f64 float64) uint64 {
@@ -615,7 +615,7 @@ func (t Token) Kind() Kind {
 	}
 }
 
-// A Kind represents the kind of a JSON token.
+// A Kind represents the kind of a FRED token.
 //
 // A Kind is a single byte, which is conveniently the first byte of that
 // kind's symbol in the grammar (except for numbers, which are always represented
@@ -661,7 +661,7 @@ func (k Kind) String() string {
 	case ']':
 		return "]"
 	default:
-		return "<invalid jsontext.Kind: " + jsonwire.QuoteRune([]byte{byte(k)}) + ">"
+		return "<invalid fredtext.Kind: " + jsonwire.QuoteRune([]byte{byte(k)}) + ">"
 	}
 }
 

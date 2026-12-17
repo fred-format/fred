@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json_test
+package fred_test
 
 import (
 	"fmt"
@@ -13,47 +13,47 @@ import (
 	"github.com/fred-format/fred/fred-go/fredtext"
 )
 
-// OrderedObject is an ordered sequence of name/value members in a JSON object.
+// OrderedObject is an ordered sequence of name/value members in a FRED object.
 //
 // RFC 8259 defines an object as an "unordered collection".
-// JSON implementations need not make "ordering of object members visible"
+// FRED implementations need not make "ordering of object members visible"
 // to applications nor will they agree on the semantic meaning of an object if
 // "the names within an object are not unique". For maximum compatibility,
 // applications should avoid relying on ordering or duplicity of object names.
 type OrderedObject[V any] []ObjectMember[V]
 
-// ObjectMember is a JSON object member.
+// ObjectMember is a FRED object member.
 type ObjectMember[V any] struct {
 	Name  string
 	Value V
 }
 
-// MarshalJSONTo encodes obj as a JSON object into enc.
-func (obj *OrderedObject[V]) MarshalJSONTo(enc *jsontext.Encoder) error {
-	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
+// MarshalFREDTo encodes obj as a FRED object into enc.
+func (obj *OrderedObject[V]) MarshalFREDTo(enc *fredtext.Encoder) error {
+	if err := enc.WriteToken(fredtext.BeginObject); err != nil {
 		return err
 	}
 	for i := range *obj {
 		member := &(*obj)[i]
-		if err := json.MarshalEncode(enc, &member.Name); err != nil {
+		if err := fred.MarshalEncode(enc, &member.Name); err != nil {
 			return err
 		}
-		if err := json.MarshalEncode(enc, &member.Value); err != nil {
+		if err := fred.MarshalEncode(enc, &member.Value); err != nil {
 			return err
 		}
 	}
-	if err := enc.WriteToken(jsontext.EndObject); err != nil {
+	if err := enc.WriteToken(fredtext.EndObject); err != nil {
 		return err
 	}
 	return nil
 }
 
-// UnmarshalJSONFrom decodes a JSON object from dec into obj.
-func (obj *OrderedObject[V]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+// UnmarshalFREDFrom decodes a FRED object from dec into obj.
+func (obj *OrderedObject[V]) UnmarshalFREDFrom(dec *fredtext.Decoder) error {
 	if k := dec.PeekKind(); k != '{' {
-		// The [json] package automatically populates relevant fields
-		// in a [json.SemanticError] to provide additional context.
-		return &json.SemanticError{JSONKind: k}
+		// The [fred] package automatically populates relevant fields
+		// in a [fred.SemanticError] to provide additional context.
+		return &fred.SemanticError{FREDKind: k}
 	}
 	if _, err := dec.ReadToken(); err != nil {
 		return err
@@ -61,10 +61,10 @@ func (obj *OrderedObject[V]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	for dec.PeekKind() != '}' {
 		*obj = append(*obj, ObjectMember[V]{})
 		member := &(*obj)[len(*obj)-1]
-		if err := json.UnmarshalDecode(dec, &member.Name); err != nil {
+		if err := fred.UnmarshalDecode(dec, &member.Name); err != nil {
 			return err
 		}
-		if err := json.UnmarshalDecode(dec, &member.Value); err != nil {
+		if err := fred.UnmarshalDecode(dec, &member.Value); err != nil {
 			return err
 		}
 	}
@@ -74,23 +74,23 @@ func (obj *OrderedObject[V]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return nil
 }
 
-// The exact order of JSON object can be preserved through the use of a
+// The exact order of FRED object can be preserved through the use of a
 // specialized type that implements [MarshalerTo] and [UnmarshalerFrom].
 func Example_orderedObject() {
 	// Round-trip marshal and unmarshal an ordered object.
-	// We expect the order and duplicity of JSON object members to be preserved.
-	// Specify jsontext.AllowDuplicateNames since this object contains "fizz" twice.
+	// We expect the order and duplicity of FRED object members to be preserved.
+	// Specify fredtext.AllowDuplicateNames since this object contains "fizz" twice.
 	want := OrderedObject[string]{
 		{"fizz", "buzz"},
 		{"hello", "world"},
 		{"fizz", "wuzz"},
 	}
-	b, err := json.Marshal(&want, jsontext.AllowDuplicateNames(true))
+	b, err := fred.Marshal(&want, fredtext.AllowDuplicateNames(true))
 	if err != nil {
 		log.Fatal(err)
 	}
 	var got OrderedObject[string]
-	err = json.Unmarshal(b, &got, jsontext.AllowDuplicateNames(true))
+	err = fred.Unmarshal(b, &got, fredtext.AllowDuplicateNames(true))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func Example_orderedObject() {
 	}
 
 	// Indent output for readability.
-	v := jsontext.Value(b)
+	v := fredtext.Value(b)
 	v.Indent()
 	fmt.Println(string(v))
 

@@ -24,7 +24,7 @@ func TestConsumeWhitespace(t *testing.T) {
 		{" a ", 1},
 		{" \n\r\ta", 4},
 		{" \n\r\t \n\r\t \n\r\t \n\r\t", 16},
-		{"\u00a0", 0}, // non-breaking space is not JSON whitespace
+		{"\u00a0", 0}, // non-breaking space is not FRED whitespace
 	}
 
 	for _, tt := range tests {

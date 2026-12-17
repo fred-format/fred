@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"unicode"
@@ -15,7 +15,7 @@ import (
 func foldName(in []byte) []byte {
 	// This is inlinable to take advantage of "function outlining".
 	// See https://blog.filippo.io/efficient-go-apis-with-the-inliner/
-	var arr [32]byte // large enough for most JSON names
+	var arr [32]byte // large enough for most FRED names
 	return appendFoldedName(arr[:0], in)
 }
 func appendFoldedName(out, in []byte) []byte {

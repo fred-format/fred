@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext_test
+package fredtext_test
 
 import (
 	"bytes"
@@ -16,7 +16,7 @@ import (
 )
 
 // This example demonstrates the use of the [Encoder] and [Decoder] to
-// parse and modify JSON without unmarshaling it into a concrete Go type.
+// parse and modify FRED without unmarshaling it into a concrete Go type.
 func Example_stringReplace() {
 	// Example input with non-idiomatic use of "Golang" instead of "Go".
 	const input = `{
@@ -34,11 +34,11 @@ func Example_stringReplace() {
 	// Using a Decoder and Encoder, we can parse through every token,
 	// check and modify the token if necessary, and
 	// write the token to the output.
-	var replacements []jsontext.Pointer
+	var replacements []fredtext.Pointer
 	in := strings.NewReader(input)
-	dec := jsontext.NewDecoder(in)
+	dec := fredtext.NewDecoder(in)
 	out := new(bytes.Buffer)
-	enc := jsontext.NewEncoder(out, jsontext.Multiline(true)) // expand for readability
+	enc := fredtext.NewEncoder(out, fredtext.Multiline(true)) // expand for readability
 	for {
 		// Read a token from the input.
 		tok, err := dec.ReadToken()
@@ -53,7 +53,7 @@ func Example_stringReplace() {
 		// replace each occurrence with "Go" instead.
 		if tok.Kind() == '"' && strings.Contains(tok.String(), "Golang") {
 			replacements = append(replacements, dec.StackPointer())
-			tok = jsontext.String(strings.ReplaceAll(tok.String(), "Golang", "Go"))
+			tok = fredtext.String(strings.ReplaceAll(tok.String(), "Golang", "Go"))
 		}
 
 		// Write the (possibly modified) token to the output.
@@ -62,7 +62,7 @@ func Example_stringReplace() {
 		}
 	}
 
-	// Print the list of replacements and the adjusted JSON output.
+	// Print the list of replacements and the adjusted FRED output.
 	if len(replacements) > 0 {
 		fmt.Println(`Replaced "Golang" with "Go" in:`)
 		for _, where := range replacements {
@@ -92,13 +92,13 @@ func Example_stringReplace() {
 	// }
 }
 
-// Directly embedding JSON within HTML requires special handling for safety.
-// Escape certain runes to prevent JSON directly treated as HTML
+// Directly embedding FRED within HTML requires special handling for safety.
+// Escape certain runes to prevent FRED directly treated as HTML
 // from being able to perform <script> injection.
 //
 // This example shows how to obtain equivalent behavior provided by the
 // v1 [encoding/json] package that is no longer directly supported by this package.
-// Newly written code that intermix JSON and HTML should instead be using the
+// Newly written code that intermix FRED and HTML should instead be using the
 // [github.com/google/safehtml] module for safety purposes.
 func ExampleEscapeForHTML() {
 	page := struct {
@@ -109,12 +109,12 @@ func ExampleEscapeForHTML() {
 		Body:  `<script> console.log("Hello, world!"); </script>`,
 	}
 
-	b, err := json.Marshal(&page,
-		// Escape certain runes within a JSON string so that
-		// JSON will be safe to directly embed inside HTML.
-		jsontext.EscapeForHTML(true),
-		jsontext.EscapeForJS(true),
-		jsontext.Multiline(true)) // expand for readability
+	b, err := fred.Marshal(&page,
+		// Escape certain runes within a FRED string so that
+		// FRED will be safe to directly embed inside HTML.
+		fredtext.EscapeForHTML(true),
+		fredtext.EscapeForJS(true),
+		fredtext.Multiline(true)) // expand for readability
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func ExampleMultiline() {
 		Breed:   "Goldendoodle",
 	}
 
-	b, err := json.Marshal(p, jsontext.Multiline(true))
+	b, err := fred.Marshal(p, fredtext.Multiline(true))
 	if err != nil {
 		log.Fatal(err)
 	}

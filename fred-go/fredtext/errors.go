@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-const errorPrefix = "jsontext: "
+const errorPrefix = "fredtext: "
 
 type ioError struct {
 	action string // either "read" or "write"
@@ -34,14 +34,14 @@ type numError struct {
 }
 
 func (e *numError) Error() string {
-	return "jsontext.Token(" + e.value + ")." + e.accessor + " error: " + e.err.Error()
+	return "fredtext.Token(" + e.value + ")." + e.accessor + " error: " + e.err.Error()
 }
 func (e *numError) Unwrap() error {
 	return e.err
 }
 
 // SyntacticError is a description of an error that occurred when
-// encoding or decoding JSON according to the grammar.
+// encoding or decoding FRED according to the grammar.
 //
 // The contents of this error as produced by this package may change over time.
 type SyntacticError struct {
@@ -50,7 +50,7 @@ type SyntacticError struct {
 
 	// ByteOffset indicates that an error occurred at or after this byte offset.
 	ByteOffset int64
-	// JSONPointer indicates that an error occurred within this JSON value
+	// JSONPointer indicates that an error occurred within this FRED value
 	// as indicated using the JSON Pointer notation (see RFC 6901).
 	JSONPointer Pointer
 
@@ -161,8 +161,8 @@ type pointerSuffixError struct {
 	reversePointer []byte
 }
 
-// wrapWithObjectName wraps err with a JSON object name access,
-// which must be a valid quoted JSON string.
+// wrapWithObjectName wraps err with a FRED object name access,
+// which must be a valid quoted FRED string.
 func wrapWithObjectName(err error, quotedName []byte) error {
 	serr, _ := err.(*pointerSuffixError)
 	if serr == nil {
@@ -173,7 +173,7 @@ func wrapWithObjectName(err error, quotedName []byte) error {
 	return serr
 }
 
-// wrapWithArrayIndex wraps err with a JSON array index access.
+// wrapWithArrayIndex wraps err with a FRED array index access.
 func wrapWithArrayIndex(err error, index int64) error {
 	serr, _ := err.(*pointerSuffixError)
 	if serr == nil {

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"bytes"
@@ -20,16 +20,16 @@ import (
 //
 // This file is structured in the following way:
 //
-//   - consumeXXX functions parse an exact JSON token from a []byte.
+//   - consumeXXX functions parse an exact FRED token from a []byte.
 //     If the buffer appears truncated, then it returns io.ErrUnexpectedEOF.
 //     The consumeSimpleXXX functions are so named because they only handle
-//     a subset of the grammar for the JSON token being parsed.
+//     a subset of the grammar for the FRED token being parsed.
 //     They do not handle the full grammar to keep these functions inlinable.
 //
-//   - Decoder.consumeXXX methods parse the next JSON token from Decoder.buf,
+//   - Decoder.consumeXXX methods parse the next FRED token from Decoder.buf,
 //     automatically fetching more input if necessary. These methods take
 //     a position relative to the start of Decoder.buf as an argument and
-//     return the end of the consumed JSON token as a position,
+//     return the end of the consumed FRED token as a position,
 //     also relative to the start of Decoder.buf.
 //
 //   - In the event of an I/O error or state machine violations,
@@ -44,12 +44,12 @@ import (
 //     TODO: Revisit this pattern if the Go compiler provides finer control
 //     over exactly which calls are inlined or not.
 
-// Decoder is a streaming decoder for raw JSON tokens and values.
-// It is used to read a stream of top-level JSON values,
+// Decoder is a streaming decoder for raw FRED tokens and values.
+// It is used to read a stream of top-level FRED values,
 // each separated by optional whitespace characters.
 //
 // [Decoder.ReadToken] and [Decoder.ReadValue] calls may be interleaved.
-// For example, the following JSON value:
+// For example, the following FRED value:
 //
 //	{"name":"value","array":[null,false,true,3.14159],"object":{"k":"v"}}
 //
@@ -78,13 +78,13 @@ type Decoder struct {
 }
 
 // decoderState is the low-level state of Decoder.
-// It has exported fields and methods for use by the "json" package.
+// It has exported fields and methods for use by the "fred" package.
 type decoderState struct {
 	state
 	decodeBuffer
 	jsonopts.Struct
 
-	StringCache *[256]string // only used when unmarshaling; identical to json.stringCache
+	StringCache *[256]string // only used when unmarshaling; identical to fred.stringCache
 }
 
 // decodeBuffer is a buffer split into 4 segments:
@@ -125,16 +125,16 @@ func NewDecoder(r io.Reader, opts ...Options) *Decoder {
 
 // Reset resets a decoder such that it is reading afresh from r and
 // configured with the provided options. Reset must not be called on
-// a Decoder passed to the [encoding/json/v2.UnmarshalerFrom.UnmarshalJSONFrom] method
-// or the [encoding/json/v2.UnmarshalFromFunc] function.
+// a Decoder passed to the [github.com/fred-format/fred/fred-go.UnmarshalerFrom.UnmarshalFREDFrom] method
+// or the [github.com/fred-format/fred/fred-go.UnmarshalFromFunc] function.
 func (d *Decoder) Reset(r io.Reader, opts ...Options) {
 	switch {
 	case d == nil:
-		panic("jsontext: invalid nil Decoder")
+		panic("fredtext: invalid nil Decoder")
 	case r == nil:
-		panic("jsontext: invalid nil io.Reader")
+		panic("fredtext: invalid nil io.Reader")
 	case d.s.Flags.Get(jsonflags.WithinArshalCall):
-		panic("jsontext: cannot reset Decoder passed to json.UnmarshalerFrom")
+		panic("fredtext: cannot reset Decoder passed to fred.UnmarshalerFrom")
 	}
 	// Reuse the buffer if it does not alias a previous [bytes.Buffer].
 	b := d.s.buf[:0]
@@ -154,11 +154,11 @@ func (d *decoderState) reset(b []byte, r io.Reader, opts ...Options) {
 
 // Options returns the options used to construct the decoder and
 // may additionally contain semantic options passed to a
-// [encoding/json/v2.UnmarshalDecode] call.
+// [github.com/fred-format/fred/fred-go.UnmarshalDecode] call.
 //
 // If operating within
-// a [encoding/json/v2.UnmarshalerFrom.UnmarshalJSONFrom] method call or
-// a [encoding/json/v2.UnmarshalFromFunc] function call,
+// a [github.com/fred-format/fred/fred-go.UnmarshalerFrom.UnmarshalFREDFrom] method call or
+// a [github.com/fred-format/fred/fred-go.UnmarshalFromFunc] function call,
 // then the returned options are only valid within the call.
 func (d *Decoder) Options() Options {
 	return &d.s.Struct
@@ -214,7 +214,7 @@ func (d *decoderState) fetch() error {
 	// if a sufficient number of bytes have been processed.
 	grow = grow && int64(cap(d.buf)) < d.previousOffsetEnd()/growthRateFactor
 	// If prevStart==0, then fetch was called in order to fetch more data
-	// to finish consuming a large JSON value contiguously.
+	// to finish consuming a large FRED value contiguously.
 	// Grow if less than 25% of the remaining capacity is available.
 	// Note that this may cause the input buffer to exceed maxBufferSize.
 	grow = grow || (d.prevStart == 0 && len(d.buf) >= 3*cap(d.buf)/4)
@@ -250,7 +250,7 @@ func (d *decoderState) fetch() error {
 	}
 }
 
-const invalidateBufferByte = '#' // invalid starting character for JSON grammar
+const invalidateBufferByte = '#' // invalid starting character for FRED grammar
 
 // invalidatePreviousRead invalidates buffers returned by Peek and Read calls
 // so that the first byte is an invalid character.
@@ -368,7 +368,7 @@ func (d *decoderState) checkDelimBeforeIOError(delim byte, err error) error {
 	// Since an IO error occurred, we do not know what the next kind is.
 	// However, knowing the next kind is necessary to validate
 	// whether the current delim is at least potentially valid.
-	// Since a JSON string is always valid as the next token,
+	// Since a FRED string is always valid as the next token,
 	// conservatively assume that is the next kind for validation.
 	const next = Kind('"')
 	if d.Tokens.needDelim(next) != delim {
@@ -415,7 +415,7 @@ func (d *Decoder) SkipValue() error {
 func (d *decoderState) SkipValue() error {
 	switch d.PeekKind() {
 	case '{', '[':
-		// For JSON objects and arrays, keep skipping all tokens
+		// For FRED objects and arrays, keep skipping all tokens
 		// until the depth matches the starting depth.
 		depth := d.Tokens.Depth()
 		for {
@@ -571,7 +571,7 @@ func (d *decoderState) ReadToken() (Token, error) {
 		return Token{raw: &d.decodeBuffer, num: uint64(d.previousOffsetStart())}, nil
 
 	case '0':
-		// NOTE: Since JSON numbers are not self-terminating,
+		// NOTE: Since FRED numbers are not self-terminating,
 		// we need to make sure that the next byte is not part of a number.
 		if n = jsonwire.ConsumeSimpleNumber(d.buf[pos:]); n == 0 || d.needMore(pos+n) {
 			oldAbsPos := d.baseOffset + int64(pos)
@@ -638,7 +638,7 @@ func (d *decoderState) ReadToken() (Token, error) {
 	}
 }
 
-// ReadValue returns the next raw JSON value, advancing the read offset.
+// ReadValue returns the next raw FRED value, advancing the read offset.
 // The value is stripped of any leading or trailing whitespace and
 // contains the exact bytes of the input, which may contain invalid UTF-8
 // if [AllowInvalidUTF8] is specified.
@@ -806,7 +806,7 @@ func (d *decoderState) consumeWhitespace(pos int) (newPos int, err error) {
 	}
 }
 
-// consumeValue consumes a single JSON value starting at d.buf[pos:].
+// consumeValue consumes a single FRED value starting at d.buf[pos:].
 // It returns the new position in d.buf immediately after the value.
 func (d *decoderState) consumeValue(flags *jsonwire.ValueFlags, pos, depth int) (newPos int, err error) {
 	for {
@@ -830,7 +830,7 @@ func (d *decoderState) consumeValue(flags *jsonwire.ValueFlags, pos, depth int) 
 				return d.consumeString(flags, pos)
 			}
 		case '0':
-			// NOTE: Since JSON numbers are not self-terminating,
+			// NOTE: Since FRED numbers are not self-terminating,
 			// we need to make sure that the next byte is not part of a number.
 			if n = jsonwire.ConsumeSimpleNumber(d.buf[pos:]); n == 0 || d.needMore(pos+n) {
 				return d.consumeNumber(pos)
@@ -858,7 +858,7 @@ func (d *decoderState) consumeValue(flags *jsonwire.ValueFlags, pos, depth int) 
 	}
 }
 
-// consumeLiteral consumes a single JSON literal starting at d.buf[pos:].
+// consumeLiteral consumes a single FRED literal starting at d.buf[pos:].
 // It returns the new position in d.buf immediately after the literal.
 func (d *decoderState) consumeLiteral(pos int, lit string) (newPos int, err error) {
 	for {
@@ -876,7 +876,7 @@ func (d *decoderState) consumeLiteral(pos int, lit string) (newPos int, err erro
 	}
 }
 
-// consumeString consumes a single JSON string starting at d.buf[pos:].
+// consumeString consumes a single FRED string starting at d.buf[pos:].
 // It returns the new position in d.buf immediately after the string.
 func (d *decoderState) consumeString(flags *jsonwire.ValueFlags, pos int) (newPos int, err error) {
 	var n int
@@ -895,14 +895,14 @@ func (d *decoderState) consumeString(flags *jsonwire.ValueFlags, pos int) (newPo
 	}
 }
 
-// consumeNumber consumes a single JSON number starting at d.buf[pos:].
+// consumeNumber consumes a single FRED number starting at d.buf[pos:].
 // It returns the new position in d.buf immediately after the number.
 func (d *decoderState) consumeNumber(pos int) (newPos int, err error) {
 	var n int
 	var state jsonwire.ConsumeNumberState
 	for {
 		n, state, err = jsonwire.ConsumeNumberResumable(d.buf[pos:], n, state)
-		// NOTE: Since JSON numbers are not self-terminating,
+		// NOTE: Since FRED numbers are not self-terminating,
 		// we need to make sure that the next byte is not part of a number.
 		if err == io.ErrUnexpectedEOF || d.needMore(pos+n) {
 			mayTerminate := err == nil
@@ -921,7 +921,7 @@ func (d *decoderState) consumeNumber(pos int) (newPos int, err error) {
 	}
 }
 
-// consumeObject consumes a single JSON object starting at d.buf[pos:].
+// consumeObject consumes a single FRED object starting at d.buf[pos:].
 // It returns the new position in d.buf immediately after the object.
 func (d *decoderState) consumeObject(flags *jsonwire.ValueFlags, pos, depth int) (newPos int, err error) {
 	var n int
@@ -1024,7 +1024,7 @@ func (d *decoderState) consumeObject(flags *jsonwire.ValueFlags, pos, depth int)
 	}
 }
 
-// consumeArray consumes a single JSON array starting at d.buf[pos:].
+// consumeArray consumes a single FRED array starting at d.buf[pos:].
 // It returns the new position in d.buf immediately after the array.
 func (d *decoderState) consumeArray(flags *jsonwire.ValueFlags, pos, depth int) (newPos int, err error) {
 	// Handle before start.
@@ -1095,14 +1095,14 @@ func (d *Decoder) InputOffset() int64 {
 // which may contain zero or more bytes.
 // This is the data already consumed from the input [io.Reader],
 // but not yet read by a [Decoder.ReadToken] or [Decoder.ReadValue] call.
-// It may contain bytes that do not form valid JSON, since it has not yet
-// been validated according to the JSON grammar.
+// It may contain bytes that do not form valid FRED, since it has not yet
+// been validated according to the FRED grammar.
 // The exact amount of buffered data is an implementation detail
 // of the Decoder and may change over time.
 //
 // It is the caller's responsibility to concatenate this buffer with
 // the remainder of the input Reader to obtain the full sequence
-// of bytes after the last read JSON token or value.
+// of bytes after the last read FRED token or value.
 //
 // The returned buffer must not be mutated while Decoder continues to be used.
 // The buffer contents are valid until the next Peek, Read, or Skip call.
@@ -1110,9 +1110,9 @@ func (d *Decoder) UnreadBuffer() []byte {
 	return d.s.unreadBuffer()
 }
 
-// StackDepth returns the depth of the state machine for JSON data
+// StackDepth returns the depth of the state machine for FRED data
 // that has already been read.
-// Each level on the stack represents a nested JSON object or array.
+// Each level on the stack represents a nested FRED object or array.
 // It is incremented whenever a [BeginObject] or [BeginArray] token is encountered
 // and decremented whenever an [EndObject] or [EndArray] token is encountered.
 //
@@ -1123,7 +1123,7 @@ func (d *Decoder) UnreadBuffer() []byte {
 // StackDepth returns 1 inside a top-level object or array,
 // 2 inside a nested object or array, and so on.
 //
-// For example, consider decoding the following JSON:
+// For example, consider decoding the following FRED:
 //
 //	{"a": [1, 2], "b": {"c": 3}}
 //
@@ -1144,13 +1144,13 @@ func (d *Decoder) StackDepth() int {
 // For each level, it reports the kind:
 //
 //   - [KindInvalid] for a level of zero,
-//   - [KindBeginObject] for a level representing a JSON object, and
-//   - [KindBeginArray] for a level representing a JSON array.
+//   - [KindBeginObject] for a level representing a FRED object, and
+//   - [KindBeginArray] for a level representing a FRED array.
 //
-// It also reports the length of that JSON object or array decoded so far.
-// Each name and value in a JSON object is counted separately,
+// It also reports the length of that FRED object or array decoded so far.
+// Each name and value in a FRED object is counted separately,
 // so the effective number of members is half the length.
-// A complete JSON object must have an even length.
+// A complete FRED object must have an even length.
 func (d *Decoder) StackIndex(i int) (Kind, int64) {
 	// NOTE: Keep in sync with Encoder.StackIndex.
 	switch s := d.s.Tokens.index(i); {

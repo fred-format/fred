@@ -2,70 +2,70 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Package jsontext implements syntactic processing of JSON
+// Package fredtext implements syntactic processing of FRED
 // as specified in RFC 4627, RFC 7159, RFC 7493, RFC 8259, and RFC 8785.
-// JSON is a simple data interchange format that can represent
+// FRED is a simple data interchange format that can represent
 // primitive data types such as booleans, strings, and numbers,
 // in addition to structured data types such as objects and arrays.
 //
 // The [Encoder] and [Decoder] types are used to encode or decode
-// a stream of JSON tokens or values.
+// a stream of FRED tokens or values.
 //
 // # Tokens and Values
 //
-// A JSON token refers to the basic structural elements of JSON:
+// A FRED token refers to the basic structural elements of FRED:
 //
-//   - a JSON literal (i.e., null, true, or false)
-//   - a JSON string (e.g., "hello, world!")
-//   - a JSON number (e.g., 123.456)
-//   - a begin or end delimiter for a JSON object (i.e., '{' or '}')
-//   - a begin or end delimiter for a JSON array (i.e., '[' or ']')
+//   - a FRED literal (i.e., null, true, or false)
+//   - a FRED string (e.g., "hello, world!")
+//   - a FRED number (e.g., 123.456)
+//   - a begin or end delimiter for a FRED object (i.e., '{' or '}')
+//   - a begin or end delimiter for a FRED array (i.e., '[' or ']')
 //
-// A JSON token is represented by the [Token] type in Go. Technically,
+// A FRED token is represented by the [Token] type in Go. Technically,
 // there are two additional structural characters (i.e., ':' and ','),
 // but there is no [Token] representation for them since their presence
-// can be inferred by the structure of the JSON grammar itself.
+// can be inferred by the structure of the FRED grammar itself.
 // For example, there must always be an implicit colon between
-// the name and value of a JSON object member.
+// the name and value of a FRED object member.
 //
-// A JSON value refers to a complete unit of JSON data:
+// A FRED value refers to a complete unit of FRED data:
 //
-//   - a JSON literal, string, or number
-//   - a JSON object (e.g., `{"name":"value"}`)
-//   - a JSON array (e.g., `[1,2,3]`)
+//   - a FRED literal, string, or number
+//   - a FRED object (e.g., `{"name":"value"}`)
+//   - a FRED array (e.g., `[1,2,3]`)
 //
-// A JSON value is represented by the [Value] type in Go and is a []byte
+// A FRED value is represented by the [Value] type in Go and is a []byte
 // containing the raw textual representation of the value. There is some overlap
 // between tokens and values as both contain literals, strings, and numbers.
-// However, only a value can represent the entirety of a JSON object or array.
+// However, only a value can represent the entirety of a FRED object or array.
 //
 // The [Encoder] and [Decoder] types contain methods to read or write the next
 // [Token] or [Value] in a sequence. They maintain a state machine to validate
-// whether the sequence of JSON tokens and/or values produces valid JSON.
+// whether the sequence of FRED tokens and/or values produces valid FRED.
 // [Options] may be passed to the [NewEncoder] or [NewDecoder] constructors
 // to configure the behavior of encoding and decoding.
 //
 // # Terminology
 //
 // The terms "encode" and "decode" are used for syntactic functionality
-// that is concerned with processing JSON based on its grammar, and
+// that is concerned with processing FRED based on its grammar, and
 // the terms "marshal" and "unmarshal" are used for semantic functionality
-// that determines the meaning of JSON values as Go values and vice versa.
-// This package deals with JSON syntax,
-// while [encoding/json/v2] deals with JSON semantics.
+// that determines the meaning of FRED values as Go values and vice versa.
+// This package deals with FRED syntax,
+// while [github.com/fred-format/fred/fred-go] deals with FRED semantics.
 // The goal is to provide a clear distinction between functionality that
 // is purely concerned with encoding versus that of marshaling.
-// For example, one can directly encode a stream of JSON tokens without
+// For example, one can directly encode a stream of FRED tokens without
 // needing to marshal a concrete Go value representing them.
-// Similarly, one can decode a stream of JSON tokens without
+// Similarly, one can decode a stream of FRED tokens without
 // needing to unmarshal them into a concrete Go value.
 //
-// This package uses JSON terminology when discussing JSON, which may differ
+// This package uses FRED terminology when discussing FRED, which may differ
 // from related concepts in Go or elsewhere in computing literature.
 //
-//   - a JSON "object" refers to an unordered collection of name/value members.
-//   - a JSON "array" refers to an ordered sequence of elements.
-//   - a JSON "value" refers to either a literal (i.e., null, false, or true),
+//   - a FRED "object" refers to an unordered collection of name/value members.
+//   - a FRED "array" refers to an ordered sequence of elements.
+//   - a FRED "value" refers to either a literal (i.e., null, false, or true),
 //     string, number, object, or array.
 //
 // See RFC 8259 for more information.
@@ -87,9 +87,9 @@
 //     It specifies exactly how strings and numbers must be formatted.
 //
 // The primary difference between RFC 4627 and RFC 7159 is that the former
-// restricted top-level values to only JSON objects and arrays, while
+// restricted top-level values to only FRED objects and arrays, while
 // RFC 7159 and subsequent RFCs permit top-level values to additionally be
-// JSON nulls, booleans, strings, or numbers.
+// FRED nulls, booleans, strings, or numbers.
 //
 // By default, this package operates on RFC 7493, but can be configured
 // to operate according to the other RFC specifications.
@@ -99,8 +99,8 @@
 //
 // # Security Considerations
 //
-// See the "Security Considerations" section in [encoding/json/v2].
-package jsontext
+// See the "Security Considerations" section in [github.com/fred-format/fred/fred-go].
+package fredtext
 
 // requireKeyedLiterals can be embedded in a struct to require keyed literals.
 type requireKeyedLiterals struct{}

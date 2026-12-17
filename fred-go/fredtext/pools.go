@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"bytes"
@@ -21,7 +21,7 @@ var (
 	bufferedEncoderPool = &sync.Pool{New: func() any { return new(Encoder) }}
 
 	// This owns the internal buffer, but it is only used to temporarily store
-	// buffered JSON before flushing it to the underlying io.Writer.
+	// buffered FRED before flushing it to the underlying io.Writer.
 	// In a sufficiently efficient streaming mode, we do not expect the buffer
 	// to grow arbitrarily large. Thus, we avoid recycling large buffers.
 	streamingEncoderPool = &sync.Pool{New: func() any { return new(Encoder) }}
@@ -117,7 +117,7 @@ var (
 	bufferedDecoderPool = &sync.Pool{New: func() any { return new(Decoder) }}
 
 	// This owns the internal buffer, but it is only used to temporarily store
-	// buffered JSON fetched from the underlying io.Reader.
+	// buffered FRED fetched from the underlying io.Reader.
 	// In a sufficiently efficient streaming mode, we do not expect the buffer
 	// to grow arbitrarily large. Thus, we avoid recycling large buffers.
 	streamingDecoderPool = &sync.Pool{New: func() any { return new(Decoder) }}

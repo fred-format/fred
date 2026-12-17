@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"errors"
@@ -265,7 +265,7 @@ func FuzzParseDuration(f *testing.F) {
 			case err != nil: // nothing else to check
 			case base != 8601:
 				if n, err := jsonwire.ConsumeNumber(in); err != nil || n != len(in) {
-					t.Fatalf("parseDuration(%q) error is nil for invalid JSON number", in)
+					t.Fatalf("parseDuration(%q) error is nil for invalid FRED number", in)
 				}
 			}
 		}
@@ -384,7 +384,7 @@ func FuzzParseTime(f *testing.F) {
 			a := timeArshaler{base: base}
 			if err := a.unmarshal(in); err == nil {
 				if n, err := jsonwire.ConsumeNumber(in); err != nil || n != len(in) {
-					t.Fatalf("parseTime(%q) error is nil for invalid JSON number", in)
+					t.Fatalf("parseTime(%q) error is nil for invalid FRED number", in)
 				}
 			}
 		}

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"bytes"
@@ -41,7 +41,7 @@ func BenchmarkIntern(b *testing.B) {
 				data = ts.Data()
 			}
 		}
-		dec := jsontext.NewDecoder(bytes.NewReader(data))
+		dec := fredtext.NewDecoder(bytes.NewReader(data))
 		for {
 			k, n := dec.StackIndex(dec.StackDepth())
 			isObjectName := k == '{' && n%2 == 0
@@ -72,7 +72,7 @@ func BenchmarkIntern(b *testing.B) {
 		}()},
 
 		// Repeat is a sequence of the same set of names repeated.
-		// This commonly occurs when unmarshaling a JSON array of JSON objects,
+		// This commonly occurs when unmarshaling a FRED array of FRED objects,
 		// where the set of all names is usually small.
 		{"Repeat", func() (out [][]byte) {
 			for range 100 {

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json_test
+package fred_test
 
 import (
 	"fmt"
@@ -17,10 +17,10 @@ import (
 // IntSet is a simple set of numbers, implemented using a map.
 type IntSet map[int]struct{}
 
-// MarshalJSONTo encodes s as a JSON array into enc.
-func (s *IntSet) MarshalJSONTo(enc *jsontext.Encoder) error {
-	// Encode the set as a JSON array.
-	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
+// MarshalFREDTo encodes s as a FRED array into enc.
+func (s *IntSet) MarshalFREDTo(enc *fredtext.Encoder) error {
+	// Encode the set as a FRED array.
+	if err := enc.WriteToken(fredtext.BeginArray); err != nil {
 		return err
 	}
 
@@ -28,35 +28,35 @@ func (s *IntSet) MarshalJSONTo(enc *jsontext.Encoder) error {
 
 	// Go map iteration order is non-deterministic. If the caller has
 	// requested deterministic output then we must sort the entries.
-	deterministic, _ := json.GetOption(enc.Options(), json.Deterministic)
+	deterministic, _ := fred.GetOption(enc.Options(), fred.Deterministic)
 	if deterministic {
 		keys = slices.Values(slices.Sorted(keys))
 	}
 
 	for k := range keys {
 		// Call MarshalEncode instead of Write methods on Encoder so
-		// that the "json" package can automatically handle any options
+		// that the "fred" package can automatically handle any options
 		// that may be relevant to the representation of k.
 		// In this case, StringifyNumbers may affect whether k is
 		// quoted or not.
-		if err := json.MarshalEncode(enc, k); err != nil {
+		if err := fred.MarshalEncode(enc, k); err != nil {
 			return err
 		}
 	}
 
-	if err := enc.WriteToken(jsontext.EndArray); err != nil {
+	if err := enc.WriteToken(fredtext.EndArray); err != nil {
 		return err
 	}
 	return nil
 }
 
-// UnmarshalJSONFrom decodes a JSON array from dec into s.
-func (s *IntSet) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+// UnmarshalFREDFrom decodes a FRED array from dec into s.
+func (s *IntSet) UnmarshalFREDFrom(dec *fredtext.Decoder) error {
 	// Consume start of array.
 	if k := dec.PeekKind(); k != '[' {
-		// The [json] package automatically populates relevant fields
-		// in a [json.SemanticError] to provide additional context.
-		return &json.SemanticError{JSONKind: k}
+		// The [fred] package automatically populates relevant fields
+		// in a [fred.SemanticError] to provide additional context.
+		return &fred.SemanticError{FREDKind: k}
 	}
 	if _, err := dec.ReadToken(); err != nil {
 		return err
@@ -64,8 +64,8 @@ func (s *IntSet) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 
 	for dec.PeekKind() != ']' {
 		var v int
-		// See comment in MarshalJSONTo.
-		if err := json.UnmarshalDecode(dec, &v); err != nil {
+		// See comment in MarshalFREDTo.
+		if err := fred.UnmarshalDecode(dec, &v); err != nil {
 			return err
 		}
 		if *s == nil {
@@ -89,13 +89,13 @@ func ExampleMarshalerTo() {
 		3: {},
 	}
 
-	b, err := json.Marshal(&set, json.Deterministic(true))
+	b, err := fred.Marshal(&set, fred.Deterministic(true))
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	// Indent output for readability.
-	v := jsontext.Value(b)
+	v := fredtext.Value(b)
 	v.Indent()
 	fmt.Println(string(v))
 
@@ -112,7 +112,7 @@ func ExampleUnmarshalerFrom() {
 	s := "[1,2,3]"
 
 	var set IntSet
-	err := json.Unmarshal([]byte(s), &set)
+	err := fred.Unmarshal([]byte(s), &set)
 	if err != nil {
 		log.Fatal(err)
 	}

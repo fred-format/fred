@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"bytes"
@@ -35,7 +35,7 @@ func equalTokens(xs, ys []Token) bool {
 	return true
 }
 
-// TestDecoder tests whether we can parse JSON with either tokens or raw values.
+// TestDecoder tests whether we can parse FRED with either tokens or raw values.
 func TestDecoder(t *testing.T) {
 	for _, td := range coderTestdata {
 		for _, typeName := range []string{"Token", "Value", "TokenDelims"} {
@@ -1090,7 +1090,7 @@ var resumableDecoderTestdata = []string{
 }
 
 // TestResumableDecoder tests that resume logic for parsing a
-// JSON string and number properly works across every possible split point.
+// FRED string and number properly works across every possible split point.
 func TestResumableDecoder(t *testing.T) {
 	for _, want := range resumableDecoderTestdata {
 		t.Run("", func(t *testing.T) {
@@ -1106,7 +1106,7 @@ func TestResumableDecoder(t *testing.T) {
 	}
 }
 
-// TestBlockingDecoder verifies that JSON values except numbers can be
+// TestBlockingDecoder verifies that FRED values except numbers can be
 // synchronously sent and received on a blocking pipe without a deadlock.
 // Numbers are the exception since termination cannot be determined until
 // either the pipe ends or a non-numeric character is encountered.
@@ -1269,12 +1269,12 @@ func TestPeekableDecoder(t *testing.T) {
 // It ensures that the buffer capacity is maintained while avoiding aliasing
 // issues with [bytes.Buffer].
 func TestDecoderReset(t *testing.T) {
-	// Create a decoder with a reasonably large JSON input to ensure buffer growth.
+	// Create a decoder with a reasonably large FRED input to ensure buffer growth.
 	largeJSON := `{"key1":"value1","key2":"value2","key3":"value3","key4":"value4","key5":"value5"}`
 	dec := NewDecoder(strings.NewReader(largeJSON))
 
 	t.Run("Test capacity preservation", func(t *testing.T) {
-		// Read the first JSON value to grow the internal buffer.
+		// Read the first FRED value to grow the internal buffer.
 		val1, err := dec.ReadValue()
 		if err != nil {
 			t.Fatalf("first ReadValue failed: %v", err)
@@ -1298,7 +1298,7 @@ func TestDecoderReset(t *testing.T) {
 			t.Fatalf("buffer capacity reduced after Reset: got %d, want at least %d", preservedCapacity, initialCapacity)
 		}
 
-		// Read the second JSON value to ensure the decoder still works correctly.
+		// Read the second FRED value to ensure the decoder still works correctly.
 		val2, err := dec.ReadValue()
 		if err != nil {
 			t.Fatalf("second ReadValue failed: %v", err)
@@ -1315,7 +1315,7 @@ func TestDecoderReset(t *testing.T) {
 		dec.Reset(bb)
 		bbBuf = bb.Bytes()
 
-		// Read the third JSON value to ensure functionality with bytes.Buffer.
+		// Read the third FRED value to ensure functionality with bytes.Buffer.
 		val3, err := dec.ReadValue()
 		if err != nil {
 			t.Fatalf("fourth ReadValue failed: %v", err)

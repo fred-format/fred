@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"encoding"
@@ -16,26 +16,26 @@ import (
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-var errNonStringValue = errors.New("JSON value must be string type")
+var errNonStringValue = errors.New("FRED value must be string type")
 
 // Interfaces for custom serialization.
 var (
-	jsonMarshalerType       = reflect.TypeFor[Marshaler]()
-	jsonMarshalerToType     = reflect.TypeFor[MarshalerTo]()
-	jsonUnmarshalerType     = reflect.TypeFor[Unmarshaler]()
-	jsonUnmarshalerFromType = reflect.TypeFor[UnmarshalerFrom]()
-	textAppenderType        = reflect.TypeFor[encoding.TextAppender]()
-	textMarshalerType       = reflect.TypeFor[encoding.TextMarshaler]()
-	textUnmarshalerType     = reflect.TypeFor[encoding.TextUnmarshaler]()
+	marshalerType       = reflect.TypeFor[Marshaler]()
+	marshalerToType     = reflect.TypeFor[MarshalerTo]()
+	unmarshalerType     = reflect.TypeFor[Unmarshaler]()
+	unmarshalerFromType = reflect.TypeFor[UnmarshalerFrom]()
+	textAppenderType    = reflect.TypeFor[encoding.TextAppender]()
+	textMarshalerType   = reflect.TypeFor[encoding.TextMarshaler]()
+	textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
 
-	allMarshalerTypes   = []reflect.Type{jsonMarshalerToType, jsonMarshalerType, textAppenderType, textMarshalerType}
-	allUnmarshalerTypes = []reflect.Type{jsonUnmarshalerFromType, jsonUnmarshalerType, textUnmarshalerType}
+	allMarshalerTypes   = []reflect.Type{marshalerToType, marshalerType, textAppenderType, textMarshalerType}
+	allUnmarshalerTypes = []reflect.Type{unmarshalerFromType, unmarshalerType, textUnmarshalerType}
 	allMethodTypes      = append(allMarshalerTypes, allUnmarshalerTypes...)
 )
 
 // Marshaler is implemented by types that can marshal themselves.
 // It is recommended that types implement [MarshalerTo] unless the implementation
-// is trying to avoid directly depending on the "jsontext" package.
+// is trying to avoid directly depending on the "fredtext" package.
 //
 // Implementations should return a buffer that is safe
 // for the caller to retain and potentially mutate.
@@ -43,13 +43,13 @@ var (
 // Implementations must not return [errors.ErrUnsupported].
 //
 // If the returned error is a [SemanticError], then unpopulated fields
-// of the error may be populated by [json] with additional context.
+// of the error may be populated by [fred] with additional context.
 // Errors of other types are wrapped within a [SemanticError].
 //
 // Implementations should assume [Deterministic] is true and return
 // deterministic output.
 type Marshaler interface {
-	MarshalJSON() ([]byte, error)
+	MarshalFRED() ([]byte, error)
 }
 
 // MarshalerTo is implemented by types that can marshal themselves.
@@ -59,30 +59,30 @@ type Marshaler interface {
 // then MarshalerTo takes precedence. In such a case, both implementations
 // should aim to have equivalent behavior for the default marshal options.
 //
-// The implementation must write only one JSON value to the Encoder.
+// The implementation must write only one FRED value to the Encoder.
 // Alternatively, it may return [errors.ErrUnsupported] without mutating
-// the Encoder. The "json" package calling the method will
-// use the next available JSON representation for the receiver type,
+// the Encoder. The "fred" package calling the method will
+// use the next available FRED representation for the receiver type,
 // as described in [Marshal].
-// Implementations must not retain the pointer to [jsontext.Encoder].
+// Implementations must not retain the pointer to [fredtext.Encoder].
 //
 // If the returned error is a [SemanticError], then unpopulated fields
-// of the error may be populated by [json] with additional context.
+// of the error may be populated by [fred] with additional context.
 // Errors of other types are wrapped within a [SemanticError],
 // except for IO errors.
 //
-// The MarshalJSONTo method should not be called directly as it may
+// The MarshalFREDTo method should not be called directly as it may
 // return sentinel errors that need special handling.
 // Users should instead call [MarshalEncode], which handles such cases.
 //
 // Implementations should inspect the marshal options from
-// [jsontext.Encoder.Options] and adjust behavior to respect the options as
+// [fredtext.Encoder.Options] and adjust behavior to respect the options as
 // necessary.
 //
 // The following options may be relevant to MarshalerTo implementations:
 //
 // - [Deterministic]: if the implementation may produce non-deterministic output
-// - [StringifyNumbers]: if the type is represented as a JSON number
+// - [StringifyNumbers]: if the type is represented as a FRED number
 //
 // Several options, such as [FormatNilSliceAsNull], apply only to native Go
 // types. Thus, these options are typically not directly relevant to
@@ -94,16 +94,16 @@ type Marshaler interface {
 // All other options are automatically handled outside of the MarshalerTo
 // implementation, and thus are not relevant to implementations.
 type MarshalerTo interface {
-	MarshalJSONTo(*jsontext.Encoder) error
+	MarshalFREDTo(*fredtext.Encoder) error
 }
 
 // Unmarshaler is implemented by types that can unmarshal themselves.
 // It is recommended that types implement [UnmarshalerFrom] unless the implementation
-// is trying to avoid a direct dependency on the "jsontext" package.
+// is trying to avoid a direct dependency on the "fredtext" package.
 //
-// The input can be assumed to be a valid encoding of a JSON value
+// The input can be assumed to be a valid encoding of a FRED value
 // if called from unmarshal functionality in this package.
-// It is recommended that UnmarshalJSON implement merge semantics
+// It is recommended that UnmarshalFRED implement merge semantics
 // when unmarshaling into a pre-populated value, as described in [Unmarshal].
 //
 // Implementations must not retain or mutate the input []byte.
@@ -111,10 +111,10 @@ type MarshalerTo interface {
 // Implementations must not return [errors.ErrUnsupported].
 //
 // If the returned error is a [SemanticError], then unpopulated fields
-// of the error may be populated by [json] with additional context.
+// of the error may be populated by [fred] with additional context.
 // Errors of other types are wrapped within a [SemanticError].
 type Unmarshaler interface {
-	UnmarshalJSON([]byte) error
+	UnmarshalFRED([]byte) error
 }
 
 // UnmarshalerFrom is implemented by types that can unmarshal themselves.
@@ -124,30 +124,30 @@ type Unmarshaler interface {
 // then UnmarshalerFrom takes precedence. In such a case, both implementations
 // should aim to have equivalent behavior for the default unmarshal options.
 //
-// The implementation must read only one JSON value from the Decoder.
-// It is recommended that UnmarshalJSONFrom implement merge semantics when
+// The implementation must read only one FRED value from the Decoder.
+// It is recommended that UnmarshalFREDFrom implement merge semantics when
 // unmarshaling into a pre-populated value, as described in [Unmarshal].
 // Alternatively, it may return [errors.ErrUnsupported] without mutating
-// the Decoder. The "json" package calling the method will
-// use the next available JSON representation for the receiver type.
-// Implementations must not retain the pointer to [jsontext.Decoder].
+// the Decoder. The "fred" package calling the method will
+// use the next available FRED representation for the receiver type.
+// Implementations must not retain the pointer to [fredtext.Decoder].
 //
 // If the returned error is a [SemanticError], then unpopulated fields
-// of the error may be populated by [json] with additional context.
+// of the error may be populated by [fred] with additional context.
 // Errors of other types are wrapped within a [SemanticError],
-// except for [jsontext.SyntacticError]s and IO errors.
+// except for [fredtext.SyntacticError]s and IO errors.
 //
-// The UnmarshalJSONFrom method should not be called directly as it may
+// The UnmarshalFREDFrom method should not be called directly as it may
 // return sentinel errors that need special handling.
 // Users should instead call [UnmarshalDecode], which handles such cases.
 //
 // Implementations should inspect the unmarshal options from
-// [jsontext.Decoder.Options] and adjust behavior to respect the options as
+// [fredtext.Decoder.Options] and adjust behavior to respect the options as
 // necessary.
 //
 // The following options may be relevant to UnmarshalerFrom implementations:
 //
-// - [StringifyNumbers]: if the type is represented as a JSON number
+// - [StringifyNumbers]: if the type is represented as a FRED number
 //
 // Several options, such as [FormatNilSliceAsNull], apply only to native Go
 // types. Thus, these options are typically not directly relevant to
@@ -159,7 +159,7 @@ type Unmarshaler interface {
 // All other options are automatically handled outside of the UnmarshalerFrom
 // implementation, and thus are not relevant to implementations.
 type UnmarshalerFrom interface {
-	UnmarshalJSONFrom(*jsontext.Decoder) error
+	UnmarshalFREDFrom(*fredtext.Decoder) error
 }
 
 func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
@@ -172,7 +172,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 
 	if _, ok := implements(t, textMarshalerType); ok {
 		fncs.nonDefault = true
-		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
+		fncs.marshal = func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 			marshaler, _ := reflect.TypeAssert[encoding.TextMarshaler](va.Addr())
 			if err := export.Encoder(enc).AppendRaw('"', false, func(b []byte) ([]byte, error) {
 				b2, err := marshaler.MarshalText()
@@ -191,7 +191,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 
 	if _, ok := implements(t, textAppenderType); ok {
 		fncs.nonDefault = true
-		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) (err error) {
+		fncs.marshal = func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) (err error) {
 			appender, _ := reflect.TypeAssert[encoding.TextAppender](va.Addr())
 			if err := export.Encoder(enc).AppendRaw('"', false, appender.AppendText); err != nil {
 				err = wrapErrUnsupported(err, "AppendText method")
@@ -205,13 +205,13 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		}
 	}
 
-	if _, ok := implements(t, jsonMarshalerType); ok {
+	if _, ok := implements(t, marshalerType); ok {
 		fncs.nonDefault = true
-		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
+		fncs.marshal = func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 			marshaler, _ := reflect.TypeAssert[Marshaler](va.Addr())
-			val, err := marshaler.MarshalJSON()
+			val, err := marshaler.MarshalFRED()
 			if err != nil {
-				err = wrapErrUnsupported(err, "MarshalJSON method")
+				err = wrapErrUnsupported(err, "MarshalFRED method")
 
 				err = newMarshalErrorBefore(enc, t, err)
 				return collapseSemanticErrors(err)
@@ -226,15 +226,15 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		}
 	}
 
-	if _, ok := implements(t, jsonMarshalerToType); ok {
+	if _, ok := implements(t, marshalerToType); ok {
 		fncs.nonDefault = true
 		prevMarshal := fncs.marshal
-		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
+		fncs.marshal = func(enc *fredtext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 			xe := export.Encoder(enc)
 			prevDepth, prevLength := xe.Tokens.DepthLength()
 			xe.Flags.Set(jsonflags.WithinArshalCall | 1)
 			marshaler, _ := reflect.TypeAssert[MarshalerTo](va.Addr())
-			err := marshaler.MarshalJSONTo(enc)
+			err := marshaler.MarshalFREDTo(enc)
 			xe.Flags.Set(jsonflags.WithinArshalCall | 0)
 			currDepth, currLength := xe.Tokens.DepthLength()
 			if (prevDepth != currDepth || prevLength+1 != currLength) && err == nil {
@@ -259,7 +259,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 
 	if _, ok := implements(t, textUnmarshalerType); ok {
 		fncs.nonDefault = true
-		fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
+		fncs.unmarshal = func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			xd := export.Decoder(dec)
 			var flags jsonwire.ValueFlags
 			val, err := xd.ReadValue(&flags)
@@ -287,16 +287,16 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		}
 	}
 
-	if _, ok := implements(t, jsonUnmarshalerType); ok {
+	if _, ok := implements(t, unmarshalerType); ok {
 		fncs.nonDefault = true
-		fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
+		fncs.unmarshal = func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			val, err := dec.ReadValue()
 			if err != nil {
 				return err // must be a syntactic or I/O error
 			}
 			unmarshaler, _ := reflect.TypeAssert[Unmarshaler](va.Addr())
-			if err := unmarshaler.UnmarshalJSON(val); err != nil {
-				err = wrapErrUnsupported(err, "UnmarshalJSON method")
+			if err := unmarshaler.UnmarshalFRED(val); err != nil {
+				err = wrapErrUnsupported(err, "UnmarshalFRED method")
 
 				err = newUnmarshalErrorAfter(dec, t, err)
 				return collapseSemanticErrors(err)
@@ -305,10 +305,10 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		}
 	}
 
-	if _, ok := implements(t, jsonUnmarshalerFromType); ok {
+	if _, ok := implements(t, unmarshalerFromType); ok {
 		fncs.nonDefault = true
 		prevUnmarshal := fncs.unmarshal
-		fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
+		fncs.unmarshal = func(dec *fredtext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			xd := export.Decoder(dec)
 			prevDepth, prevLength := xd.Tokens.DepthLength()
 			if prevDepth == 1 && xd.AtEOF() {
@@ -316,7 +316,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			}
 			xd.Flags.Set(jsonflags.WithinArshalCall | 1)
 			unmarshaler, _ := reflect.TypeAssert[UnmarshalerFrom](va.Addr())
-			err := unmarshaler.UnmarshalJSONFrom(dec)
+			err := unmarshaler.UnmarshalFREDFrom(dec)
 			xd.Flags.Set(jsonflags.WithinArshalCall | 0)
 			currDepth, currLength := xd.Tokens.DepthLength()
 			if (prevDepth != currDepth || prevLength+1 != currLength) && err == nil {

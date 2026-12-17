@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json_test
+package fred_test
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ import (
 	stdtext "encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 
-	json "github.com/fred-format/fred/fred-go"
+	"github.com/fred-format/fred/fred-go"
 	"github.com/fred-format/fred/fred-go/fredtext"
 	"github.com/fred-format/fred/fred-go/internal/jsontest"
 )
@@ -95,14 +95,14 @@ var jsonFuncs = func() (funcs struct {
 		}
 		funcs.tokens = func(t testing.TB, data []byte) any { return stdDecodeTokens(t, data) }
 	case "fred":
-		funcs.marshal = func(v any) ([]byte, error) { return json.Marshal(v) }
-		funcs.unmarshal = func(b []byte, v any) error { return json.Unmarshal(b, v) }
+		funcs.marshal = func(v any) ([]byte, error) { return fred.Marshal(v) }
+		funcs.unmarshal = func(b []byte, v any) error { return fred.Unmarshal(b, v) }
 		funcs.encodeValue = func(w io.Writer, b []byte) error {
-			return jsontext.NewEncoder(w).WriteValue(b)
+			return fredtext.NewEncoder(w).WriteValue(b)
 		}
 		funcs.encodeTokens = func(w io.Writer, toks any) error {
-			e := jsontext.NewEncoder(w)
-			for _, tok := range toks.([]jsontext.Token) {
+			e := fredtext.NewEncoder(w)
+			for _, tok := range toks.([]fredtext.Token) {
 				if err := e.WriteToken(tok); err != nil {
 					return err
 				}
@@ -110,11 +110,11 @@ var jsonFuncs = func() (funcs struct {
 			return nil
 		}
 		funcs.decodeValue = func(r io.Reader) error {
-			_, err := jsontext.NewDecoder(r).ReadValue()
+			_, err := fredtext.NewDecoder(r).ReadValue()
 			return err
 		}
 		funcs.decodeTokens = func(r io.Reader) error {
-			d := jsontext.NewDecoder(r)
+			d := fredtext.NewDecoder(r)
 			for {
 				if _, err := d.ReadToken(); err != nil {
 					return ignoreEOF(err)
@@ -307,25 +307,25 @@ func (*textArshaler) UnmarshalText(b []byte) error {
 
 type jsonArshalerV1 struct{ _ [4]int }
 
-func (jsonArshalerV1) MarshalJSON() ([]byte, error) {
+func (jsonArshalerV1) MarshalFRED() ([]byte, error) {
 	return []byte(`"method"`), nil
 }
-func (*jsonArshalerV1) UnmarshalJSON(b []byte) error {
+func (*jsonArshalerV1) UnmarshalFRED(b []byte) error {
 	if string(b) != `"method"` {
-		return fmt.Errorf("UnmarshalJSON: got %q, want %q", b, `"method"`)
+		return fmt.Errorf("UnmarshalFRED: got %q, want %q", b, `"method"`)
 	}
 	return nil
 }
 
 type jsonArshalerV2 struct{ _ [4]int }
 
-func (jsonArshalerV2) MarshalJSONTo(enc *jsontext.Encoder) error {
-	return enc.WriteToken(jsontext.String("method"))
+func (jsonArshalerV2) MarshalFREDTo(enc *fredtext.Encoder) error {
+	return enc.WriteToken(fredtext.String("method"))
 }
-func (*jsonArshalerV2) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+func (*jsonArshalerV2) UnmarshalFREDFrom(dec *fredtext.Decoder) error {
 	b, err := dec.ReadValue()
 	if string(b) != `"method"` {
-		return fmt.Errorf("UnmarshalJSONFrom: got %q, want %q", b, `"method"`)
+		return fmt.Errorf("UnmarshalFREDFrom: got %q, want %q", b, `"method"`)
 	}
 	return err
 }
@@ -450,7 +450,7 @@ func runAllTestdata(tb testing.TB) {
 
 func mustUnmarshalValue(t testing.TB, data []byte, newValue func() any) (value any) {
 	value = newValue()
-	if err := json.Unmarshal(data, value); err != nil {
+	if err := fred.Unmarshal(data, value); err != nil {
 		t.Fatalf("Unmarshal error: %v", err)
 	}
 	return value
@@ -469,9 +469,9 @@ func runArshal(t testing.TB, arshalName string, newValue func() any, data []byte
 	}
 }
 
-func mustDecodeTokens(t testing.TB, data []byte) []jsontext.Token {
-	var tokens []jsontext.Token
-	dec := jsontext.NewDecoder(bytes.NewReader(data))
+func mustDecodeTokens(t testing.TB, data []byte) []fredtext.Token {
+	var tokens []fredtext.Token
+	dec := fredtext.NewDecoder(bytes.NewReader(data))
 	for {
 		tok, err := dec.ReadToken()
 		if err != nil {
@@ -481,14 +481,14 @@ func mustDecodeTokens(t testing.TB, data []byte) []jsontext.Token {
 			t.Fatalf("Decoder.ReadToken error: %v", err)
 		}
 
-		// Prefer exact representation for JSON strings and numbers
+		// Prefer exact representation for FRED strings and numbers
 		// since this more closely matches common use cases.
 		switch tok.Kind() {
 		case '"':
-			tokens = append(tokens, jsontext.String(tok.String()))
+			tokens = append(tokens, fredtext.String(tok.String()))
 		case '0':
 			f, _ := tok.Float()
-			tokens = append(tokens, jsontext.Float(f))
+			tokens = append(tokens, fredtext.Float(f))
 		default:
 			tokens = append(tokens, tok.Clone())
 		}
@@ -508,7 +508,7 @@ func stdDecodeTokens(t testing.TB, data []byte) []stdtext.Token {
 			t.Fatalf("Decoder.ReadToken error: %v", err)
 		}
 
-		// Prefer exact representation for JSON strings and numbers
+		// Prefer exact representation for FRED strings and numbers
 		// since this more closely matches common use cases.
 		switch tok.Kind() {
 		case '"':
@@ -643,19 +643,19 @@ func runValue(tb testing.TB) {
 	}
 
 	runTestOrBench(tb, "IsValid", len64(data), func(tb testing.TB) {
-		jsontext.Value(data).IsValid()
+		fredtext.Value(data).IsValid()
 	})
 
 	methods := []struct {
 		name   string
-		format func(*jsontext.Value, ...jsontext.Options) error
+		format func(*fredtext.Value, ...fredtext.Options) error
 	}{
-		{"Compact", (*jsontext.Value).Compact},
-		{"Indent", (*jsontext.Value).Indent},
-		{"Canonicalize", (*jsontext.Value).Canonicalize},
+		{"Compact", (*fredtext.Value).Compact},
+		{"Indent", (*fredtext.Value).Indent},
+		{"Canonicalize", (*fredtext.Value).Canonicalize},
 	}
 
-	var v jsontext.Value
+	var v fredtext.Value
 	for _, method := range methods {
 		runTestOrBench(tb, method.name, len64(data), func(tb testing.TB) {
 			v = append(v[:0], data...) // reset with original input

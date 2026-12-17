@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"cmp"
@@ -99,13 +99,13 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 
 		t := qe.typ
 		embeddedFallbackIndex := -1        // index of last embedded fallback field in current struct
-		namesIndex := make(map[string]int) // index of each field with a given JSON object name in current struct
-		var hasAnyJSONTag bool             // whether any Go struct field has a `json` tag
-		var hasAnyJSONField bool           // whether any JSON serializable fields exist in current struct
+		namesIndex := make(map[string]int) // index of each field with a given FRED object name in current struct
+		var hasAnyTag bool                 // whether any Go struct field has a `fred` or `json` tag
+		var hasAnyField bool               // whether any FRED serializable fields exist in current struct
 		for i := range t.NumField() {
 			sf := t.Field(i)
-			_, hasTag := sf.Tag.Lookup("json")
-			hasAnyJSONTag = hasAnyJSONTag || hasTag
+			_, _, hasTag := lookupTag(sf)
+			hasAnyTag = hasAnyTag || hasTag
 			options, ignored, err := parseFieldOptions(sf)
 			if err != nil {
 				serr = cmp.Or(serr, &SemanticError{GoType: t, Err: err})
@@ -113,7 +113,7 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 			if ignored {
 				continue
 			}
-			hasAnyJSONField = true
+			hasAnyField = true
 			f := structField{
 				// Allocate a new slice (len=N+1) to hold both
 				// the parent index (len=N) and the current index (len=1).
@@ -124,7 +124,7 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 			}
 			if sf.Anonymous && !f.hasName {
 				if indirectType(f.typ).Kind() != reflect.Struct {
-					serr = orErrorf(serr, t, "embedded Go struct field %s of non-struct type must be explicitly given a JSON name", sf.Name)
+					serr = orErrorf(serr, t, "embedded Go struct field %s of non-struct type must be explicitly given a FRED name", sf.Name)
 				} else {
 					f.embed = true // implied by use of Go embedding without an explicit name
 				}
@@ -133,7 +133,7 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 			var handleEmbed, handleField func()
 			handleEmbed = func() {
 				// Handle an embedded field that serializes to/from
-				// zero or more JSON object members.
+				// zero or more FRED object members.
 
 				if f.fieldOptions != (fieldOptions{name: f.name, quotedName: f.quotedName, embed: true}) {
 					serr = orErrorf(serr, t, "Go struct field %s cannot have any options other than `embed` specified", sf.Name)
@@ -147,12 +147,12 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 				// Reject any types with custom serialization otherwise
 				// it becomes impossible to know what sub-fields to embed.
 				tf := indirectType(f.typ)
-				if implementsAny(tf, allMethodTypes...) && tf != jsontextValueType {
+				if implementsAny(tf, allMethodTypes...) && tf != fredtextValueType {
 					serr = orErrorf(serr, t, "embedded Go struct field %s of type %s must not implement marshal or unmarshal methods", sf.Name, tf)
 				}
 
 				// Handle an embedded field that serializes to/from
-				// a finite number of JSON object members backed by a Go struct.
+				// a finite number of FRED object members backed by a Go struct.
 				if tf.Kind() == reflect.Struct {
 					if qe.visitChildren {
 						queue = append(queue, queueEntry{tf, f.index, !seen[tf]})
@@ -165,9 +165,9 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 				}
 
 				// Handle an embedded field that serializes to/from any number of
-				// JSON object members back by a Go map or jsontext.Value.
+				// FRED object members back by a Go map or fredtext.Value.
 				switch {
-				case tf == jsontextValueType:
+				case tf == fredtextValueType:
 					f.fncs = nil // specially handled in arshal_embedded.go
 				case tf.Kind() == reflect.Map && tf.Key().Kind() == reflect.String:
 					if implementsAny(tf.Key(), allMethodTypes...) {
@@ -177,14 +177,14 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 					}
 					f.fncs = lookupArshaler(tf.Elem())
 				default:
-					serr = orErrorf(serr, t, "embedded Go struct field %s of type %s must be a Go struct, Go map of string key, or jsontext.Value", sf.Name, tf)
+					serr = orErrorf(serr, t, "embedded Go struct field %s of type %s must be a Go struct, Go map of string key, or fredtext.Value", sf.Name, tf)
 					handleField()
 					return // invalid embedded field; treat as regular field
 				}
 
 				// Reject multiple embedded fallback fields within the same struct.
 				if embeddedFallbackIndex >= 0 {
-					serr = orErrorf(serr, t, "embedded Go struct fields %s and %s cannot both be a Go map or jsontext.Value", t.Field(embeddedFallbackIndex).Name, sf.Name)
+					serr = orErrorf(serr, t, "embedded Go struct fields %s and %s cannot both be a Go map or fredtext.Value", t.Field(embeddedFallbackIndex).Name, sf.Name)
 					// Still append f to embeddedFallbacks as there is still a
 					// check for a dominant embedded fallback before returning.
 				}
@@ -194,7 +194,7 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 			}
 			handleField = func() {
 				// Handle normal Go struct field that serializes to/from
-				// a single JSON object member.
+				// a single FRED object member.
 
 				// Unexported fields cannot be serialized except for
 				// embedded fields of a struct type,
@@ -234,7 +234,7 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 				}
 
 				// Provide a function that can determine whether the value would
-				// serialize as an empty JSON value.
+				// serialize as an empty FRED value.
 				switch sf.Type.Kind() {
 				case reflect.String, reflect.Map, reflect.Array, reflect.Slice:
 					f.isEmpty = func(va addressableValue) bool { return va.Len() == 0 }
@@ -244,7 +244,7 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 
 				// Reject multiple fields with same name within the same struct.
 				if j, ok := namesIndex[f.name]; ok {
-					serr = orErrorf(serr, t, "Go struct fields %s and %s conflict over JSON object name %q", t.Field(j).Name, sf.Name, f.name)
+					serr = orErrorf(serr, t, "Go struct fields %s and %s conflict over FRED object name %q", t.Field(j).Name, sf.Name, f.name)
 					// Still append f to allFields as there is still a
 					// check for a dominant field before returning.
 				}
@@ -265,27 +265,27 @@ func makeStructFields(root reflect.Type) (fs structFields, serr *SemanticError) 
 			}
 		}
 
-		// NOTE: New users to the json package are occasionally surprised that
+		// NOTE: New users to the json packages are occasionally surprised that
 		// unexported fields are ignored. This occurs by necessity due to our
 		// inability to directly introspect such fields with Go reflection
 		// without the use of unsafe.
 		//
 		// To reduce friction here, refuse to serialize any Go struct that
-		// has no JSON serializable fields, has at least one Go struct field,
-		// and does not have any `json` tags present. For example,
+		// has no FRED serializable fields, has at least one Go struct field,
+		// and does not have any `fred` or `json` tags present. For example,
 		// errors returned by errors.New would fail to serialize.
 		isEmptyStruct := t.NumField() == 0
-		if !isEmptyStruct && !hasAnyJSONTag && !hasAnyJSONField {
+		if !isEmptyStruct && !hasAnyTag && !hasAnyField {
 			serr = cmp.Or(serr, &SemanticError{GoType: t, Err: errNoExportedFields})
 		}
 	}
 
 	// Sort the fields by exact name (breaking ties by depth and
-	// then by presence of an explicitly provided JSON name).
+	// then by presence of an explicitly provided FRED name).
 	// Select the dominant field from each set of fields with the same name.
 	// If multiple fields have the same name, then the dominant field
 	// is the one that exists alone at the shallowest depth,
-	// or the one that is uniquely tagged with a JSON name.
+	// or the one that is uniquely tagged with a FRED name.
 	// Otherwise, no dominant field exists for the set.
 	flattened := allFields[:0]
 	slices.SortStableFunc(allFields, func(x, y structField) int {
@@ -394,11 +394,21 @@ type fieldOptions struct {
 	format         string
 }
 
-// parseFieldOptions parses the `json` tag in a Go struct field as
+// lookupTag returns the `fred` tag of a field, or else its `json` tag.
+// Both have the same syntax, so types written for JSON work unchanged.
+func lookupTag(sf reflect.StructField) (key, tag string, ok bool) {
+	if tag, ok := sf.Tag.Lookup("fred"); ok {
+		return "fred", tag, true
+	}
+	tag, ok = sf.Tag.Lookup("json")
+	return "json", tag, ok
+}
+
+// parseFieldOptions parses the tag of a Go struct field as
 // a structured set of options configuring parameters such as
-// the JSON member name and other features.
+// the FRED member name and other features.
 func parseFieldOptions(sf reflect.StructField) (out fieldOptions, ignored bool, err error) {
-	tag, hasTag := sf.Tag.Lookup("json")
+	key, tag, hasTag := lookupTag(sf)
 
 	// Check whether this field is explicitly ignored.
 	if tag == "-" {
@@ -409,7 +419,7 @@ func parseFieldOptions(sf reflect.StructField) (out fieldOptions, ignored bool, 
 	// which Go reflection cannot mutate for the sake of serialization.
 	//
 	// An embedded field of an unexported type is still capable of
-	// forwarding exported fields, which may be JSON serialized.
+	// forwarding exported fields, which may be FRED serialized.
 	// This technically operates on the edge of what is permissible by
 	// the Go language, but the most recent decision is to permit this.
 	//
@@ -417,12 +427,12 @@ func parseFieldOptions(sf reflect.StructField) (out fieldOptions, ignored bool, 
 	if !sf.IsExported() && !sf.Anonymous {
 		// Tag options specified on an unexported field suggests user error.
 		if hasTag {
-			err = cmp.Or(err, fmt.Errorf("unexported Go struct field %s cannot have non-ignored `json:%q` tag", sf.Name, tag))
+			err = cmp.Or(err, fmt.Errorf("unexported Go struct field %s cannot have non-ignored `%s:%q` tag", sf.Name, key, tag))
 		}
 		return fieldOptions{}, true, err
 	}
 
-	// Determine the JSON member name for this Go field.
+	// Determine the FRED member name for this Go field.
 	out.name = sf.Name // always starts with an uppercase character
 	if len(tag) > 0 && !strings.HasPrefix(tag, ",") {
 		// For better compatibility with v1, accept almost any unescaped name.
@@ -438,11 +448,11 @@ func parseFieldOptions(sf reflect.StructField) (out fieldOptions, ignored bool, 
 		if !strings.HasPrefix(tag[n:], ",") && len(name) != len(tag) {
 			name, n, err2 = consumeTagOption(tag, false)
 			if err2 != nil {
-				err = cmp.Or(err, fmt.Errorf("Go struct field %s has malformed `json` tag: %v", sf.Name, err2))
+				err = cmp.Or(err, fmt.Errorf("Go struct field %s has malformed `%s` tag: %v", sf.Name, key, err2))
 			}
 		}
 		if !utf8.ValidString(name) {
-			err = cmp.Or(err, fmt.Errorf("Go struct field %s has JSON object name %q with invalid UTF-8", sf.Name, name))
+			err = cmp.Or(err, fmt.Errorf("Go struct field %s has FRED object name %q with invalid UTF-8", sf.Name, name))
 			name = string([]rune(name)) // replace invalid UTF-8 with utf8.RuneError
 		}
 		if err2 == nil {
@@ -461,11 +471,11 @@ func parseFieldOptions(sf reflect.StructField) (out fieldOptions, ignored bool, 
 	for len(tag) > 0 {
 		// Consume comma delimiter.
 		if tag[0] != ',' {
-			err = cmp.Or(err, fmt.Errorf("Go struct field %s has malformed `json` tag: invalid character %q before next option (expecting ',')", sf.Name, tag[0]))
+			err = cmp.Or(err, fmt.Errorf("Go struct field %s has malformed `%s` tag: invalid character %q before next option (expecting ',')", sf.Name, key, tag[0]))
 		} else {
 			tag = tag[len(","):]
 			if len(tag) == 0 {
-				err = cmp.Or(err, fmt.Errorf("Go struct field %s has malformed `json` tag: invalid trailing ',' character", sf.Name))
+				err = cmp.Or(err, fmt.Errorf("Go struct field %s has malformed `%s` tag: invalid trailing ',' character", sf.Name, key))
 				break
 			}
 		}
@@ -473,7 +483,7 @@ func parseFieldOptions(sf reflect.StructField) (out fieldOptions, ignored bool, 
 		// Consume and process the tag option.
 		opt, n, err2 := consumeTagOption(tag, false)
 		if err2 != nil {
-			err = cmp.Or(err, fmt.Errorf("Go struct field %s has malformed `json` tag: %v", sf.Name, err2))
+			err = cmp.Or(err, fmt.Errorf("Go struct field %s has malformed `%s` tag: %v", sf.Name, key, err2))
 		}
 		rawOpt := tag[:n]
 		tag = tag[n:]

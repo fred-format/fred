@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"bytes"
@@ -148,7 +148,7 @@ func FuzzValueFormat(f *testing.F) {
 		return errVal == nil && errEOF == io.EOF
 	}
 
-	// stripWhitespace removes all JSON whitespace characters from the input.
+	// stripWhitespace removes all FRED whitespace characters from the input.
 	stripWhitespace := func(in []byte) (out []byte) {
 		out = make([]byte, 0, len(in))
 		for _, c := range in {

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"bytes"
@@ -14,12 +14,12 @@ import (
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-// Encoder is a streaming encoder to raw JSON tokens and values.
-// It is used to write a stream of top-level JSON values,
+// Encoder is a streaming encoder to raw FRED tokens and values.
+// It is used to write a stream of top-level FRED values,
 // each terminated with a newline character.
 //
 // [Encoder.WriteToken] and [Encoder.WriteValue] calls may be interleaved.
-// For example, the following JSON value:
+// For example, the following FRED value:
 //
 //	{"name":"value","array":[null,false,true,3.14159],"object":{"k":"v"}}
 //
@@ -48,13 +48,13 @@ type Encoder struct {
 }
 
 // encoderState is the low-level state of Encoder.
-// It has exported fields and methods for use by the "json" package.
+// It has exported fields and methods for use by the "fred" package.
 type encoderState struct {
 	state
 	encodeBuffer
 	jsonopts.Struct
 
-	SeenPointers map[any]struct{} // only used when marshaling; identical to json.seenPointers
+	SeenPointers map[any]struct{} // only used when marshaling; identical to fred.seenPointers
 }
 
 // encodeBuffer is a buffer split into 2 segments:
@@ -94,16 +94,16 @@ func NewEncoder(w io.Writer, opts ...Options) *Encoder {
 
 // Reset resets an encoder such that it is writing afresh to w and
 // configured with the provided options. Reset must not be called on
-// an Encoder passed to the [encoding/json/v2.MarshalerTo.MarshalJSONTo] method
-// or the [encoding/json/v2.MarshalToFunc] function.
+// an Encoder passed to the [github.com/fred-format/fred/fred-go.MarshalerTo.MarshalFREDTo] method
+// or the [github.com/fred-format/fred/fred-go.MarshalToFunc] function.
 func (e *Encoder) Reset(w io.Writer, opts ...Options) {
 	switch {
 	case e == nil:
-		panic("jsontext: invalid nil Encoder")
+		panic("fredtext: invalid nil Encoder")
 	case w == nil:
-		panic("jsontext: invalid nil io.Writer")
+		panic("fredtext: invalid nil io.Writer")
 	case e.s.Flags.Get(jsonflags.WithinArshalCall):
-		panic("jsontext: cannot reset Encoder passed to json.MarshalerTo")
+		panic("fredtext: cannot reset Encoder passed to fred.MarshalerTo")
 	}
 	// Reuse the buffer if it does not alias a previous [bytes.Buffer].
 	b := e.s.Buf[:0]
@@ -129,11 +129,11 @@ func (e *encoderState) reset(b []byte, w io.Writer, opts ...Options) {
 
 // Options returns the options used to construct the encoder and
 // may additionally contain semantic options passed to a
-// [encoding/json/v2.MarshalEncode] call.
+// [github.com/fred-format/fred/fred-go.MarshalEncode] call.
 //
 // If operating within
-// a [encoding/json/v2.MarshalerTo.MarshalJSONTo] method call or
-// a [encoding/json/v2.MarshalToFunc] function call,
+// a [github.com/fred-format/fred/fred-go.MarshalerTo.MarshalFREDTo] method call or
+// a [github.com/fred-format/fred/fred-go.MarshalToFunc] function call,
 // then the returned options are only valid within the call.
 func (e *Encoder) Options() Options {
 	return &e.s.Struct
@@ -331,7 +331,7 @@ func (e *encoderState) UnwriteOnlyObjectMemberName() string {
 
 // WriteToken writes the next token and advances the internal write offset.
 //
-// The provided token kind must be consistent with the JSON grammar.
+// The provided token kind must be consistent with the FRED grammar.
 // For example, it is an error to provide a number when the encoder
 // is expecting an object name (which is always a string), or
 // to provide an end object delimiter when the encoder is finishing an array.
@@ -433,11 +433,11 @@ func (e *encoderState) WriteToken(t Token) error {
 // Specify safeASCII if the string output is guaranteed to be ASCII
 // without any characters (including '<', '>', and '&') that need escaping,
 // otherwise this will validate whether the string needs escaping.
-// The appended bytes for a JSON number must be valid.
+// The appended bytes for a FRED number must be valid.
 //
 // This is a specialized implementation of Encoder.WriteValue
 // that allows appending directly into the buffer.
-// It is only called from marshal logic in the "json" package.
+// It is only called from marshal logic in the "fred" package.
 func (e *encoderState) AppendRaw(k Kind, safeASCII bool, appendFn func([]byte) ([]byte, error)) error {
 	b := e.Buf // use local variable to avoid mutating e in case of error
 
@@ -514,7 +514,7 @@ func (e *encoderState) AppendRaw(k Kind, safeASCII bool, appendFn func([]byte) (
 // If [AllowInvalidUTF8] is specified, then any invalid UTF-8 is mangled
 // as the Unicode replacement character, U+FFFD.
 //
-// The provided value kind must be consistent with the JSON grammar
+// The provided value kind must be consistent with the FRED grammar
 // (see examples on [Encoder.WriteToken]). If the provided value is invalid,
 // then WriteValue reports a [SyntacticError] and the internal state remains unchanged.
 // The offset reported in [SyntacticError] will be the [Encoder.OutputOffset]
@@ -604,10 +604,10 @@ func (e *encoderState) WriteValue(v Value) error {
 }
 
 // CountNextDelimWhitespace counts the number of bytes of delimiter and
-// whitespace bytes assuming the upcoming token is a JSON value.
+// whitespace bytes assuming the upcoming token is a FRED value.
 // This method is used for error reporting at the semantic layer.
 func (e *encoderState) CountNextDelimWhitespace() (n int) {
-	const next = Kind('"') // arbitrary kind as next JSON value
+	const next = Kind('"') // arbitrary kind as next FRED value
 	delim := e.Tokens.needDelim(next)
 	if delim > 0 {
 		n += len(",") | len(":")
@@ -660,7 +660,7 @@ func (e *encoderState) AppendIndent(b []byte, n int) []byte {
 	return b
 }
 
-// reformatValue parses a JSON value from the start of src and
+// reformatValue parses a FRED value from the start of src and
 // appends it to the end of dst, reformatting whitespace and strings as needed.
 // It returns the extended dst buffer and the number of consumed input bytes.
 func (e *encoderState) reformatValue(dst []byte, src Value, depth int) ([]byte, int, error) {
@@ -708,7 +708,7 @@ func (e *encoderState) reformatValue(dst []byte, src Value, depth int) ([]byte, 
 	}
 }
 
-// reformatObject parses a JSON object from the start of src and
+// reformatObject parses a FRED object from the start of src and
 // appends it to the end of dst, reformatting whitespace and strings as needed.
 // It returns the extended dst buffer and the number of consumed input bytes.
 func (e *encoderState) reformatObject(dst []byte, src Value, depth int) ([]byte, int, error) {
@@ -819,7 +819,7 @@ func (e *encoderState) reformatObject(dst []byte, src Value, depth int) ([]byte,
 	}
 }
 
-// reformatArray parses a JSON array from the start of src and
+// reformatArray parses a FRED array from the start of src and
 // appends it to the end of dst, reformatting whitespace and strings as needed.
 // It returns the extended dst buffer and the number of consumed input bytes.
 func (e *encoderState) reformatArray(dst []byte, src Value, depth int) ([]byte, int, error) {
@@ -911,7 +911,7 @@ func (e *Encoder) OutputOffset() int64 {
 //	b = append(b, '"')
 //	... := e.WriteValue(b)
 //
-// Note that WriteValue expects a valid JSON value. Constructing a value in a
+// Note that WriteValue expects a valid FRED value. Constructing a value in a
 // raw []byte requires more care than using constructor functions like
 // [String], which always return valid [Token]s or [Value]s.
 func (e *Encoder) AvailableBuffer() []byte {
@@ -928,8 +928,8 @@ func (e *Encoder) AvailableBuffer() []byte {
 	return e.s.availBuffer
 }
 
-// StackDepth returns the depth of the state machine for written JSON data.
-// Each level on the stack represents a nested JSON object or array.
+// StackDepth returns the depth of the state machine for written FRED data.
+// Each level on the stack represents a nested FRED object or array.
 // It is incremented whenever a [BeginObject] or [BeginArray] token is encountered
 // and decremented whenever an [EndObject] or [EndArray] token is encountered.
 //
@@ -940,7 +940,7 @@ func (e *Encoder) AvailableBuffer() []byte {
 // StackDepth returns 1 inside a top-level object or array,
 // 2 inside a nested object or array, and so on.
 //
-// For example, consider encoding the following JSON:
+// For example, consider encoding the following FRED:
 //
 //	{"a": [1, 2], "b": {"c": 3}}
 //
@@ -961,13 +961,13 @@ func (e *Encoder) StackDepth() int {
 // For each level, it reports the kind:
 //
 //   - [KindInvalid] for a level of zero,
-//   - [KindBeginObject] for a level representing a JSON object, and
-//   - [KindBeginArray] for a level representing a JSON array.
+//   - [KindBeginObject] for a level representing a FRED object, and
+//   - [KindBeginArray] for a level representing a FRED array.
 //
-// It also reports the length of that JSON object or array encoded so far.
-// Each name and value in a JSON object is counted separately,
+// It also reports the length of that FRED object or array encoded so far.
+// Each name and value in a FRED object is counted separately,
 // so the effective number of members is half the length.
-// A complete JSON object must have an even length.
+// A complete FRED object must have an even length.
 func (e *Encoder) StackIndex(i int) (Kind, int64) {
 	// NOTE: Keep in sync with Decoder.StackIndex.
 	switch s := e.s.Tokens.index(i); {

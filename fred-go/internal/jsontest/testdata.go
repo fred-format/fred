@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Package jsontest contains functionality to assist in testing JSON.
+// Package jsontest contains functionality to assist in testing FRED.
 package jsontest
 
 import (
@@ -45,7 +45,7 @@ func mustGet[T any](v T, err error) T {
 	return v
 }
 
-// Data is a list of JSON testdata.
+// Data is a list of FRED testdata.
 var Data = func() (entries []Entry) {
 	fis := mustGet(fs.ReadDir(testdataFS, "_embed"))
 	slices.SortFunc(fis, func(x, y fs.DirEntry) int { return strings.Compare(x.Name(), y.Name()) })
@@ -592,19 +592,19 @@ type (
 	}
 )
 
-// rawValue is the raw encoded JSON value.
+// rawValue is the raw encoded FRED value.
 type rawValue []byte
 
-func (v rawValue) MarshalJSON() ([]byte, error) {
+func (v rawValue) MarshalFRED() ([]byte, error) {
 	if v == nil {
 		return []byte("null"), nil
 	}
 	return v, nil
 }
 
-func (v *rawValue) UnmarshalJSON(b []byte) error {
+func (v *rawValue) UnmarshalFRED(b []byte) error {
 	if v == nil {
-		return errors.New("jsontest.rawValue: UnmarshalJSON on nil pointer")
+		return errors.New("jsontest.rawValue: UnmarshalFRED on nil pointer")
 	}
 	*v = append((*v)[:0], b...)
 	return nil

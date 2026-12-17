@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"bytes"
@@ -30,16 +30,16 @@ import (
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-func newNonStringNameError(offset int64, pointer jsontext.Pointer) error {
-	return &jsontext.SyntacticError{ByteOffset: offset, JSONPointer: pointer, Err: jsontext.ErrNonStringName}
+func newNonStringNameError(offset int64, pointer fredtext.Pointer) error {
+	return &fredtext.SyntacticError{ByteOffset: offset, JSONPointer: pointer, Err: fredtext.ErrNonStringName}
 }
 
-func newInvalidCharacterError(prefix, where string, offset int64, pointer jsontext.Pointer) error {
-	return &jsontext.SyntacticError{ByteOffset: offset, JSONPointer: pointer, Err: jsonwire.NewInvalidCharacterError(prefix, where)}
+func newInvalidCharacterError(prefix, where string, offset int64, pointer fredtext.Pointer) error {
+	return &fredtext.SyntacticError{ByteOffset: offset, JSONPointer: pointer, Err: jsonwire.NewInvalidCharacterError(prefix, where)}
 }
 
-func newInvalidUTF8Error(offset int64, pointer jsontext.Pointer) error {
-	return &jsontext.SyntacticError{ByteOffset: offset, JSONPointer: pointer, Err: jsonwire.ErrInvalidUTF8}
+func newInvalidUTF8Error(offset int64, pointer fredtext.Pointer) error {
+	return &fredtext.SyntacticError{ByteOffset: offset, JSONPointer: pointer, Err: jsonwire.ErrInvalidUTF8}
 }
 
 func newParseTimeError(layout, value, layoutElem, valueElem, message string) error {
@@ -55,18 +55,18 @@ func EU(err error) *SemanticError {
 }
 
 func (e *SemanticError) withVal(val string) *SemanticError {
-	e.JSONValue = jsontext.Value(val)
+	e.FREDValue = fredtext.Value(val)
 	return e
 }
 
-func (e *SemanticError) withPos(prefix string, pointer jsontext.Pointer) *SemanticError {
+func (e *SemanticError) withPos(prefix string, pointer fredtext.Pointer) *SemanticError {
 	e.ByteOffset = int64(len(prefix))
 	e.JSONPointer = pointer
 	return e
 }
 
-func (e *SemanticError) withType(k jsontext.Kind, t reflect.Type) *SemanticError {
-	e.JSONKind = k
+func (e *SemanticError) withType(k fredtext.Kind, t reflect.Type) *SemanticError {
+	e.FREDKind = k
 	e.GoType = t
 	return e
 }
@@ -100,37 +100,37 @@ type (
 
 	structEmpty       struct{}
 	structConflicting struct {
-		A string `json:"conflict"`
-		B string `json:"conflict"`
+		A string `fred:"conflict"`
+		B string `fred:"conflict"`
 	}
 	structNoneExported struct {
 		unexported string
 	}
 	structUnexportedIgnored struct {
-		ignored string `json:"-"`
+		ignored string `fred:"-"`
 	}
 	structMalformedTag struct {
-		Malformed string `json:"\""`
+		Malformed string `fred:"\""`
 	}
 	structUnexportedTag struct {
-		unexported string `json:"name"`
+		unexported string `fred:"name"`
 	}
 	structExportedEmbedded struct {
 		NamedString
 	}
 	structExportedEmbeddedTag struct {
-		NamedString `json:"name"`
+		NamedString `fred:"name"`
 	}
 	structUnexportedEmbedded struct {
 		namedString
 	}
 	structUnexportedEmbeddedTag struct {
-		namedString `json:"name"`
+		namedString `fred:"name"`
 	}
 	structUnexportedEmbeddedMethodTag struct {
 		// netipAddr cannot be marshaled since the MarshalText method
 		// cannot be called on an unexported field.
-		netipAddr `json:"name"`
+		netipAddr `fred:"name"`
 
 		// Bogus MarshalText and AppendText methods are declared on
 		// structUnexportedEmbeddedMethodTag to prevent it from
@@ -150,18 +150,18 @@ type (
 		Addr netip.Addr
 	}
 	structIgnoredUnexportedEmbedded struct {
-		namedString `json:"-"`
+		namedString `fred:"-"`
 	}
 	structNoCase struct {
-		Aaa  string `json:",case:strict"`
+		Aaa  string `fred:",case:strict"`
 		AA_A string
-		AaA  string `json:",case:ignore"`
-		AAa  string `json:",case:ignore"`
+		AaA  string `fred:",case:ignore"`
+		AAa  string `fred:",case:ignore"`
 		AAA  string
 	}
 	structScalars struct {
 		unexported bool
-		Ignored    bool `json:"-"`
+		Ignored    bool `fred:"-"`
 
 		Bool   bool
 		String string
@@ -172,7 +172,7 @@ type (
 	}
 	structSlices struct {
 		unexported bool
-		Ignored    bool `json:"-"`
+		Ignored    bool `fred:"-"`
 
 		SliceBool   []bool
 		SliceString []string
@@ -183,7 +183,7 @@ type (
 	}
 	structMaps struct {
 		unexported bool
-		Ignored    bool `json:"-"`
+		Ignored    bool `fred:"-"`
 
 		MapBool   map[string]bool
 		MapString map[string]string
@@ -209,313 +209,313 @@ type (
 		Interface     any
 	}
 	structOmitZeroAll struct {
-		Bool          bool               `json:",omitzero"`
-		String        string             `json:",omitzero"`
-		Bytes         []byte             `json:",omitzero"`
-		Int           int64              `json:",omitzero"`
-		Uint          uint64             `json:",omitzero"`
-		Float         float64            `json:",omitzero"`
-		Map           map[string]string  `json:",omitzero"`
-		StructScalars structScalars      `json:",omitzero"`
-		StructMaps    structMaps         `json:",omitzero"`
-		StructSlices  structSlices       `json:",omitzero"`
-		Slice         []string           `json:",omitzero"`
-		Array         [1]string          `json:",omitzero"`
-		Pointer       *structOmitZeroAll `json:",omitzero"`
-		Interface     any                `json:",omitzero"`
+		Bool          bool               `fred:",omitzero"`
+		String        string             `fred:",omitzero"`
+		Bytes         []byte             `fred:",omitzero"`
+		Int           int64              `fred:",omitzero"`
+		Uint          uint64             `fred:",omitzero"`
+		Float         float64            `fred:",omitzero"`
+		Map           map[string]string  `fred:",omitzero"`
+		StructScalars structScalars      `fred:",omitzero"`
+		StructMaps    structMaps         `fred:",omitzero"`
+		StructSlices  structSlices       `fred:",omitzero"`
+		Slice         []string           `fred:",omitzero"`
+		Array         [1]string          `fred:",omitzero"`
+		Pointer       *structOmitZeroAll `fred:",omitzero"`
+		Interface     any                `fred:",omitzero"`
 	}
 	structOmitZeroMethodAll struct {
-		ValueAlwaysZero                 valueAlwaysZero     `json:",omitzero"`
-		ValueNeverZero                  valueNeverZero      `json:",omitzero"`
-		PointerAlwaysZero               pointerAlwaysZero   `json:",omitzero"`
-		PointerNeverZero                pointerNeverZero    `json:",omitzero"`
-		PointerValueAlwaysZero          *valueAlwaysZero    `json:",omitzero"`
-		PointerValueNeverZero           *valueNeverZero     `json:",omitzero"`
-		PointerPointerAlwaysZero        *pointerAlwaysZero  `json:",omitzero"`
-		PointerPointerNeverZero         *pointerNeverZero   `json:",omitzero"`
-		PointerPointerValueAlwaysZero   **valueAlwaysZero   `json:",omitzero"`
-		PointerPointerValueNeverZero    **valueNeverZero    `json:",omitzero"`
-		PointerPointerPointerAlwaysZero **pointerAlwaysZero `json:",omitzero"`
-		PointerPointerPointerNeverZero  **pointerNeverZero  `json:",omitzero"`
+		ValueAlwaysZero                 valueAlwaysZero     `fred:",omitzero"`
+		ValueNeverZero                  valueNeverZero      `fred:",omitzero"`
+		PointerAlwaysZero               pointerAlwaysZero   `fred:",omitzero"`
+		PointerNeverZero                pointerNeverZero    `fred:",omitzero"`
+		PointerValueAlwaysZero          *valueAlwaysZero    `fred:",omitzero"`
+		PointerValueNeverZero           *valueNeverZero     `fred:",omitzero"`
+		PointerPointerAlwaysZero        *pointerAlwaysZero  `fred:",omitzero"`
+		PointerPointerNeverZero         *pointerNeverZero   `fred:",omitzero"`
+		PointerPointerValueAlwaysZero   **valueAlwaysZero   `fred:",omitzero"`
+		PointerPointerValueNeverZero    **valueNeverZero    `fred:",omitzero"`
+		PointerPointerPointerAlwaysZero **pointerAlwaysZero `fred:",omitzero"`
+		PointerPointerPointerNeverZero  **pointerNeverZero  `fred:",omitzero"`
 	}
 	structOmitZeroMethodInterfaceAll struct {
-		ValueAlwaysZero          isZeroer `json:",omitzero"`
-		ValueNeverZero           isZeroer `json:",omitzero"`
-		PointerValueAlwaysZero   isZeroer `json:",omitzero"`
-		PointerValueNeverZero    isZeroer `json:",omitzero"`
-		PointerPointerAlwaysZero isZeroer `json:",omitzero"`
-		PointerPointerNeverZero  isZeroer `json:",omitzero"`
+		ValueAlwaysZero          isZeroer `fred:",omitzero"`
+		ValueNeverZero           isZeroer `fred:",omitzero"`
+		PointerValueAlwaysZero   isZeroer `fred:",omitzero"`
+		PointerValueNeverZero    isZeroer `fred:",omitzero"`
+		PointerPointerAlwaysZero isZeroer `fred:",omitzero"`
+		PointerPointerNeverZero  isZeroer `fred:",omitzero"`
 	}
 	structOmitEmptyAll struct {
-		Bool                  bool                    `json:",omitempty"`
-		PointerBool           *bool                   `json:",omitempty"`
-		String                string                  `json:",omitempty"`
-		StringEmpty           stringMarshalEmpty      `json:",omitempty"`
-		StringNonEmpty        stringMarshalNonEmpty   `json:",omitempty"`
-		PointerString         *string                 `json:",omitempty"`
-		PointerStringEmpty    *stringMarshalEmpty     `json:",omitempty"`
-		PointerStringNonEmpty *stringMarshalNonEmpty  `json:",omitempty"`
-		Bytes                 []byte                  `json:",omitempty"`
-		BytesEmpty            bytesMarshalEmpty       `json:",omitempty"`
-		BytesNonEmpty         bytesMarshalNonEmpty    `json:",omitempty"`
-		PointerBytes          *[]byte                 `json:",omitempty"`
-		PointerBytesEmpty     *bytesMarshalEmpty      `json:",omitempty"`
-		PointerBytesNonEmpty  *bytesMarshalNonEmpty   `json:",omitempty"`
-		Float                 float64                 `json:",omitempty"`
-		PointerFloat          *float64                `json:",omitempty"`
-		Map                   map[string]string       `json:",omitempty"`
-		MapEmpty              mapMarshalEmpty         `json:",omitempty"`
-		MapNonEmpty           mapMarshalNonEmpty      `json:",omitempty"`
-		PointerMap            *map[string]string      `json:",omitempty"`
-		PointerMapEmpty       *mapMarshalEmpty        `json:",omitempty"`
-		PointerMapNonEmpty    *mapMarshalNonEmpty     `json:",omitempty"`
-		Slice                 []string                `json:",omitempty"`
-		SliceEmpty            sliceMarshalEmpty       `json:",omitempty"`
-		SliceNonEmpty         sliceMarshalNonEmpty    `json:",omitempty"`
-		PointerSlice          *[]string               `json:",omitempty"`
-		PointerSliceEmpty     *sliceMarshalEmpty      `json:",omitempty"`
-		PointerSliceNonEmpty  *sliceMarshalNonEmpty   `json:",omitempty"`
-		Pointer               *structOmitZeroEmptyAll `json:",omitempty"`
-		Interface             any                     `json:",omitempty"`
+		Bool                  bool                    `fred:",omitempty"`
+		PointerBool           *bool                   `fred:",omitempty"`
+		String                string                  `fred:",omitempty"`
+		StringEmpty           stringMarshalEmpty      `fred:",omitempty"`
+		StringNonEmpty        stringMarshalNonEmpty   `fred:",omitempty"`
+		PointerString         *string                 `fred:",omitempty"`
+		PointerStringEmpty    *stringMarshalEmpty     `fred:",omitempty"`
+		PointerStringNonEmpty *stringMarshalNonEmpty  `fred:",omitempty"`
+		Bytes                 []byte                  `fred:",omitempty"`
+		BytesEmpty            bytesMarshalEmpty       `fred:",omitempty"`
+		BytesNonEmpty         bytesMarshalNonEmpty    `fred:",omitempty"`
+		PointerBytes          *[]byte                 `fred:",omitempty"`
+		PointerBytesEmpty     *bytesMarshalEmpty      `fred:",omitempty"`
+		PointerBytesNonEmpty  *bytesMarshalNonEmpty   `fred:",omitempty"`
+		Float                 float64                 `fred:",omitempty"`
+		PointerFloat          *float64                `fred:",omitempty"`
+		Map                   map[string]string       `fred:",omitempty"`
+		MapEmpty              mapMarshalEmpty         `fred:",omitempty"`
+		MapNonEmpty           mapMarshalNonEmpty      `fred:",omitempty"`
+		PointerMap            *map[string]string      `fred:",omitempty"`
+		PointerMapEmpty       *mapMarshalEmpty        `fred:",omitempty"`
+		PointerMapNonEmpty    *mapMarshalNonEmpty     `fred:",omitempty"`
+		Slice                 []string                `fred:",omitempty"`
+		SliceEmpty            sliceMarshalEmpty       `fred:",omitempty"`
+		SliceNonEmpty         sliceMarshalNonEmpty    `fred:",omitempty"`
+		PointerSlice          *[]string               `fred:",omitempty"`
+		PointerSliceEmpty     *sliceMarshalEmpty      `fred:",omitempty"`
+		PointerSliceNonEmpty  *sliceMarshalNonEmpty   `fred:",omitempty"`
+		Pointer               *structOmitZeroEmptyAll `fred:",omitempty"`
+		Interface             any                     `fred:",omitempty"`
 	}
 	structOmitZeroEmptyAll struct {
-		Bool      bool                    `json:",omitzero,omitempty"`
-		String    string                  `json:",omitzero,omitempty"`
-		Bytes     []byte                  `json:",omitzero,omitempty"`
-		Int       int64                   `json:",omitzero,omitempty"`
-		Uint      uint64                  `json:",omitzero,omitempty"`
-		Float     float64                 `json:",omitzero,omitempty"`
-		Map       map[string]string       `json:",omitzero,omitempty"`
-		Slice     []string                `json:",omitzero,omitempty"`
-		Array     [1]string               `json:",omitzero,omitempty"`
-		Pointer   *structOmitZeroEmptyAll `json:",omitzero,omitempty"`
-		Interface any                     `json:",omitzero,omitempty"`
+		Bool      bool                    `fred:",omitzero,omitempty"`
+		String    string                  `fred:",omitzero,omitempty"`
+		Bytes     []byte                  `fred:",omitzero,omitempty"`
+		Int       int64                   `fred:",omitzero,omitempty"`
+		Uint      uint64                  `fred:",omitzero,omitempty"`
+		Float     float64                 `fred:",omitzero,omitempty"`
+		Map       map[string]string       `fred:",omitzero,omitempty"`
+		Slice     []string                `fred:",omitzero,omitempty"`
+		Array     [1]string               `fred:",omitzero,omitempty"`
+		Pointer   *structOmitZeroEmptyAll `fred:",omitzero,omitempty"`
+		Interface any                     `fred:",omitzero,omitempty"`
 	}
 	structStringifiedLegacy struct {
-		Bool          bool     `json:",string"`
-		String        string   `json:",string"`
-		Int           int64    `json:",string"`
-		Uint          uint64   `json:",string"`
-		Float         float64  `json:",string"`
-		PointerBool   *bool    `json:",string"`
-		PointerString *string  `json:",string"`
-		PointerInt    *int64   `json:",string"`
-		PointerUint   *uint64  `json:",string"`
-		PointerFloat  *float64 `json:",string"`
+		Bool          bool     `fred:",string"`
+		String        string   `fred:",string"`
+		Int           int64    `fred:",string"`
+		Uint          uint64   `fred:",string"`
+		Float         float64  `fred:",string"`
+		PointerBool   *bool    `fred:",string"`
+		PointerString *string  `fred:",string"`
+		PointerInt    *int64   `fred:",string"`
+		PointerUint   *uint64  `fred:",string"`
+		PointerFloat  *float64 `fred:",string"`
 	}
 	structStringified struct {
-		Int          int64    `json:",string"`
-		Uint         uint64   `json:",string"`
-		Float        float64  `json:",string"`
-		PointerInt   *int64   `json:",string"`
-		PointerUint  *uint64  `json:",string"`
-		PointerFloat *float64 `json:",string"`
+		Int          int64    `fred:",string"`
+		Uint         uint64   `fred:",string"`
+		Float        float64  `fred:",string"`
+		PointerInt   *int64   `fred:",string"`
+		PointerUint  *uint64  `fred:",string"`
+		PointerFloat *float64 `fred:",string"`
 	}
 	structStringifiedBool struct {
-		Bool bool `json:",string"`
+		Bool bool `fred:",string"`
 	}
 	structStringifiedString struct {
-		String string `json:",string"`
+		String string `fred:",string"`
 	}
 	structStringifiedBytes struct {
-		Bytes []byte `json:",string"`
+		Bytes []byte `fred:",string"`
 	}
 	structStringifiedMap struct {
-		Map map[string]string `json:",string"`
+		Map map[string]string `fred:",string"`
 	}
 	structStringifiedSlice struct {
-		Slice []string `json:",string"`
+		Slice []string `fred:",string"`
 	}
 	structStringifiedArray struct {
-		Array [1]string `json:",string"`
+		Array [1]string `fred:",string"`
 	}
 	structStringifiedStruct struct {
-		Struct structAll `json:",string"`
+		Struct structAll `fred:",string"`
 	}
 	structStringifiedPointer struct {
-		Pointer *structAll `json:",string"`
+		Pointer *structAll `fred:",string"`
 	}
 	structStringifiedPointerPointerInt struct {
-		Pointer **int `json:",string"`
+		Pointer **int `fred:",string"`
 	}
 	structStringifiedInterface struct {
-		Interface any `json:",string"`
+		Interface any `fred:",string"`
 	}
 	structFormatBytes struct {
-		Base16    []byte `json:",format:base16"`
-		Base32    []byte `json:",format:base32"`
-		Base32Hex []byte `json:",format:base32hex"`
-		Base64    []byte `json:",format:base64"`
-		Base64URL []byte `json:",format:base64url"`
-		Array     []byte `json:",format:array"`
+		Base16    []byte `fred:",format:base16"`
+		Base32    []byte `fred:",format:base32"`
+		Base32Hex []byte `fred:",format:base32hex"`
+		Base64    []byte `fred:",format:base64"`
+		Base64URL []byte `fred:",format:base64url"`
+		Array     []byte `fred:",format:array"`
 	}
 	structFormatArrayBytes struct {
-		Base16    [4]byte `json:",format:base16"`
-		Base32    [4]byte `json:",format:base32"`
-		Base32Hex [4]byte `json:",format:base32hex"`
-		Base64    [4]byte `json:",format:base64"`
-		Base64URL [4]byte `json:",format:base64url"`
-		Array     [4]byte `json:",format:array"`
+		Base16    [4]byte `fred:",format:base16"`
+		Base32    [4]byte `fred:",format:base32"`
+		Base32Hex [4]byte `fred:",format:base32hex"`
+		Base64    [4]byte `fred:",format:base64"`
+		Base64URL [4]byte `fred:",format:base64url"`
+		Array     [4]byte `fred:",format:array"`
 		Default   [4]byte
 	}
 	structFormatFloats struct {
-		NonFinite        float64  `json:",format:nonfinite"`
-		PointerNonFinite *float64 `json:",format:nonfinite"`
+		NonFinite        float64  `fred:",format:nonfinite"`
+		PointerNonFinite *float64 `fred:",format:nonfinite"`
 	}
 	structFormatMaps struct {
-		EmitNull           map[string]string  `json:",format:emitnull"`
-		PointerEmitNull    *map[string]string `json:",format:emitnull"`
-		EmitEmpty          map[string]string  `json:",format:emitempty"`
-		PointerEmitEmpty   *map[string]string `json:",format:emitempty"`
+		EmitNull           map[string]string  `fred:",format:emitnull"`
+		PointerEmitNull    *map[string]string `fred:",format:emitnull"`
+		EmitEmpty          map[string]string  `fred:",format:emitempty"`
+		PointerEmitEmpty   *map[string]string `fred:",format:emitempty"`
 		EmitDefault        map[string]string
 		PointerEmitDefault *map[string]string
 	}
 	structFormatSlices struct {
-		EmitNull           []string  `json:",format:emitnull"`
-		PointerEmitNull    *[]string `json:",format:emitnull"`
-		EmitEmpty          []string  `json:",format:emitempty"`
-		PointerEmitEmpty   *[]string `json:",format:emitempty"`
+		EmitNull           []string  `fred:",format:emitnull"`
+		PointerEmitNull    *[]string `fred:",format:emitnull"`
+		EmitEmpty          []string  `fred:",format:emitempty"`
+		PointerEmitEmpty   *[]string `fred:",format:emitempty"`
 		EmitDefault        []string
 		PointerEmitDefault *[]string
 	}
 	structFormatInvalid struct {
-		Bool      bool              `json:",omitzero,format:invalid"`
-		String    string            `json:",omitzero,format:invalid"`
-		Bytes     []byte            `json:",omitzero,format:invalid"`
-		Int       int64             `json:",omitzero,format:invalid"`
-		Uint      uint64            `json:",omitzero,format:invalid"`
-		Float     float64           `json:",omitzero,format:invalid"`
-		Map       map[string]string `json:",omitzero,format:invalid"`
-		Struct    structAll         `json:",omitzero,format:invalid"`
-		Slice     []string          `json:",omitzero,format:invalid"`
-		Array     [1]string         `json:",omitzero,format:invalid"`
-		Interface any               `json:",omitzero,format:invalid"`
+		Bool      bool              `fred:",omitzero,format:invalid"`
+		String    string            `fred:",omitzero,format:invalid"`
+		Bytes     []byte            `fred:",omitzero,format:invalid"`
+		Int       int64             `fred:",omitzero,format:invalid"`
+		Uint      uint64            `fred:",omitzero,format:invalid"`
+		Float     float64           `fred:",omitzero,format:invalid"`
+		Map       map[string]string `fred:",omitzero,format:invalid"`
+		Struct    structAll         `fred:",omitzero,format:invalid"`
+		Slice     []string          `fred:",omitzero,format:invalid"`
+		Array     [1]string         `fred:",omitzero,format:invalid"`
+		Interface any               `fred:",omitzero,format:invalid"`
 	}
 	structDurationFormat struct {
-		D1  time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-		D2  time.Duration `json:",format:units"`
-		D3  time.Duration `json:",format:sec"`
-		D4  time.Duration `json:",string,format:sec"`
-		D5  time.Duration `json:",format:milli"`
-		D6  time.Duration `json:",string,format:milli"`
-		D7  time.Duration `json:",format:micro"`
-		D8  time.Duration `json:",string,format:micro"`
-		D9  time.Duration `json:",format:nano"`
-		D10 time.Duration `json:",string,format:nano"`
-		D11 time.Duration `json:",format:iso8601"`
+		D1  time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+		D2  time.Duration `fred:",format:units"`
+		D3  time.Duration `fred:",format:sec"`
+		D4  time.Duration `fred:",string,format:sec"`
+		D5  time.Duration `fred:",format:milli"`
+		D6  time.Duration `fred:",string,format:milli"`
+		D7  time.Duration `fred:",format:micro"`
+		D8  time.Duration `fred:",string,format:micro"`
+		D9  time.Duration `fred:",format:nano"`
+		D10 time.Duration `fred:",string,format:nano"`
+		D11 time.Duration `fred:",format:iso8601"`
 	}
 	structTimeFormat struct {
 		T1  time.Time
-		T2  time.Time `json:",format:ANSIC"`
-		T3  time.Time `json:",format:UnixDate"`
-		T4  time.Time `json:",format:RubyDate"`
-		T5  time.Time `json:",format:RFC822"`
-		T6  time.Time `json:",format:RFC822Z"`
-		T7  time.Time `json:",format:RFC850"`
-		T8  time.Time `json:",format:RFC1123"`
-		T9  time.Time `json:",format:RFC1123Z"`
-		T10 time.Time `json:",format:RFC3339"`
-		T11 time.Time `json:",format:RFC3339Nano"`
-		T12 time.Time `json:",format:Kitchen"`
-		T13 time.Time `json:",format:Stamp"`
-		T14 time.Time `json:",format:StampMilli"`
-		T15 time.Time `json:",format:StampMicro"`
-		T16 time.Time `json:",format:StampNano"`
-		T17 time.Time `json:",format:DateTime"`
-		T18 time.Time `json:",format:DateOnly"`
-		T19 time.Time `json:",format:TimeOnly"`
-		T20 time.Time `json:",format:'2006-01-02'"`
-		T21 time.Time `json:",format:'\"weird\"2006'"`
-		T22 time.Time `json:",format:unix"`
-		T23 time.Time `json:",string,format:unix"`
-		T24 time.Time `json:",format:unixmilli"`
-		T25 time.Time `json:",string,format:unixmilli"`
-		T26 time.Time `json:",format:unixmicro"`
-		T27 time.Time `json:",string,format:unixmicro"`
-		T28 time.Time `json:",format:unixnano"`
-		T29 time.Time `json:",string,format:unixnano"`
+		T2  time.Time `fred:",format:ANSIC"`
+		T3  time.Time `fred:",format:UnixDate"`
+		T4  time.Time `fred:",format:RubyDate"`
+		T5  time.Time `fred:",format:RFC822"`
+		T6  time.Time `fred:",format:RFC822Z"`
+		T7  time.Time `fred:",format:RFC850"`
+		T8  time.Time `fred:",format:RFC1123"`
+		T9  time.Time `fred:",format:RFC1123Z"`
+		T10 time.Time `fred:",format:RFC3339"`
+		T11 time.Time `fred:",format:RFC3339Nano"`
+		T12 time.Time `fred:",format:Kitchen"`
+		T13 time.Time `fred:",format:Stamp"`
+		T14 time.Time `fred:",format:StampMilli"`
+		T15 time.Time `fred:",format:StampMicro"`
+		T16 time.Time `fred:",format:StampNano"`
+		T17 time.Time `fred:",format:DateTime"`
+		T18 time.Time `fred:",format:DateOnly"`
+		T19 time.Time `fred:",format:TimeOnly"`
+		T20 time.Time `fred:",format:'2006-01-02'"`
+		T21 time.Time `fred:",format:'\"weird\"2006'"`
+		T22 time.Time `fred:",format:unix"`
+		T23 time.Time `fred:",string,format:unix"`
+		T24 time.Time `fred:",format:unixmilli"`
+		T25 time.Time `fred:",string,format:unixmilli"`
+		T26 time.Time `fred:",format:unixmicro"`
+		T27 time.Time `fred:",string,format:unixmicro"`
+		T28 time.Time `fred:",format:unixnano"`
+		T29 time.Time `fred:",string,format:unixnano"`
 	}
 	structTimeFormatStringInvalid struct {
-		T time.Time `json:",string,format:RFC3339"`
+		T time.Time `fred:",string,format:RFC3339"`
 	}
 	structEmbedded struct {
-		X             structEmbeddedL1 `json:",embed"`
+		X             structEmbeddedL1 `fred:",embed"`
 		*StructEmbed2                  // implicit embed
 	}
 	structEmbeddedL1 struct {
-		X            *structEmbeddedL2 `json:",embed"`
-		StructEmbed1 `json:",embed"`
+		X            *structEmbeddedL2 `fred:",embed"`
+		StructEmbed1 `fred:",embed"`
 	}
 	structEmbeddedL2     struct{ A, B, C string }
 	StructEmbed1         struct{ C, D, E string }
 	StructEmbed2         struct{ E, F, G string }
 	structEmbedTextValue struct {
-		A int            `json:",omitzero"`
-		X jsontext.Value `json:",embed"`
-		B int            `json:",omitzero"`
+		A int            `fred:",omitzero"`
+		X fredtext.Value `fred:",embed"`
+		B int            `fred:",omitzero"`
 	}
 	structEmbedPointerTextValue struct {
-		A int             `json:",omitzero"`
-		X *jsontext.Value `json:",embed"`
-		B int             `json:",omitzero"`
+		A int             `fred:",omitzero"`
+		X *fredtext.Value `fred:",embed"`
+		B int             `fred:",omitzero"`
 	}
 	structEmbedPointerEmbedTextValue struct {
 		X *struct {
 			A int
-			X jsontext.Value `json:",embed"`
-		} `json:",embed"`
+			X fredtext.Value `fred:",embed"`
+		} `fred:",embed"`
 	}
 	structEmbedEmbedPointerTextValue struct {
 		X struct {
-			X *jsontext.Value `json:",embed"`
-		} `json:",embed"`
+			X *fredtext.Value `fred:",embed"`
+		} `fred:",embed"`
 	}
 	structEmbedMapStringAny struct {
-		A int        `json:",omitzero"`
-		X jsonObject `json:",embed"`
-		B int        `json:",omitzero"`
+		A int        `fred:",omitzero"`
+		X jsonObject `fred:",embed"`
+		B int        `fred:",omitzero"`
 	}
 	structEmbedPointerMapStringAny struct {
-		A int         `json:",omitzero"`
-		X *jsonObject `json:",embed"`
-		B int         `json:",omitzero"`
+		A int         `fred:",omitzero"`
+		X *jsonObject `fred:",embed"`
+		B int         `fred:",omitzero"`
 	}
 	structEmbedPointerEmbedMapStringAny struct {
 		X *struct {
 			A int
-			X jsonObject `json:",embed"`
-		} `json:",embed"`
+			X jsonObject `fred:",embed"`
+		} `fred:",embed"`
 	}
 	structEmbedEmbedPointerMapStringAny struct {
 		X struct {
-			X *jsonObject `json:",embed"`
-		} `json:",embed"`
+			X *jsonObject `fred:",embed"`
+		} `fred:",embed"`
 	}
 	structEmbedMapStringInt struct {
-		X map[string]int `json:",embed"`
+		X map[string]int `fred:",embed"`
 	}
 	structEmbedMapNamedStringInt struct {
-		X map[namedString]int `json:",embed"`
+		X map[namedString]int `fred:",embed"`
 	}
 	structEmbedMapNamedStringAny struct {
-		A int                 `json:",omitzero"`
-		X map[namedString]any `json:",embed"`
-		B int                 `json:",omitzero"`
+		A int                 `fred:",omitzero"`
+		X map[namedString]any `fred:",embed"`
+		B int                 `fred:",omitzero"`
 	}
 	structNoCaseEmbedTextValue struct {
-		AAA  string         `json:",omitempty,case:strict"`
-		AA_b string         `json:",omitempty"`
-		AaA  string         `json:",omitempty,case:ignore"`
-		AAa  string         `json:",omitempty,case:ignore"`
-		Aaa  string         `json:",omitempty"`
-		X    jsontext.Value `json:",embed"`
+		AAA  string         `fred:",omitempty,case:strict"`
+		AA_b string         `fred:",omitempty"`
+		AaA  string         `fred:",omitempty,case:ignore"`
+		AAa  string         `fred:",omitempty,case:ignore"`
+		Aaa  string         `fred:",omitempty"`
+		X    fredtext.Value `fred:",embed"`
 	}
 	structNoCaseEmbedMapStringAny struct {
-		AAA string     `json:",omitempty"`
-		AaA string     `json:",omitempty,case:ignore"`
-		AAa string     `json:",omitempty,case:ignore"`
-		Aaa string     `json:",omitempty"`
-		X   jsonObject `json:",embed"`
+		AAA string     `fred:",omitempty"`
+		AaA string     `fred:",omitempty,case:ignore"`
+		AAa string     `fred:",omitempty,case:ignore"`
+		Aaa string     `fred:",omitempty"`
+		X   jsonObject `fred:",embed"`
 	}
 
 	allMethods struct {
@@ -524,13 +524,13 @@ type (
 	}
 	allMethodsExceptJSONv2 struct {
 		allMethods
-		MarshalJSONTo     struct{} // cancel out MarshalJSONTo method with collision
-		UnmarshalJSONFrom struct{} // cancel out UnmarshalJSONFrom method with collision
+		MarshalFREDTo     struct{} // cancel out MarshalFREDTo method with collision
+		UnmarshalFREDFrom struct{} // cancel out UnmarshalFREDFrom method with collision
 	}
 	allMethodsExceptJSONv1 struct {
 		allMethods
-		MarshalJSON   struct{} // cancel out MarshalJSON method with collision
-		UnmarshalJSON struct{} // cancel out UnmarshalJSON method with collision
+		MarshalFRED   struct{} // cancel out MarshalFRED method with collision
+		UnmarshalFRED struct{} // cancel out UnmarshalFRED method with collision
 	}
 	allMethodsExceptText struct {
 		allMethods
@@ -539,24 +539,24 @@ type (
 	}
 	onlyMethodJSONv2 struct {
 		allMethods
-		MarshalJSON   struct{} // cancel out MarshalJSON method with collision
-		UnmarshalJSON struct{} // cancel out UnmarshalJSON method with collision
+		MarshalFRED   struct{} // cancel out MarshalFRED method with collision
+		UnmarshalFRED struct{} // cancel out UnmarshalFRED method with collision
 		MarshalText   struct{} // cancel out MarshalText method with collision
 		UnmarshalText struct{} // cancel out UnmarshalText method with collision
 	}
 	onlyMethodJSONv1 struct {
 		allMethods
-		MarshalJSONTo     struct{} // cancel out MarshalJSONTo method with collision
-		UnmarshalJSONFrom struct{} // cancel out UnmarshalJSONFrom method with collision
+		MarshalFREDTo     struct{} // cancel out MarshalFREDTo method with collision
+		UnmarshalFREDFrom struct{} // cancel out UnmarshalFREDFrom method with collision
 		MarshalText       struct{} // cancel out MarshalText method with collision
 		UnmarshalText     struct{} // cancel out UnmarshalText method with collision
 	}
 	onlyMethodText struct {
 		allMethods
-		MarshalJSONTo     struct{} // cancel out MarshalJSONTo method with collision
-		UnmarshalJSONFrom struct{} // cancel out UnmarshalJSONFrom method with collision
-		MarshalJSON       struct{} // cancel out MarshalJSON method with collision
-		UnmarshalJSON     struct{} // cancel out UnmarshalJSON method with collision
+		MarshalFREDTo     struct{} // cancel out MarshalFREDTo method with collision
+		UnmarshalFREDFrom struct{} // cancel out UnmarshalFREDFrom method with collision
+		MarshalFRED       struct{} // cancel out MarshalFRED method with collision
+		UnmarshalFRED     struct{} // cancel out UnmarshalFRED method with collision
 	}
 
 	unsupportedMethodJSONv2 map[string]int
@@ -565,11 +565,11 @@ type (
 	structMethodJSONv1 struct{ value string }
 	structMethodText   struct{ value string }
 
-	marshalJSONv2Func   func(*jsontext.Encoder) error
+	marshalJSONv2Func   func(*fredtext.Encoder) error
 	marshalJSONv1Func   func() ([]byte, error)
 	appendTextFunc      func([]byte) ([]byte, error)
 	marshalTextFunc     func() ([]byte, error)
-	unmarshalJSONv2Func func(*jsontext.Decoder) error
+	unmarshalJSONv2Func func(*fredtext.Decoder) error
 	unmarshalJSONv1Func func([]byte) error
 	unmarshalTextFunc   func([]byte) error
 
@@ -593,26 +593,26 @@ type (
 	pointerStringer struct{}
 
 	cyclicA struct {
-		B1 cyclicB `json:",embed"`
-		B2 cyclicB `json:",embed"`
+		B1 cyclicB `fred:",embed"`
+		B2 cyclicB `fred:",embed"`
 	}
 	cyclicB struct {
 		F int
-		A *cyclicA `json:",embed"`
+		A *cyclicA `fred:",embed"`
 	}
 )
 
 func (structUnexportedEmbeddedMethodTag) MarshalText() {}
 func (structUnexportedEmbeddedMethodTag) AppendText()  {}
 
-func (p *allMethods) MarshalJSONTo(enc *jsontext.Encoder) error {
-	if got, want := "MarshalJSONTo", p.method; got != want {
+func (p *allMethods) MarshalFREDTo(enc *fredtext.Encoder) error {
+	if got, want := "MarshalFREDTo", p.method; got != want {
 		return fmt.Errorf("called wrong method: got %v, want %v", got, want)
 	}
 	return enc.WriteValue(p.value)
 }
-func (p *allMethods) MarshalJSON() ([]byte, error) {
-	if got, want := "MarshalJSON", p.method; got != want {
+func (p *allMethods) MarshalFRED() ([]byte, error) {
+	if got, want := "MarshalFRED", p.method; got != want {
 		return nil, fmt.Errorf("called wrong method: got %v, want %v", got, want)
 	}
 	return p.value, nil
@@ -624,14 +624,14 @@ func (p *allMethods) MarshalText() ([]byte, error) {
 	return p.value, nil
 }
 
-func (p *allMethods) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	p.method = "UnmarshalJSONFrom"
+func (p *allMethods) UnmarshalFREDFrom(dec *fredtext.Decoder) error {
+	p.method = "UnmarshalFREDFrom"
 	val, err := dec.ReadValue()
 	p.value = val
 	return err
 }
-func (p *allMethods) UnmarshalJSON(val []byte) error {
-	p.method = "UnmarshalJSON"
+func (p *allMethods) UnmarshalFRED(val []byte) error {
+	p.method = "UnmarshalFRED"
 	p.value = val
 	return nil
 }
@@ -641,19 +641,19 @@ func (p *allMethods) UnmarshalText(val []byte) error {
 	return nil
 }
 
-func (s *unsupportedMethodJSONv2) MarshalJSONTo(enc *jsontext.Encoder) error {
+func (s *unsupportedMethodJSONv2) MarshalFREDTo(enc *fredtext.Encoder) error {
 	(*s)["called"] += 1
 	return errors.ErrUnsupported
 }
-func (s *unsupportedMethodJSONv2) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+func (s *unsupportedMethodJSONv2) UnmarshalFREDFrom(dec *fredtext.Decoder) error {
 	(*s)["called"] += 1
 	return errors.ErrUnsupported
 }
 
-func (s structMethodJSONv2) MarshalJSONTo(enc *jsontext.Encoder) error {
-	return enc.WriteToken(jsontext.String(s.value))
+func (s structMethodJSONv2) MarshalFREDTo(enc *fredtext.Encoder) error {
+	return enc.WriteToken(fredtext.String(s.value))
 }
-func (s *structMethodJSONv2) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+func (s *structMethodJSONv2) UnmarshalFREDFrom(dec *fredtext.Decoder) error {
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return err
@@ -665,14 +665,14 @@ func (s *structMethodJSONv2) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return nil
 }
 
-func (s structMethodJSONv1) MarshalJSON() ([]byte, error) {
-	return jsontext.AppendQuote(nil, s.value)
+func (s structMethodJSONv1) MarshalFRED() ([]byte, error) {
+	return fredtext.AppendQuote(nil, s.value)
 }
-func (s *structMethodJSONv1) UnmarshalJSON(b []byte) error {
-	if k := jsontext.Value(b).Kind(); k != '"' {
+func (s *structMethodJSONv1) UnmarshalFRED(b []byte) error {
+	if k := fredtext.Value(b).Kind(); k != '"' {
 		return EU(nil).withType(k, T[structMethodJSONv1]())
 	}
-	b, _ = jsontext.AppendUnquote(nil, b)
+	b, _ = fredtext.AppendUnquote(nil, b)
 	s.value = string(b)
 	return nil
 }
@@ -685,10 +685,10 @@ func (s *structMethodText) UnmarshalText(b []byte) error {
 	return nil
 }
 
-func (f marshalJSONv2Func) MarshalJSONTo(enc *jsontext.Encoder) error {
+func (f marshalJSONv2Func) MarshalFREDTo(enc *fredtext.Encoder) error {
 	return f(enc)
 }
-func (f marshalJSONv1Func) MarshalJSON() ([]byte, error) {
+func (f marshalJSONv1Func) MarshalFRED() ([]byte, error) {
 	return f()
 }
 func (f appendTextFunc) AppendText(b []byte) ([]byte, error) {
@@ -697,10 +697,10 @@ func (f appendTextFunc) AppendText(b []byte) ([]byte, error) {
 func (f marshalTextFunc) MarshalText() ([]byte, error) {
 	return f()
 }
-func (f unmarshalJSONv2Func) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+func (f unmarshalJSONv2Func) UnmarshalFREDFrom(dec *fredtext.Decoder) error {
 	return f(dec)
 }
-func (f unmarshalJSONv1Func) UnmarshalJSON(b []byte) error {
+func (f unmarshalJSONv1Func) UnmarshalFRED(b []byte) error {
 	return f(b)
 }
 func (f unmarshalTextFunc) UnmarshalText(b []byte) error {
@@ -715,14 +715,14 @@ func (k *nocaseString) UnmarshalText(b []byte) error {
 	return nil
 }
 
-func (stringMarshalEmpty) MarshalJSON() ([]byte, error)    { return []byte(`""`), nil }
-func (stringMarshalNonEmpty) MarshalJSON() ([]byte, error) { return []byte(`"value"`), nil }
-func (bytesMarshalEmpty) MarshalJSON() ([]byte, error)     { return []byte(`[]`), nil }
-func (bytesMarshalNonEmpty) MarshalJSON() ([]byte, error)  { return []byte(`["value"]`), nil }
-func (mapMarshalEmpty) MarshalJSON() ([]byte, error)       { return []byte(`{}`), nil }
-func (mapMarshalNonEmpty) MarshalJSON() ([]byte, error)    { return []byte(`{"key":"value"}`), nil }
-func (sliceMarshalEmpty) MarshalJSON() ([]byte, error)     { return []byte(`[]`), nil }
-func (sliceMarshalNonEmpty) MarshalJSON() ([]byte, error)  { return []byte(`["value"]`), nil }
+func (stringMarshalEmpty) MarshalFRED() ([]byte, error)    { return []byte(`""`), nil }
+func (stringMarshalNonEmpty) MarshalFRED() ([]byte, error) { return []byte(`"value"`), nil }
+func (bytesMarshalEmpty) MarshalFRED() ([]byte, error)     { return []byte(`[]`), nil }
+func (bytesMarshalNonEmpty) MarshalFRED() ([]byte, error)  { return []byte(`["value"]`), nil }
+func (mapMarshalEmpty) MarshalFRED() ([]byte, error)       { return []byte(`{}`), nil }
+func (mapMarshalNonEmpty) MarshalFRED() ([]byte, error)    { return []byte(`{"key":"value"}`), nil }
+func (sliceMarshalEmpty) MarshalFRED() ([]byte, error)     { return []byte(`[]`), nil }
+func (sliceMarshalNonEmpty) MarshalFRED() ([]byte, error)  { return []byte(`["value"]`), nil }
 
 func (valueAlwaysZero) IsZero() bool    { return true }
 func (valueNeverZero) IsZero() bool     { return false }
@@ -980,18 +980,18 @@ func TestMarshal(t *testing.T) {
 		want:         `{"-64":-32,"64":32,"64.64":32.32,"key":"key"}`,
 	}, {
 		name: jsontest.Name("Maps/DuplicateName/String/AllowInvalidUTF8+AllowDuplicateNames"),
-		opts: []Options{jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)},
+		opts: []Options{fredtext.AllowInvalidUTF8(true), fredtext.AllowDuplicateNames(true)},
 		in:   map[string]string{"\x80": "", "\x81": ""},
 		want: `{"�":"","�":""}`,
 	}, {
 		name:    jsontest.Name("Maps/DuplicateName/String/AllowInvalidUTF8"),
-		opts:    []Options{jsontext.AllowInvalidUTF8(true)},
+		opts:    []Options{fredtext.AllowInvalidUTF8(true)},
 		in:      map[string]string{"\x80": "", "\x81": ""},
 		want:    `{"�":""`,
 		wantErr: newDuplicateNameError("", []byte(`"�"`), len64(`{"�":"",`)),
 	}, {
 		name: jsontest.Name("Maps/DuplicateName/NoCaseString/AllowDuplicateNames"),
-		opts: []Options{jsontext.AllowDuplicateNames(true)},
+		opts: []Options{fredtext.AllowDuplicateNames(true)},
 		in:   map[nocaseString]string{"hello": "", "HELLO": ""},
 		want: `{"hello":"","hello":""}`,
 	}, {
@@ -1006,7 +1006,7 @@ func TestMarshal(t *testing.T) {
 				MarshalFunc(func(v float64) ([]byte, error) { return []byte(`"NaN"`), nil }),
 			),
 			Deterministic(true),
-			jsontext.AllowDuplicateNames(true),
+			fredtext.AllowDuplicateNames(true),
 		},
 		in:   map[float64]string{math.NaN(): "NaN", math.NaN(): "NaN"},
 		want: `{"NaN":"NaN","NaN":"NaN"}`,
@@ -1026,8 +1026,8 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Maps/String/Deterministic+AllowInvalidUTF8+RejectDuplicateNames"),
 		opts: []Options{
 			Deterministic(true),
-			jsontext.AllowInvalidUTF8(true),
-			jsontext.AllowDuplicateNames(false),
+			fredtext.AllowInvalidUTF8(true),
+			fredtext.AllowDuplicateNames(false),
 		},
 		in:      map[string]int{"\xff": 0, "\xfe": 1},
 		want:    `{"�":1`,
@@ -1036,8 +1036,8 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Maps/String/Deterministic+AllowInvalidUTF8+AllowDuplicateNames"),
 		opts: []Options{
 			Deterministic(true),
-			jsontext.AllowInvalidUTF8(true),
-			jsontext.AllowDuplicateNames(true),
+			fredtext.AllowInvalidUTF8(true),
+			fredtext.AllowDuplicateNames(true),
 		},
 		in:   map[string]int{"\xff": 0, "\xfe": 1},
 		want: `{"�":1,"�":0}`,
@@ -1045,15 +1045,15 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Maps/String/Deterministic+MarshalFuncs"),
 		opts: []Options{
 			Deterministic(true),
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v string) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v string) error {
 				if p := enc.StackPointer(); p != "/X" {
 					return fmt.Errorf("invalid stack pointer: got %s, want /X", p)
 				}
 				switch v {
 				case "a":
-					return enc.WriteToken(jsontext.String("b"))
+					return enc.WriteToken(fredtext.String("b"))
 				case "b":
-					return enc.WriteToken(jsontext.String("a"))
+					return enc.WriteToken(fredtext.String("a"))
 				default:
 					return fmt.Errorf("invalid value: %q", v)
 				}
@@ -1065,18 +1065,18 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Maps/String/Deterministic+MarshalFuncs+RejectDuplicateNames"),
 		opts: []Options{
 			Deterministic(true),
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v string) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v string) error {
 				if p := enc.StackPointer(); p != "/X" {
 					return fmt.Errorf("invalid stack pointer: got %s, want /X", p)
 				}
 				switch v {
 				case "a", "b":
-					return enc.WriteToken(jsontext.String("x"))
+					return enc.WriteToken(fredtext.String("x"))
 				default:
 					return fmt.Errorf("invalid value: %q", v)
 				}
 			})),
-			jsontext.AllowDuplicateNames(false),
+			fredtext.AllowDuplicateNames(false),
 		},
 		in:      map[namedString]map[string]int{"X": {"a": 1, "b": 1}},
 		want:    `{"X":{"x":1`,
@@ -1085,18 +1085,18 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Maps/String/Deterministic+MarshalFuncs+AllowDuplicateNames"),
 		opts: []Options{
 			Deterministic(true),
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v string) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v string) error {
 				if p := enc.StackPointer(); p != "/X" {
 					return fmt.Errorf("invalid stack pointer: got %s, want /0", p)
 				}
 				switch v {
 				case "a", "b":
-					return enc.WriteToken(jsontext.String("x"))
+					return enc.WriteToken(fredtext.String("x"))
 				default:
 					return fmt.Errorf("invalid value: %q", v)
 				}
 			})),
-			jsontext.AllowDuplicateNames(true),
+			fredtext.AllowDuplicateNames(true),
 		},
 		in: map[namedString]map[string]int{"X": {"a": 1, "b": 1}},
 		// NOTE: Since the names are identical, the exact values may be
@@ -1121,7 +1121,7 @@ func TestMarshal(t *testing.T) {
 			return m
 		}(),
 		want:    strings.Repeat(`{"k":`, startDetectingCyclesAfter) + `{"k"`,
-		wantErr: EM(internal.ErrCycle).withPos(strings.Repeat(`{"k":`, startDetectingCyclesAfter+1), jsontext.Pointer(strings.Repeat("/k", startDetectingCyclesAfter+1))).withType(0, T[recursiveMap]()),
+		wantErr: EM(internal.ErrCycle).withPos(strings.Repeat(`{"k":`, startDetectingCyclesAfter+1), fredtext.Pointer(strings.Repeat("/k", startDetectingCyclesAfter+1))).withType(0, T[recursiveMap]()),
 	}, {
 		name: jsontest.Name("Maps/IgnoreInvalidFormat"),
 		opts: []Options{invalidFormatOption},
@@ -1150,7 +1150,7 @@ func TestMarshal(t *testing.T) {
 		want: `{"Aaa":"Aaa","AA_A":"AA_A","AaA":"AaA","AAa":"AAa","AAA":"AAA"}`,
 	}, {
 		name: jsontest.Name("Structs/Normal"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in: structAll{
 			Bool:   true,
 			String: "hello",
@@ -1296,22 +1296,22 @@ func TestMarshal(t *testing.T) {
 }`,
 	}, {
 		name: jsontest.Name("Structs/SpaceAfterColonAndComma"),
-		opts: []Options{jsontext.SpaceAfterColon(true), jsontext.SpaceAfterComma(true)},
+		opts: []Options{fredtext.SpaceAfterColon(true), fredtext.SpaceAfterComma(true)},
 		in:   structOmitZeroAll{Int: 1, Uint: 1},
 		want: `{"Int": 1, "Uint": 1}`,
 	}, {
 		name: jsontest.Name("Structs/SpaceAfterColon"),
-		opts: []Options{jsontext.SpaceAfterColon(true)},
+		opts: []Options{fredtext.SpaceAfterColon(true)},
 		in:   structOmitZeroAll{Int: 1, Uint: 1},
 		want: `{"Int": 1,"Uint": 1}`,
 	}, {
 		name: jsontest.Name("Structs/SpaceAfterComma"),
-		opts: []Options{jsontext.SpaceAfterComma(true)},
+		opts: []Options{fredtext.SpaceAfterComma(true)},
 		in:   structOmitZeroAll{Int: 1, Uint: 1, Slice: []string{"a", "b"}},
 		want: `{"Int":1, "Uint":1, "Slice":["a", "b"]}`,
 	}, {
 		name: jsontest.Name("Structs/Stringified"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in: structStringified{
 			Int:          -64,
 			Uint:         +64,
@@ -1387,7 +1387,7 @@ func TestMarshal(t *testing.T) {
 		want: `{}`,
 	}, {
 		name: jsontest.Name("Structs/OmitZero/NonZero"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in: structOmitZeroAll{
 			Bool:          true,                                   // not omitted since true is non-zero
 			String:        " ",                                    // not omitted since non-empty string is non-zero
@@ -1445,7 +1445,7 @@ func TestMarshal(t *testing.T) {
 }`,
 	}, {
 		name: jsontest.Name("Structs/OmitZeroOption/NonZero"),
-		opts: []Options{OmitZeroStructFields(true), jsontext.Multiline(true)},
+		opts: []Options{OmitZeroStructFields(true), fredtext.Multiline(true)},
 		in: structAll{
 			Bool:          true,
 			String:        " ",
@@ -1488,7 +1488,7 @@ func TestMarshal(t *testing.T) {
 		want: `{"ValueNeverZero":"","PointerNeverZero":""}`,
 	}, {
 		name: jsontest.Name("Structs/OmitZeroMethod/NonZero"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in: structOmitZeroMethodAll{
 			ValueAlwaysZero:                 valueAlwaysZero("nonzero"),
 			ValueNeverZero:                  valueNeverZero("nonzero"),
@@ -1515,12 +1515,12 @@ func TestMarshal(t *testing.T) {
 }`,
 	}, {
 		name: jsontest.Name("Structs/OmitZeroMethod/Interface/Zero"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in:   structOmitZeroMethodInterfaceAll{},
 		want: `{}`,
 	}, {
 		name: jsontest.Name("Structs/OmitZeroMethod/Interface/PartialZero"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in: structOmitZeroMethodInterfaceAll{
 			ValueAlwaysZero:          valueAlwaysZero(""),
 			ValueNeverZero:           valueNeverZero(""),
@@ -1534,7 +1534,7 @@ func TestMarshal(t *testing.T) {
 }`,
 	}, {
 		name: jsontest.Name("Structs/OmitZeroMethod/Interface/NonZero"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in: structOmitZeroMethodInterfaceAll{
 			ValueAlwaysZero:          valueAlwaysZero("nonzero"),
 			ValueNeverZero:           valueNeverZero("nonzero"),
@@ -1550,7 +1550,7 @@ func TestMarshal(t *testing.T) {
 }`,
 	}, {
 		name: jsontest.Name("Structs/OmitEmpty/Zero"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in:   structOmitEmptyAll{},
 		want: `{
 	"Bool": false,
@@ -1568,7 +1568,7 @@ func TestMarshal(t *testing.T) {
 }`,
 	}, {
 		name: jsontest.Name("Structs/OmitEmpty/EmptyNonZero"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in: structOmitEmptyAll{
 			String:                string(""),
 			StringEmpty:           stringMarshalEmpty(""),
@@ -1623,7 +1623,7 @@ func TestMarshal(t *testing.T) {
 }`,
 	}, {
 		name: jsontest.Name("Structs/OmitEmpty/NonEmpty"),
-		opts: []Options{jsontext.Multiline(true)},
+		opts: []Options{fredtext.Multiline(true)},
 		in: structOmitEmptyAll{
 			Bool:                  true,
 			PointerBool:           addr(true),
@@ -1707,7 +1707,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Structs/OmitEmpty/NonEmptyString"),
 		in: struct {
-			X string `json:",omitempty"`
+			X string `fred:",omitempty"`
 		}{`"`},
 		want: `{"X":"\""}`,
 	}, {
@@ -1728,7 +1728,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Structs/OmitEmpty/PathologicalDepth"),
 		in: func() any {
 			type X struct {
-				X *X `json:",omitempty"`
+				X *X `fred:",omitempty"`
 			}
 			var make func(int) *X
 			make = func(n int) *X {
@@ -1749,7 +1749,7 @@ func TestMarshal(t *testing.T) {
 				fields = append(fields, reflect.StructField{
 					Name: fmt.Sprintf("X%d", i),
 					Type: T[stringMarshalEmpty](),
-					Tag:  `json:",omitempty"`,
+					Tag:  `fred:",omitempty"`,
 				})
 			}
 			return reflect.New(reflect.StructOf(fields)).Interface()
@@ -1760,7 +1760,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Structs/OmitEmpty/PathologicalTree"),
 		in: func() any {
 			type X struct {
-				XL, XR *X `json:",omitempty"`
+				XL, XR *X `fred:",omitempty"`
 			}
 			var make func(int) *X
 			make = func(n int) *X {
@@ -1785,12 +1785,12 @@ func TestMarshal(t *testing.T) {
 		want: `{"Bytes":"dmFsdWU=","Map":{"":""},"Slice":[""],"Pointer":{"Bool":true},"Interface":[""]}`,
 	}, {
 		name:    jsontest.Name("Structs/Format/Bytes/Unsupported"),
-		opts:    []Options{jsontext.Multiline(true)},
+		opts:    []Options{fredtext.Multiline(true)},
 		in:      structFormatBytes{},
 		wantErr: EM(errors.New("Go struct field Base16 has unsupported `format` tag option")).withType(0, T[structFormatBytes]()),
 	}, {
 		name: jsontest.Name("Structs/Format/Bytes"),
-		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), jsontext.Multiline(true)},
+		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), fredtext.Multiline(true)},
 		in: structFormatBytes{
 			Base16:    []byte("\x01\x23\x45\x67\x89\xab\xcd\xef"),
 			Base32:    []byte("\x00D2\x14\xc7BT\xb65τe:V\xd7\xc6u\xbew\xdf"),
@@ -1814,7 +1814,7 @@ func TestMarshal(t *testing.T) {
 }`,
 	}, {
 		name: jsontest.Name("Structs/Format/ArrayBytes"),
-		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), jsontext.Multiline(true)},
+		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), fredtext.Multiline(true)},
 		in: structFormatArrayBytes{
 			Base16:    [4]byte{1, 2, 3, 4},
 			Base32:    [4]byte{1, 2, 3, 4},
@@ -1851,14 +1851,14 @@ func TestMarshal(t *testing.T) {
 			})),
 		},
 		in: struct {
-			Array []byte `json:",format:array"`
+			Array []byte `fred:",format:array"`
 		}{
 			Array: []byte{1, 6, 2, 5, 3, 4},
 		},
 		want: `{"Array":[false,true,false,true,false,true]}`,
 	}, {
 		name: jsontest.Name("Structs/Format/Floats"),
-		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), jsontext.Multiline(true)},
+		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), fredtext.Multiline(true)},
 		in: []structFormatFloats{
 			{NonFinite: math.Pi, PointerNonFinite: addr(math.Pi)},
 			{NonFinite: math.NaN(), PointerNonFinite: addr(math.NaN())},
@@ -1885,7 +1885,7 @@ func TestMarshal(t *testing.T) {
 ]`,
 	}, {
 		name: jsontest.Name("Structs/Format/Maps"),
-		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), jsontext.Multiline(true)},
+		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), fredtext.Multiline(true)},
 		in: []structFormatMaps{{
 			EmitNull: map[string]string(nil), PointerEmitNull: addr(map[string]string(nil)),
 			EmitEmpty: map[string]string(nil), PointerEmitEmpty: addr(map[string]string(nil)),
@@ -1942,7 +1942,7 @@ func TestMarshal(t *testing.T) {
 		opts: []Options{
 			jsonopts.ExperimentalSupportFormatTag(true),
 			FormatNilMapAsNull(true),
-			jsontext.Multiline(true),
+			fredtext.Multiline(true),
 		},
 		in: []structFormatMaps{{
 			EmitNull: map[string]string(nil), PointerEmitNull: addr(map[string]string(nil)),
@@ -1997,7 +1997,7 @@ func TestMarshal(t *testing.T) {
 ]`,
 	}, {
 		name: jsontest.Name("Structs/Format/Slices"),
-		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), jsontext.Multiline(true)},
+		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), fredtext.Multiline(true)},
 		in: []structFormatSlices{{
 			EmitNull: []string(nil), PointerEmitNull: addr([]string(nil)),
 			EmitEmpty: []string(nil), PointerEmitEmpty: addr([]string(nil)),
@@ -2148,76 +2148,76 @@ func TestMarshal(t *testing.T) {
 		want: `{}`,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/TextValue/Nil"),
-		in:   structEmbedTextValue{X: jsontext.Value(nil)},
+		in:   structEmbedTextValue{X: fredtext.Value(nil)},
 		want: `{}`,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/TextValue/Empty"),
-		in:   structEmbedTextValue{X: jsontext.Value("")},
+		in:   structEmbedTextValue{X: fredtext.Value("")},
 		want: `{}`,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/TextValue/NonEmptyN1"),
-		in:   structEmbedTextValue{X: jsontext.Value(` { "fizz" : "buzz" } `)},
+		in:   structEmbedTextValue{X: fredtext.Value(` { "fizz" : "buzz" } `)},
 		want: `{"fizz":"buzz"}`,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/TextValue/NonEmptyN2"),
-		in:   structEmbedTextValue{X: jsontext.Value(` { "fizz" : "buzz" , "foo" : "bar" } `)},
+		in:   structEmbedTextValue{X: fredtext.Value(` { "fizz" : "buzz" , "foo" : "bar" } `)},
 		want: `{"fizz":"buzz","foo":"bar"}`,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/TextValue/NonEmptyWithOthers"),
 		in: structEmbedTextValue{
 			A: 1,
-			X: jsontext.Value(` { "fizz" : "buzz" , "foo" : "bar" } `),
+			X: fredtext.Value(` { "fizz" : "buzz" , "foo" : "bar" } `),
 			B: 2,
 		},
 		// NOTE: Embedded fallback fields are always serialized last.
 		want: `{"A":1,"B":2,"fizz":"buzz","foo":"bar"}`,
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/RejectDuplicateNames"),
-		opts:    []Options{jsontext.AllowDuplicateNames(false)},
-		in:      structEmbedTextValue{X: jsontext.Value(` { "fizz" : "buzz" , "fizz" : "buzz" } `)},
+		opts:    []Options{fredtext.AllowDuplicateNames(false)},
+		in:      structEmbedTextValue{X: fredtext.Value(` { "fizz" : "buzz" , "fizz" : "buzz" } `)},
 		want:    `{"fizz":"buzz"`,
 		wantErr: newDuplicateNameError("/fizz", nil, len64(`{"fizz":"buzz"`)),
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/TextValue/AllowDuplicateNames"),
-		opts: []Options{jsontext.AllowDuplicateNames(true)},
-		in:   structEmbedTextValue{X: jsontext.Value(` { "fizz" : "buzz" , "fizz" : "buzz" } `)},
+		opts: []Options{fredtext.AllowDuplicateNames(true)},
+		in:   structEmbedTextValue{X: fredtext.Value(` { "fizz" : "buzz" , "fizz" : "buzz" } `)},
 		want: `{"fizz":"buzz","fizz":"buzz"}`,
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/RejectInvalidUTF8"),
-		opts:    []Options{jsontext.AllowInvalidUTF8(false)},
-		in:      structEmbedTextValue{X: jsontext.Value(`{"` + "\xde\xad\xbe\xef" + `":"value"}`)},
+		opts:    []Options{fredtext.AllowInvalidUTF8(false)},
+		in:      structEmbedTextValue{X: fredtext.Value(`{"` + "\xde\xad\xbe\xef" + `":"value"}`)},
 		want:    `{`,
 		wantErr: newInvalidUTF8Error(len64(`{"`+"\xde\xad"), ""),
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/TextValue/AllowInvalidUTF8"),
-		opts: []Options{jsontext.AllowInvalidUTF8(true)},
-		in:   structEmbedTextValue{X: jsontext.Value(`{"` + "\xde\xad\xbe\xef" + `":"value"}`)},
+		opts: []Options{fredtext.AllowInvalidUTF8(true)},
+		in:   structEmbedTextValue{X: fredtext.Value(`{"` + "\xde\xad\xbe\xef" + `":"value"}`)},
 		want: `{"ޭ��":"value"}`,
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/InvalidWhitespace"),
-		in:      structEmbedTextValue{X: jsontext.Value("\n\r\t ")},
+		in:      structEmbedTextValue{X: fredtext.Value("\n\r\t ")},
 		want:    `{`,
-		wantErr: EM(io.ErrUnexpectedEOF).withPos(`{`, "").withType(0, T[jsontext.Value]()),
+		wantErr: EM(io.ErrUnexpectedEOF).withPos(`{`, "").withType(0, T[fredtext.Value]()),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/InvalidObject"),
-		in:      structEmbedTextValue{X: jsontext.Value(` true `)},
+		in:      structEmbedTextValue{X: fredtext.Value(` true `)},
 		want:    `{`,
-		wantErr: EM(errRawEmbedNotObject).withPos(`{`, "").withType(0, T[jsontext.Value]()),
+		wantErr: EM(errRawEmbedNotObject).withPos(`{`, "").withType(0, T[fredtext.Value]()),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/InvalidObjectName"),
-		in:      structEmbedTextValue{X: jsontext.Value(` { true : false } `)},
+		in:      structEmbedTextValue{X: fredtext.Value(` { true : false } `)},
 		want:    `{`,
-		wantErr: EM(newNonStringNameError(len64(" { "), "")).withPos(`{`, "").withType(0, T[jsontext.Value]()),
+		wantErr: EM(newNonStringNameError(len64(" { "), "")).withPos(`{`, "").withType(0, T[fredtext.Value]()),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/InvalidEndObject"),
-		in:      structEmbedTextValue{X: jsontext.Value(` { "name" : false , } `)},
+		in:      structEmbedTextValue{X: fredtext.Value(` { "name" : false , } `)},
 		want:    `{"name":false`,
-		wantErr: EM(newInvalidCharacterError(",", "at start of value", len64(` { "name" : false `), "")).withPos(`{"name":false,`, "").withType(0, T[jsontext.Value]()),
+		wantErr: EM(newInvalidCharacterError(",", "at start of value", len64(` { "name" : false `), "")).withPos(`{"name":false,`, "").withType(0, T[fredtext.Value]()),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/InvalidDualObject"),
-		in:      structEmbedTextValue{X: jsontext.Value(`{}{}`)},
+		in:      structEmbedTextValue{X: fredtext.Value(`{}{}`)},
 		want:    `{`,
-		wantErr: EM(newInvalidCharacterError("{", "after top-level value", len64(`{}`), "")).withPos(`{`, "").withType(0, T[jsontext.Value]()),
+		wantErr: EM(newInvalidCharacterError("{", "after top-level value", len64(`{}`), "")).withPos(`{`, "").withType(0, T[fredtext.Value]()),
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/TextValue/Nested/Nil"),
 		in:   structEmbedPointerEmbedTextValue{},
@@ -2228,7 +2228,7 @@ func TestMarshal(t *testing.T) {
 		want: `{}`,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/PointerTextValue/NonEmpty"),
-		in:   structEmbedPointerTextValue{X: addr(jsontext.Value(` { "fizz" : "buzz" } `))},
+		in:   structEmbedPointerTextValue{X: addr(fredtext.Value(` { "fizz" : "buzz" } `))},
 		want: `{"fizz":"buzz"}`,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/PointerTextValue/Nested/Nil"),
@@ -2262,18 +2262,18 @@ func TestMarshal(t *testing.T) {
 		want: `{"A":1,"B":2,"fizz":null}`,
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapStringAny/RejectInvalidUTF8"),
-		opts:    []Options{jsontext.AllowInvalidUTF8(false)},
+		opts:    []Options{fredtext.AllowInvalidUTF8(false)},
 		in:      structEmbedMapStringAny{X: jsonObject{"\xde\xad\xbe\xef": nil}},
 		want:    `{`,
 		wantErr: EM(jsonwire.ErrInvalidUTF8).withPos(`{`, "").withType(0, stringType),
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/MapStringAny/AllowInvalidUTF8"),
-		opts: []Options{jsontext.AllowInvalidUTF8(true)},
+		opts: []Options{fredtext.AllowInvalidUTF8(true)},
 		in:   structEmbedMapStringAny{X: jsonObject{"\xde\xad\xbe\xef": nil}},
 		want: `{"ޭ��":null}`,
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapStringAny/InvalidValue"),
-		opts:    []Options{jsontext.AllowInvalidUTF8(true)},
+		opts:    []Options{fredtext.AllowInvalidUTF8(true)},
 		in:      structEmbedMapStringAny{X: jsonObject{"name": make(chan string)}},
 		want:    `{"name"`,
 		wantErr: EM(nil).withPos(`{"name":`, "/name").withType(0, T[chan string]()),
@@ -2318,7 +2318,7 @@ func TestMarshal(t *testing.T) {
 		want: `{"one":1,"two":2,"zero":0}`,
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/MapStringInt/Deterministic+AllowInvalidUTF8+RejectDuplicateNames"),
-		opts: []Options{Deterministic(true), jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(false)},
+		opts: []Options{Deterministic(true), fredtext.AllowInvalidUTF8(true), fredtext.AllowDuplicateNames(false)},
 		in: structEmbedMapStringInt{
 			X: map[string]int{"\xff": 0, "\xfe": 1},
 		},
@@ -2326,7 +2326,7 @@ func TestMarshal(t *testing.T) {
 		wantErr: newDuplicateNameError("", []byte(`"�"`), len64(`{"�":1`)),
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/MapStringInt/Deterministic+AllowInvalidUTF8+AllowDuplicateNames"),
-		opts: []Options{Deterministic(true), jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)},
+		opts: []Options{Deterministic(true), fredtext.AllowInvalidUTF8(true), fredtext.AllowDuplicateNames(true)},
 		in: structEmbedMapStringInt{
 			X: map[string]int{"\xff": 0, "\xfe": 1},
 		},
@@ -2399,18 +2399,18 @@ func TestMarshal(t *testing.T) {
 		want: `{"A":1,"B":2,"fizz":null}`,
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/RejectInvalidUTF8"),
-		opts:    []Options{jsontext.AllowInvalidUTF8(false)},
+		opts:    []Options{fredtext.AllowInvalidUTF8(false)},
 		in:      structEmbedMapNamedStringAny{X: map[namedString]any{"\xde\xad\xbe\xef": nil}},
 		want:    `{`,
 		wantErr: EM(jsonwire.ErrInvalidUTF8).withPos(`{`, "").withType(0, T[namedString]()),
 	}, {
 		name: jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/AllowInvalidUTF8"),
-		opts: []Options{jsontext.AllowInvalidUTF8(true)},
+		opts: []Options{fredtext.AllowInvalidUTF8(true)},
 		in:   structEmbedMapNamedStringAny{X: map[namedString]any{"\xde\xad\xbe\xef": nil}},
 		want: `{"ޭ��":null}`,
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/InvalidValue"),
-		opts:    []Options{jsontext.AllowInvalidUTF8(true)},
+		opts:    []Options{fredtext.AllowInvalidUTF8(true)},
 		in:      structEmbedMapNamedStringAny{X: map[namedString]any{"name": make(chan string)}},
 		want:    `{"name"`,
 		wantErr: EM(nil).withPos(`{"name":`, "/name").withType(0, T[chan string]()),
@@ -2426,49 +2426,49 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Structs/DuplicateName/NoCaseEmbedTextValue/Other"),
 		in: structNoCaseEmbedTextValue{
-			X: jsontext.Value(`{"dupe":"","dupe":""}`),
+			X: fredtext.Value(`{"dupe":"","dupe":""}`),
 		},
 		want:    `{"dupe":""`,
 		wantErr: newDuplicateNameError("", []byte(`"dupe"`), len64(`{"dupe":""`)),
 	}, {
 		name: jsontest.Name("Structs/DuplicateName/NoCaseEmbedTextValue/Other/AllowDuplicateNames"),
-		opts: []Options{jsontext.AllowDuplicateNames(true)},
+		opts: []Options{fredtext.AllowDuplicateNames(true)},
 		in: structNoCaseEmbedTextValue{
-			X: jsontext.Value(`{"dupe": "", "dupe": ""}`),
+			X: fredtext.Value(`{"dupe": "", "dupe": ""}`),
 		},
 		want: `{"dupe":"","dupe":""}`,
 	}, {
 		name: jsontest.Name("Structs/DuplicateName/NoCaseEmbedTextValue/ExactDifferent"),
 		in: structNoCaseEmbedTextValue{
-			X: jsontext.Value(`{"Aaa": "", "AaA": "", "AAa": "", "AAA": ""}`),
+			X: fredtext.Value(`{"Aaa": "", "AaA": "", "AAa": "", "AAA": ""}`),
 		},
 		want: `{"Aaa":"","AaA":"","AAa":"","AAA":""}`,
 	}, {
 		name: jsontest.Name("Structs/DuplicateName/NoCaseEmbedTextValue/ExactConflict"),
 		in: structNoCaseEmbedTextValue{
-			X: jsontext.Value(`{"Aaa": "", "Aaa": ""}`),
+			X: fredtext.Value(`{"Aaa": "", "Aaa": ""}`),
 		},
 		want:    `{"Aaa":""`,
 		wantErr: newDuplicateNameError("", []byte(`"Aaa"`), len64(`{"Aaa":""`)),
 	}, {
 		name: jsontest.Name("Structs/DuplicateName/NoCaseEmbedTextValue/ExactConflict/AllowDuplicateNames"),
-		opts: []Options{jsontext.AllowDuplicateNames(true)},
+		opts: []Options{fredtext.AllowDuplicateNames(true)},
 		in: structNoCaseEmbedTextValue{
-			X: jsontext.Value(`{"Aaa": "", "Aaa": ""}`),
+			X: fredtext.Value(`{"Aaa": "", "Aaa": ""}`),
 		},
 		want: `{"Aaa":"","Aaa":""}`,
 	}, {
 		name: jsontest.Name("Structs/DuplicateName/NoCaseEmbedTextValue/NoCaseConflict"),
 		in: structNoCaseEmbedTextValue{
-			X: jsontext.Value(`{"Aaa": "", "AaA": "", "aaa": ""}`),
+			X: fredtext.Value(`{"Aaa": "", "AaA": "", "aaa": ""}`),
 		},
 		want:    `{"Aaa":"","AaA":""`,
 		wantErr: newDuplicateNameError("", []byte(`"aaa"`), len64(`{"Aaa":"","AaA":""`)),
 	}, {
 		name: jsontest.Name("Structs/DuplicateName/NoCaseEmbedTextValue/NoCaseConflict/AllowDuplicateNames"),
-		opts: []Options{jsontext.AllowDuplicateNames(true)},
+		opts: []Options{fredtext.AllowDuplicateNames(true)},
 		in: structNoCaseEmbedTextValue{
-			X: jsontext.Value(`{"Aaa": "", "AaA": "", "aaa": ""}`),
+			X: fredtext.Value(`{"Aaa": "", "AaA": "", "aaa": ""}`),
 		},
 		want: `{"Aaa":"","AaA":"","aaa":""}`,
 	}, {
@@ -2476,7 +2476,7 @@ func TestMarshal(t *testing.T) {
 		in: structNoCaseEmbedTextValue{
 			AAA: "x",
 			AaA: "x",
-			X:   jsontext.Value(`{"Aaa": ""}`),
+			X:   fredtext.Value(`{"Aaa": ""}`),
 		},
 		want: `{"AAA":"x","AaA":"x","Aaa":""}`,
 	}, {
@@ -2484,7 +2484,7 @@ func TestMarshal(t *testing.T) {
 		in: structNoCaseEmbedTextValue{
 			AAA: "x",
 			AaA: "x",
-			X:   jsontext.Value(`{"AAA": ""}`),
+			X:   fredtext.Value(`{"AAA": ""}`),
 		},
 		want:    `{"AAA":"x","AaA":"x"`,
 		wantErr: newDuplicateNameError("", []byte(`"AAA"`), len64(`{"AAA":"x","AaA":"x"`)),
@@ -2493,7 +2493,7 @@ func TestMarshal(t *testing.T) {
 		in: structNoCaseEmbedTextValue{
 			AAA: "x",
 			AaA: "x",
-			X:   jsontext.Value(`{"aaa": ""}`),
+			X:   fredtext.Value(`{"aaa": ""}`),
 		},
 		want:    `{"AAA":"x","AaA":"x"`,
 		wantErr: newDuplicateNameError("", []byte(`"aaa"`), len64(`{"AAA":"x","AaA":"x"`)),
@@ -2501,7 +2501,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Structs/DuplicateName/MatchCaseInsensitiveDelimiter"),
 		in: structNoCaseEmbedTextValue{
 			AaA: "x",
-			X:   jsontext.Value(`{"aa_a": ""}`),
+			X:   fredtext.Value(`{"aa_a": ""}`),
 		},
 		want:    `{"AaA":"x"`,
 		wantErr: newDuplicateNameError("", []byte(`"aa_a"`), len64(`{"AaA":"x"`)),
@@ -2542,7 +2542,7 @@ func TestMarshal(t *testing.T) {
 		name:    jsontest.Name("Structs/Invalid/Conflicting"),
 		in:      structConflicting{},
 		want:    ``,
-		wantErr: EM(errors.New("Go struct fields A and B conflict over JSON object name \"conflict\"")).withType(0, T[structConflicting]()),
+		wantErr: EM(errors.New("Go struct fields A and B conflict over FRED object name \"conflict\"")).withType(0, T[structConflicting]()),
 	}, {
 		name:    jsontest.Name("Structs/Invalid/NoneExported"),
 		in:      structNoneExported{},
@@ -2552,17 +2552,17 @@ func TestMarshal(t *testing.T) {
 		name:    jsontest.Name("Structs/Invalid/MalformedTag"),
 		in:      structMalformedTag{},
 		want:    ``,
-		wantErr: EM(errors.New("Go struct field Malformed has malformed `json` tag: invalid character '\"' at start of option (expecting Unicode letter)")).withType(0, T[structMalformedTag]()),
+		wantErr: EM(errors.New("Go struct field Malformed has malformed `fred` tag: invalid character '\"' at start of option (expecting Unicode letter)")).withType(0, T[structMalformedTag]()),
 	}, {
 		name:    jsontest.Name("Structs/Invalid/UnexportedTag"),
 		in:      structUnexportedTag{},
 		want:    ``,
-		wantErr: EM(errors.New("unexported Go struct field unexported cannot have non-ignored `json:\"name\"` tag")).withType(0, T[structUnexportedTag]()),
+		wantErr: EM(errors.New("unexported Go struct field unexported cannot have non-ignored `fred:\"name\"` tag")).withType(0, T[structUnexportedTag]()),
 	}, {
 		name:    jsontest.Name("Structs/Invalid/ExportedEmbedded"),
 		in:      structExportedEmbedded{"hello"},
 		want:    ``,
-		wantErr: EM(errors.New("embedded Go struct field NamedString of non-struct type must be explicitly given a JSON name")).withType(0, T[structExportedEmbedded]()),
+		wantErr: EM(errors.New("embedded Go struct field NamedString of non-struct type must be explicitly given a FRED name")).withType(0, T[structExportedEmbedded]()),
 	}, {
 		name: jsontest.Name("Structs/Valid/ExportedEmbeddedTag"),
 		in:   structExportedEmbeddedTag{"hello"},
@@ -2571,7 +2571,7 @@ func TestMarshal(t *testing.T) {
 		name:    jsontest.Name("Structs/Invalid/UnexportedEmbedded"),
 		in:      structUnexportedEmbedded{},
 		want:    ``,
-		wantErr: EM(errors.New("embedded Go struct field namedString of non-struct type must be explicitly given a JSON name")).withType(0, T[structUnexportedEmbedded]()),
+		wantErr: EM(errors.New("embedded Go struct field namedString of non-struct type must be explicitly given a FRED name")).withType(0, T[structUnexportedEmbedded]()),
 	}, {
 		name:    jsontest.Name("Structs/Invalid/UnexportedEmbeddedTag"),
 		in:      structUnexportedEmbeddedTag{},
@@ -2633,7 +2633,7 @@ func TestMarshal(t *testing.T) {
 			return s
 		}(),
 		want:    strings.Repeat(`[`, startDetectingCyclesAfter) + `[`,
-		wantErr: EM(internal.ErrCycle).withPos(strings.Repeat("[", startDetectingCyclesAfter+1), jsontext.Pointer(strings.Repeat("/0", startDetectingCyclesAfter+1))).withType(0, T[recursiveSlice]()),
+		wantErr: EM(internal.ErrCycle).withPos(strings.Repeat("[", startDetectingCyclesAfter+1), fredtext.Pointer(strings.Repeat("/0", startDetectingCyclesAfter+1))).withType(0, T[recursiveSlice]()),
 	}, {
 		name: jsontest.Name("Slices/NonCyclicSlice"),
 		in: func() []any {
@@ -2728,7 +2728,7 @@ func TestMarshal(t *testing.T) {
 			return p
 		}(),
 		want:    strings.Repeat(`{"P":`, startDetectingCyclesAfter) + `{"P"`,
-		wantErr: EM(internal.ErrCycle).withPos(strings.Repeat(`{"P":`, startDetectingCyclesAfter+1), jsontext.Pointer(strings.Repeat("/P", startDetectingCyclesAfter+1))).withType(0, T[*recursivePointer]()),
+		wantErr: EM(internal.ErrCycle).withPos(strings.Repeat(`{"P":`, startDetectingCyclesAfter+1), fredtext.Pointer(strings.Repeat("/P", startDetectingCyclesAfter+1))).withType(0, T[*recursivePointer]()),
 	}, {
 		name: jsontest.Name("Pointers/IgnoreInvalidFormat"),
 		opts: []Options{invalidFormatOption},
@@ -2843,7 +2843,7 @@ func TestMarshal(t *testing.T) {
 		want: `{"X":{}}`,
 	}, {
 		name: jsontest.Name("Interfaces/Any/Maps/Empty/Multiline"),
-		opts: []Options{jsontext.Multiline(true), jsontext.WithIndent("")},
+		opts: []Options{fredtext.Multiline(true), fredtext.WithIndent("")},
 		in:   struct{ X any }{map[string]any{}},
 		want: "{\n\"X\": {}\n}",
 	}, {
@@ -2857,13 +2857,13 @@ func TestMarshal(t *testing.T) {
 		want: `{"X":{"alpha":"","bravo":""}}`,
 	}, {
 		name:    jsontest.Name("Interfaces/Any/Maps/Deterministic+AllowInvalidUTF8+RejectDuplicateNames"),
-		opts:    []Options{Deterministic(true), jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(false)},
+		opts:    []Options{Deterministic(true), fredtext.AllowInvalidUTF8(true), fredtext.AllowDuplicateNames(false)},
 		in:      struct{ X any }{map[string]any{"\xff": "", "\xfe": ""}},
 		want:    `{"X":{"�":""`,
 		wantErr: newDuplicateNameError("/X", []byte(`"�"`), len64(`{"X":{"�":"",`)),
 	}, {
 		name: jsontest.Name("Interfaces/Any/Maps/Deterministic+AllowInvalidUTF8+AllowDuplicateNames"),
-		opts: []Options{Deterministic(true), jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)},
+		opts: []Options{Deterministic(true), fredtext.AllowInvalidUTF8(true), fredtext.AllowDuplicateNames(true)},
 		in:   struct{ X any }{map[string]any{"\xff": "alpha", "\xfe": "bravo"}},
 		want: `{"X":{"�":"bravo","�":"alpha"}}`,
 	}, {
@@ -2873,13 +2873,13 @@ func TestMarshal(t *testing.T) {
 		wantErr: newInvalidUTF8Error(len64(`{"X":{`), "/X"),
 	}, {
 		name:    jsontest.Name("Interfaces/Any/Maps/AllowInvalidUTF8+RejectDuplicateNames"),
-		opts:    []Options{jsontext.AllowInvalidUTF8(true)},
+		opts:    []Options{fredtext.AllowInvalidUTF8(true)},
 		in:      struct{ X any }{map[string]any{"\xff": "", "\xfe": ""}},
 		want:    `{"X":{"�":""`,
 		wantErr: newDuplicateNameError("/X", []byte(`"�"`), len64(`{"X":{"�":"",`)),
 	}, {
 		name: jsontest.Name("Interfaces/Any/Maps/AllowInvalidUTF8+AllowDuplicateNames"),
-		opts: []Options{jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)},
+		opts: []Options{fredtext.AllowInvalidUTF8(true), fredtext.AllowDuplicateNames(true)},
 		in:   struct{ X any }{map[string]any{"\xff": "", "\xfe": ""}},
 		want: `{"X":{"�":"","�":""}}`,
 	}, {
@@ -2890,7 +2890,7 @@ func TestMarshal(t *testing.T) {
 			return struct{ X any }{m}
 		}(),
 		want:    `{"X"` + strings.Repeat(`:{""`, startDetectingCyclesAfter),
-		wantErr: EM(internal.ErrCycle).withPos(`{"X":`+strings.Repeat(`{"":`, startDetectingCyclesAfter), "/X"+jsontext.Pointer(strings.Repeat("/", startDetectingCyclesAfter))).withType(0, T[map[string]any]()),
+		wantErr: EM(internal.ErrCycle).withPos(`{"X":`+strings.Repeat(`{"":`, startDetectingCyclesAfter), "/X"+fredtext.Pointer(strings.Repeat("/", startDetectingCyclesAfter))).withType(0, T[map[string]any]()),
 	}, {
 		name: jsontest.Name("Interfaces/Any/Slices/Nil"),
 		in:   struct{ X any }{[]any(nil)},
@@ -2906,7 +2906,7 @@ func TestMarshal(t *testing.T) {
 		want: `{"X":[]}`,
 	}, {
 		name: jsontest.Name("Interfaces/Any/Slices/Empty/Multiline"),
-		opts: []Options{jsontext.Multiline(true), jsontext.WithIndent("")},
+		opts: []Options{fredtext.Multiline(true), fredtext.WithIndent("")},
 		in:   struct{ X any }{[]any{}},
 		want: "{\n\"X\": []\n}",
 	}, {
@@ -2921,7 +2921,7 @@ func TestMarshal(t *testing.T) {
 			return struct{ X any }{s}
 		}(),
 		want:    `{"X":` + strings.Repeat(`[`, startDetectingCyclesAfter),
-		wantErr: EM(internal.ErrCycle).withPos(`{"X":`+strings.Repeat(`[`, startDetectingCyclesAfter), "/X"+jsontext.Pointer(strings.Repeat("/0", startDetectingCyclesAfter))).withType(0, T[[]any]()),
+		wantErr: EM(internal.ErrCycle).withPos(`{"X":`+strings.Repeat(`[`, startDetectingCyclesAfter), "/X"+fredtext.Pointer(strings.Repeat("/0", startDetectingCyclesAfter))).withType(0, T[[]any]()),
 	}, {
 		name: jsontest.Name("Methods/NilPointer"),
 		in:   struct{ X *allMethods }{X: (*allMethods)(nil)}, // method should not be called
@@ -2933,27 +2933,27 @@ func TestMarshal(t *testing.T) {
 		want: `{"X":null}`,
 	}, {
 		name: jsontest.Name("Methods/AllMethods"),
-		in:   struct{ X *allMethods }{X: &allMethods{method: "MarshalJSONTo", value: []byte(`"hello"`)}},
+		in:   struct{ X *allMethods }{X: &allMethods{method: "MarshalFREDTo", value: []byte(`"hello"`)}},
 		want: `{"X":"hello"}`,
 	}, {
 		name: jsontest.Name("Methods/AllMethodsExceptJSONv2"),
-		in:   struct{ X *allMethodsExceptJSONv2 }{X: &allMethodsExceptJSONv2{allMethods: allMethods{method: "MarshalJSON", value: []byte(`"hello"`)}}},
+		in:   struct{ X *allMethodsExceptJSONv2 }{X: &allMethodsExceptJSONv2{allMethods: allMethods{method: "MarshalFRED", value: []byte(`"hello"`)}}},
 		want: `{"X":"hello"}`,
 	}, {
 		name: jsontest.Name("Methods/AllMethodsExceptJSONv1"),
-		in:   struct{ X *allMethodsExceptJSONv1 }{X: &allMethodsExceptJSONv1{allMethods: allMethods{method: "MarshalJSONTo", value: []byte(`"hello"`)}}},
+		in:   struct{ X *allMethodsExceptJSONv1 }{X: &allMethodsExceptJSONv1{allMethods: allMethods{method: "MarshalFREDTo", value: []byte(`"hello"`)}}},
 		want: `{"X":"hello"}`,
 	}, {
 		name: jsontest.Name("Methods/AllMethodsExceptText"),
-		in:   struct{ X *allMethodsExceptText }{X: &allMethodsExceptText{allMethods: allMethods{method: "MarshalJSONTo", value: []byte(`"hello"`)}}},
+		in:   struct{ X *allMethodsExceptText }{X: &allMethodsExceptText{allMethods: allMethods{method: "MarshalFREDTo", value: []byte(`"hello"`)}}},
 		want: `{"X":"hello"}`,
 	}, {
 		name: jsontest.Name("Methods/OnlyMethodJSONv2"),
-		in:   struct{ X *onlyMethodJSONv2 }{X: &onlyMethodJSONv2{allMethods: allMethods{method: "MarshalJSONTo", value: []byte(`"hello"`)}}},
+		in:   struct{ X *onlyMethodJSONv2 }{X: &onlyMethodJSONv2{allMethods: allMethods{method: "MarshalFREDTo", value: []byte(`"hello"`)}}},
 		want: `{"X":"hello"}`,
 	}, {
 		name: jsontest.Name("Methods/OnlyMethodJSONv1"),
-		in:   struct{ X *onlyMethodJSONv1 }{X: &onlyMethodJSONv1{allMethods: allMethods{method: "MarshalJSON", value: []byte(`"hello"`)}}},
+		in:   struct{ X *onlyMethodJSONv1 }{X: &onlyMethodJSONv1{allMethods: allMethods{method: "MarshalFRED", value: []byte(`"hello"`)}}},
 		want: `{"X":"hello"}`,
 	}, {
 		name: jsontest.Name("Methods/OnlyMethodText"),
@@ -2978,7 +2978,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		// NOTE: Fixes https://go.dev/issue/46516.
 		name: jsontest.Name("Methods/Anonymous"),
-		in:   struct{ X struct{ allMethods } }{X: struct{ allMethods }{allMethods{method: "MarshalJSONTo", value: []byte(`"hello"`)}}},
+		in:   struct{ X struct{ allMethods } }{X: struct{ allMethods }{allMethods{method: "MarshalFREDTo", value: []byte(`"hello"`)}}},
 		want: `{"X":"hello"}`,
 	}, {
 		// NOTE: Fixes https://go.dev/issue/22967.
@@ -2988,9 +2988,9 @@ func TestMarshal(t *testing.T) {
 			M map[string]allMethods
 			I any
 		}{
-			V: allMethods{method: "MarshalJSONTo", value: []byte(`"hello"`)},
-			M: map[string]allMethods{"K": {method: "MarshalJSONTo", value: []byte(`"hello"`)}},
-			I: allMethods{method: "MarshalJSONTo", value: []byte(`"hello"`)},
+			V: allMethods{method: "MarshalFREDTo", value: []byte(`"hello"`)},
+			M: map[string]allMethods{"K": {method: "MarshalFREDTo", value: []byte(`"hello"`)}},
+			I: allMethods{method: "MarshalFREDTo", value: []byte(`"hello"`)},
 		},
 		want: `{"V":"hello","M":{"K":"hello"},"I":"hello"}`,
 	}, {
@@ -3017,28 +3017,28 @@ func TestMarshal(t *testing.T) {
 		want: `{"called":1,"fizz":123}`,
 	}, {
 		name: jsontest.Name("Methods/Invalid/JSONv2/Error"),
-		in: marshalJSONv2Func(func(*jsontext.Encoder) error {
+		in: marshalJSONv2Func(func(*fredtext.Encoder) error {
 			return errSomeError
 		}),
 		wantErr: EM(errSomeError).withType(0, T[marshalJSONv2Func]()),
 	}, {
 		name: jsontest.Name("Methods/Invalid/JSONv2/TooFew"),
-		in: marshalJSONv2Func(func(*jsontext.Encoder) error {
+		in: marshalJSONv2Func(func(*fredtext.Encoder) error {
 			return nil // do nothing
 		}),
 		wantErr: EM(errNonSingularValue).withType(0, T[marshalJSONv2Func]()),
 	}, {
 		name: jsontest.Name("Methods/Invalid/JSONv2/TooMany"),
-		in: marshalJSONv2Func(func(enc *jsontext.Encoder) error {
-			enc.WriteToken(jsontext.Null)
-			enc.WriteToken(jsontext.Null)
+		in: marshalJSONv2Func(func(enc *fredtext.Encoder) error {
+			enc.WriteToken(fredtext.Null)
+			enc.WriteToken(fredtext.Null)
 			return nil
 		}),
 		want:    `nullnull`,
 		wantErr: EM(errNonSingularValue).withPos(`nullnull`, "").withType(0, T[marshalJSONv2Func]()),
 	}, {
 		name: jsontest.Name("Methods/Invalid/JSONv2/ErrUnsupported"),
-		in: marshalJSONv2Func(func(enc *jsontext.Encoder) error {
+		in: marshalJSONv2Func(func(enc *fredtext.Encoder) error {
 			return errors.ErrUnsupported
 		}),
 		wantErr: EM(nil).withType(0, T[marshalJSONv2Func]()),
@@ -3059,7 +3059,7 @@ func TestMarshal(t *testing.T) {
 		in: marshalJSONv1Func(func() ([]byte, error) {
 			return nil, errors.ErrUnsupported
 		}),
-		wantErr: EM(errors.New("MarshalJSON method may not return errors.ErrUnsupported")).withType(0, T[marshalJSONv1Func]()),
+		wantErr: EM(errors.New("MarshalFRED method may not return errors.ErrUnsupported")).withType(0, T[marshalJSONv1Func]()),
 	}, {
 		name: jsontest.Name("Methods/AppendText"),
 		in:   appendTextFunc(func(b []byte) ([]byte, error) { return append(b, "hello"...), nil }),
@@ -3078,7 +3078,7 @@ func TestMarshal(t *testing.T) {
 		wantErr: EM(newInvalidUTF8Error(0, "")).withType(0, T[appendTextFunc]()),
 	}, {
 		name: jsontest.Name("Methods/AppendText/AllowInvalidUTF8"),
-		opts: []Options{jsontext.AllowInvalidUTF8(true)},
+		opts: []Options{fredtext.AllowInvalidUTF8(true)},
 		in:   appendTextFunc(func(b []byte) ([]byte, error) { return append(b, "\xde\xad\xbe\xef"...), nil }),
 		want: "\"\xde\xad\ufffd\ufffd\"",
 	}, {
@@ -3095,7 +3095,7 @@ func TestMarshal(t *testing.T) {
 		wantErr: EM(newInvalidUTF8Error(0, "")).withType(0, T[marshalTextFunc]()),
 	}, {
 		name: jsontest.Name("Methods/Text/AllowInvalidUTF8"),
-		opts: []Options{jsontext.AllowInvalidUTF8(true)},
+		opts: []Options{fredtext.AllowInvalidUTF8(true)},
 		in: marshalTextFunc(func() ([]byte, error) {
 			return []byte("\xde\xad\xbe\xef"), nil
 		}),
@@ -3109,8 +3109,8 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Methods/Invalid/MapKey/JSONv2/Syntax"),
 		in: map[any]string{
-			addr(marshalJSONv2Func(func(enc *jsontext.Encoder) error {
-				return enc.WriteToken(jsontext.Null)
+			addr(marshalJSONv2Func(func(enc *fredtext.Encoder) error {
+				return enc.WriteToken(fredtext.Null)
 			})): "invalid",
 		},
 		want:    `{`,
@@ -3169,8 +3169,8 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Bool/V2"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
-				return enc.WriteToken(jsontext.String("called"))
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
+				return enc.WriteToken(fredtext.String("called"))
 			})),
 		},
 		in:   true,
@@ -3178,7 +3178,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/NamedBool/V2/NoMatch"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v namedBool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v namedBool) error {
 				return errMustNotCall
 			})),
 		},
@@ -3187,8 +3187,8 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/NamedBool/V2/Match"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v namedBool) error {
-				return enc.WriteToken(jsontext.String("called"))
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v namedBool) error {
+				return enc.WriteToken(fredtext.String("called"))
 			})),
 		},
 		in:   namedBool(true),
@@ -3196,9 +3196,9 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/PointerBool/V2/Match"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v *bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v *bool) error {
 				_ = *v // must be a non-nil pointer
-				return enc.WriteToken(jsontext.String("called"))
+				return enc.WriteToken(fredtext.String("called"))
 			})),
 		},
 		in:   true,
@@ -3247,7 +3247,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Bool/V2/DirectError"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
 				return errSomeError
 			})),
 		},
@@ -3256,7 +3256,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Bool/V2/TooFew"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
 				return nil
 			})),
 		},
@@ -3265,7 +3265,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Bool/V2/TooMany"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
 				enc.WriteValue([]byte(`"hello"`))
 				enc.WriteValue([]byte(`"world"`))
 				return nil
@@ -3277,7 +3277,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Bool/V2/Skipped"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
 				return errors.ErrUnsupported
 			})),
 		},
@@ -3286,7 +3286,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Bool/V2/ProcessBeforeSkip"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
 				enc.WriteValue([]byte(`"hello"`))
 				return errors.ErrUnsupported
 			})),
@@ -3297,7 +3297,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Bool/V2/WrappedUnsupportedError"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
 				return fmt.Errorf("wrap: %w", errors.ErrUnsupported)
 			})),
 		},
@@ -3366,7 +3366,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Key/NoCaseString/V2"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v nocaseString) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v nocaseString) error {
 				return enc.WriteValue([]byte(`"called"`))
 			})),
 		},
@@ -3375,7 +3375,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Key/PointerNoCaseString/V2"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v *nocaseString) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v *nocaseString) error {
 				_ = *v // must be a non-nil pointer
 				return enc.WriteValue([]byte(`"called"`))
 			})),
@@ -3385,7 +3385,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Key/TextMarshaler/V2"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v encoding.TextMarshaler) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v encoding.TextMarshaler) error {
 				_ = *v.(*nocaseString) // must be a non-nil *nocaseString
 				return enc.WriteValue([]byte(`"called"`))
 			})),
@@ -3395,8 +3395,8 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Key/NoCaseString/V2/InvalidToken"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v nocaseString) error {
-				return enc.WriteToken(jsontext.Null)
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v nocaseString) error {
+				return enc.WriteToken(fredtext.Null)
 			})),
 		},
 		in:      map[nocaseString]string{"hello": "world"},
@@ -3405,7 +3405,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Key/NoCaseString/V2/InvalidValue"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v nocaseString) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v nocaseString) error {
 				return enc.WriteValue([]byte(`null`))
 			})),
 		},
@@ -3444,7 +3444,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Value/NoCaseString/V2"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v nocaseString) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v nocaseString) error {
 				return enc.WriteValue([]byte(`"called"`))
 			})),
 		},
@@ -3453,7 +3453,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Value/PointerNoCaseString/V2"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v *nocaseString) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v *nocaseString) error {
 				_ = *v // must be a non-nil pointer
 				return enc.WriteValue([]byte(`"called"`))
 			})),
@@ -3463,7 +3463,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Value/TextMarshaler/V2"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v encoding.TextMarshaler) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v encoding.TextMarshaler) error {
 				_ = *v.(*nocaseString) // must be a non-nil *nocaseString
 				return enc.WriteValue([]byte(`"called"`))
 			})),
@@ -3480,10 +3480,10 @@ func TestMarshal(t *testing.T) {
 				MarshalFunc(func(v *string) ([]byte, error) {
 					return []byte(`"called2"`), nil
 				}),
-				MarshalToFunc(func(enc *jsontext.Encoder, v []byte) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v []byte) error {
 					return enc.WriteValue([]byte(`"called3"`))
 				}),
-				MarshalToFunc(func(enc *jsontext.Encoder, v *int64) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v *int64) error {
 					return enc.WriteValue([]byte(`"called4"`))
 				}),
 			)),
@@ -3503,10 +3503,10 @@ func TestMarshal(t *testing.T) {
 				MarshalFunc(func(v *stringMarshalNonEmpty) ([]byte, error) {
 					return []byte(`""`), nil
 				}),
-				MarshalToFunc(func(enc *jsontext.Encoder, v bytesMarshalNonEmpty) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v bytesMarshalNonEmpty) error {
 					return enc.WriteValue([]byte(`{}`))
 				}),
-				MarshalToFunc(func(enc *jsontext.Encoder, v *float64) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v *float64) error {
 					return enc.WriteValue([]byte(`[]`))
 				}),
 				MarshalFunc(func(v mapMarshalNonEmpty) ([]byte, error) {
@@ -3515,7 +3515,7 @@ func TestMarshal(t *testing.T) {
 				MarshalFunc(func(v []string) ([]byte, error) {
 					return []byte(`"called3"`), nil
 				}),
-				MarshalToFunc(func(enc *jsontext.Encoder, v *sliceMarshalNonEmpty) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v *sliceMarshalNonEmpty) error {
 					return enc.WriteValue([]byte(`"called4"`))
 				}),
 			)),
@@ -3532,10 +3532,10 @@ func TestMarshal(t *testing.T) {
 				MarshalFunc(func(v *string) ([]byte, error) {
 					panic("should not be called")
 				}),
-				MarshalToFunc(func(enc *jsontext.Encoder, v []byte) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v []byte) error {
 					panic("should not be called")
 				}),
-				MarshalToFunc(func(enc *jsontext.Encoder, v *int64) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v *int64) error {
 					panic("should not be called")
 				}),
 			)),
@@ -3549,7 +3549,7 @@ func TestMarshal(t *testing.T) {
 				MarshalFunc(func(v structEmbeddedL1) ([]byte, error) {
 					panic("should not be called")
 				}),
-				MarshalToFunc(func(enc *jsontext.Encoder, v *StructEmbed2) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v *StructEmbed2) error {
 					panic("should not be called")
 				}),
 			)),
@@ -3568,7 +3568,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Array/Elem"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v *bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v *bool) error {
 				return enc.WriteValue([]byte(`"` + strconv.FormatBool(*v) + `"`))
 			})),
 		},
@@ -3577,7 +3577,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Pointer/Nil"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v *bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v *bool) error {
 				panic("should not be called")
 			})),
 		},
@@ -3586,7 +3586,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Pointer/NonNil"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v *bool) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v *bool) error {
 				return enc.WriteValue([]byte(`"called"`))
 			})),
 		},
@@ -3595,7 +3595,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Interface/Nil"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v fmt.Stringer) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v fmt.Stringer) error {
 				panic("should not be called")
 			})),
 		},
@@ -3604,7 +3604,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Interface/NonNil/MatchInterface"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v fmt.Stringer) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v fmt.Stringer) error {
 				return enc.WriteValue([]byte(`"called"`))
 			})),
 		},
@@ -3613,7 +3613,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Interface/NonNil/MatchConcrete"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v valueStringer) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v valueStringer) error {
 				return enc.WriteValue([]byte(`"called"`))
 			})),
 		},
@@ -3622,7 +3622,7 @@ func TestMarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Interface/NonNil/MatchPointer"),
 		opts: []Options{
-			WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, v *valueStringer) error {
+			WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, v *valueStringer) error {
 				return enc.WriteValue([]byte(`"called"`))
 			})),
 		},
@@ -3650,8 +3650,8 @@ func TestMarshal(t *testing.T) {
 					}
 					return errors.ErrUnsupported
 				}
-				makeValueChecker := func(name string, want []PV) func(e *jsontext.Encoder, v any) error {
-					checkNext := func(e *jsontext.Encoder, v any) error {
+				makeValueChecker := func(name string, want []PV) func(e *fredtext.Encoder, v any) error {
+					checkNext := func(e *fredtext.Encoder, v any) error {
 						xe := export.Encoder(e)
 						p := P{len(xe.Tokens.Stack), xe.Tokens.Last.Length()}
 						rv := reflect.ValueOf(v)
@@ -3676,8 +3676,8 @@ func TestMarshal(t *testing.T) {
 					})
 					return checkNext
 				}
-				makePositionChecker := func(name string, want []P) func(e *jsontext.Encoder, v any) error {
-					checkNext := func(e *jsontext.Encoder, v any) error {
+				makePositionChecker := func(name string, want []P) func(e *fredtext.Encoder, v any) error {
+					checkNext := func(e *fredtext.Encoder, v any) error {
 						xe := export.Encoder(e)
 						p := P{len(xe.Tokens.Stack), xe.Tokens.Last.Length()}
 						switch {
@@ -3753,7 +3753,7 @@ func TestMarshal(t *testing.T) {
 					{P{1, 13}, addr("LAST")},
 				}
 				checkAny := makeValueChecker("any", wantAny)
-				anyMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v any) error {
+				anyMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v any) error {
 					return checkAny(enc, v)
 				})
 
@@ -3764,17 +3764,17 @@ func TestMarshal(t *testing.T) {
 					}
 				}
 				checkPointerAny := makeValueChecker("*any", wantPointerAny)
-				pointerAnyMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v *any) error {
+				pointerAnyMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v *any) error {
 					return checkPointerAny(enc, v)
 				})
 
 				checkNamedAny := makeValueChecker("namedAny", wantAny)
-				namedAnyMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v namedAny) error {
+				namedAnyMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v namedAny) error {
 					return checkNamedAny(enc, v)
 				})
 
 				checkPointerNamedAny := makeValueChecker("*namedAny", nil)
-				pointerNamedAnyMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v *namedAny) error {
+				pointerNamedAnyMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v *namedAny) error {
 					return checkPointerNamedAny(enc, v)
 				})
 
@@ -3786,38 +3786,38 @@ func TestMarshal(t *testing.T) {
 					}
 				}
 				checkStringer := makeValueChecker("stringer", wantStringer)
-				stringerMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v stringer) error {
+				stringerMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v stringer) error {
 					return checkStringer(enc, v)
 				})
 
 				checkPointerStringer := makeValueChecker("*stringer", nil)
-				pointerStringerMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v *stringer) error {
+				pointerStringerMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v *stringer) error {
 					return checkPointerStringer(enc, v)
 				})
 
 				wantValueStringer := []P{{1, 1}, {1, 3}, {1, 6}}
 				checkValueValueStringer := makePositionChecker("valueStringer", wantValueStringer)
-				valueValueStringerMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v valueStringer) error {
+				valueValueStringerMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v valueStringer) error {
 					return checkValueValueStringer(enc, v)
 				})
 
 				checkPointerValueStringer := makePositionChecker("*valueStringer", wantValueStringer)
-				pointerValueStringerMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v *valueStringer) error {
+				pointerValueStringerMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v *valueStringer) error {
 					return checkPointerValueStringer(enc, v)
 				})
 
 				wantPointerStringer := []P{{1, 7}, {1, 9}, {1, 12}}
 				checkValuePointerStringer := makePositionChecker("pointerStringer", wantPointerStringer)
-				valuePointerStringerMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v pointerStringer) error {
+				valuePointerStringerMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v pointerStringer) error {
 					return checkValuePointerStringer(enc, v)
 				})
 
 				checkPointerPointerStringer := makePositionChecker("*pointerStringer", wantPointerStringer)
-				pointerPointerStringerMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v *pointerStringer) error {
+				pointerPointerStringerMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v *pointerStringer) error {
 					return checkPointerPointerStringer(enc, v)
 				})
 
-				lastMarshaler := MarshalToFunc(func(enc *jsontext.Encoder, v string) error {
+				lastMarshaler := MarshalToFunc(func(enc *fredtext.Encoder, v string) error {
 					return checkLast()
 				})
 
@@ -3860,7 +3860,7 @@ func TestMarshal(t *testing.T) {
 				MarshalFunc(func(bool) ([]byte, error) {
 					return []byte(`"called"`), nil
 				}),
-				MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
 					panic("should not be called")
 				}),
 			)),
@@ -3871,8 +3871,8 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Functions/Precedence/V2First"),
 		opts: []Options{
 			WithMarshalers(JoinMarshalers(
-				MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
-					return enc.WriteToken(jsontext.String("called"))
+				MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
+					return enc.WriteToken(fredtext.String("called"))
 				}),
 				MarshalFunc(func(bool) ([]byte, error) {
 					panic("should not be called")
@@ -3885,7 +3885,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Functions/Precedence/V2Skipped"),
 		opts: []Options{
 			WithMarshalers(JoinMarshalers(
-				MarshalToFunc(func(enc *jsontext.Encoder, v bool) error {
+				MarshalToFunc(func(enc *fredtext.Encoder, v bool) error {
 					return errors.ErrUnsupported
 				}),
 				MarshalFunc(func(bool) ([]byte, error) {
@@ -3931,16 +3931,16 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Duration/Zero"),
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		in: struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}{0, 0},
 		want: `{"D1":"0s","D2":0}`,
 	}, {
 		name: jsontest.Name("Duration/Positive"),
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		in: struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}{
 			123456789123456789,
 			123456789123456789,
@@ -3950,8 +3950,8 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Duration/Negative"),
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		in: struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}{
 			-123456789123456789,
 			-123456789123456789,
@@ -3961,9 +3961,9 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Duration/Nanos/String"),
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		in: struct {
-			D1 time.Duration `json:",string,format:nano"`
-			D2 time.Duration `json:",string,format:nano"`
-			D3 time.Duration `json:",string,format:nano"`
+			D1 time.Duration `fred:",string,format:nano"`
+			D2 time.Duration `fred:",string,format:nano"`
+			D3 time.Duration `fred:",string,format:nano"`
 		}{
 			math.MinInt64,
 			0,
@@ -3974,7 +3974,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Duration/Format/Invalid"),
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		in: struct {
-			D time.Duration `json:",format:invalid"`
+			D time.Duration `fred:",format:invalid"`
 		}{},
 		want:    `{"D"`,
 		wantErr: EM(errInvalidFormatFlag).withPos(`{"D":`, "/D").withType(0, T[time.Duration]()),
@@ -3986,7 +3986,7 @@ func TestMarshal(t *testing.T) {
 		want: `"0s"`,
 		}, { */
 		name: jsontest.Name("Duration/Format"),
-		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), jsontext.Multiline(true)},
+		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), fredtext.Multiline(true)},
 		in: structDurationFormat{
 			12*time.Hour + 34*time.Minute + 56*time.Second + 78*time.Millisecond + 90*time.Microsecond + 12*time.Nanosecond,
 			12*time.Hour + 34*time.Minute + 56*time.Second + 78*time.Millisecond + 90*time.Microsecond + 12*time.Nanosecond,
@@ -4018,10 +4018,10 @@ func TestMarshal(t *testing.T) {
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		in: struct {
 			T1 time.Time
-			T2 time.Time `json:",format:RFC822"`
-			T3 time.Time `json:",format:'2006-01-02'"`
-			T4 time.Time `json:",omitzero"`
-			T5 time.Time `json:",omitempty"`
+			T2 time.Time `fred:",format:RFC822"`
+			T3 time.Time `fred:",format:'2006-01-02'"`
+			T4 time.Time `fred:",omitzero"`
+			T5 time.Time `fred:",omitempty"`
 		}{
 			time.Time{},
 			time.Time{},
@@ -4034,7 +4034,7 @@ func TestMarshal(t *testing.T) {
 		want: `{"T1":"0001-01-01T00:00:00Z","T2":"01 Jan 01 00:00 UTC","T3":"0001-01-01","T5":"0001-01-01T00:00:00Z"}`,
 	}, {
 		name: jsontest.Name("Time/Format"),
-		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), jsontext.Multiline(true)},
+		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), fredtext.Multiline(true)},
 		in: structTimeFormat{
 			time.Date(1234, 1, 2, 3, 4, 5, 6, time.UTC),
 			time.Date(1234, 1, 2, 3, 4, 5, 6, time.UTC),
@@ -4101,7 +4101,7 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Time/Format/Invalid"),
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		in: struct {
-			T time.Time `json:",format:UndefinedConstant"`
+			T time.Time `fred:",format:UndefinedConstant"`
 		}{},
 		want:    `{"T"`,
 		wantErr: EM(errors.New(`invalid format flag "UndefinedConstant"`)).withPos(`{"T":`, "/T").withType(0, timeTimeType),
@@ -4171,7 +4171,7 @@ func TestMarshal(t *testing.T) {
 				got, gotErr = Marshal(tt.in, tt.opts...)
 			}
 			if tt.canonicalize {
-				(*jsontext.Value)(&got).Canonicalize()
+				(*fredtext.Value)(&got).Canonicalize()
 			}
 			if string(got) != tt.want {
 				t.Errorf("%s: Marshal output mismatch:\ngot  %s\nwant %s", tt.name.Where, got, tt.want)
@@ -5173,7 +5173,7 @@ func TestUnmarshal(t *testing.T) {
 		wantErr: newDuplicateNameError("", []byte(`"-0"`), len64(`{"0":1,`)),
 	}, {
 		name:  jsontest.Name("Maps/DuplicateName/Int/AllowDuplicateNames"),
-		opts:  []Options{jsontext.AllowDuplicateNames(true)},
+		opts:  []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf: `{"0":1,"-0":-1}`,
 		inVal: new(map[int]int),
 		want:  addr(map[int]int{0: -1}), // latter takes precedence
@@ -5190,7 +5190,7 @@ func TestUnmarshal(t *testing.T) {
 		wantErr: newDuplicateNameError("", []byte(`"1"`), len64(`{"1.0":"1.0",`)),
 	}, {
 		name:  jsontest.Name("Maps/DuplicateName/Float/AllowDuplicateNames"),
-		opts:  []Options{jsontext.AllowDuplicateNames(true)},
+		opts:  []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf: `{"1.0":"1.0","1":"1","1e0":"1e0"}`,
 		inVal: new(map[float64]string),
 		want:  addr(map[float64]string{1: "1e0"}), // latter takes precedence
@@ -5207,13 +5207,13 @@ func TestUnmarshal(t *testing.T) {
 		wantErr: newDuplicateNameError("", []byte(`"HELLO"`), len64(`{"hello":"hello",`)),
 	}, {
 		name:  jsontest.Name("Maps/DuplicateName/NoCaseString/AllowDuplicateNames"),
-		opts:  []Options{jsontext.AllowDuplicateNames(true)},
+		opts:  []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf: `{"hello":"hello","HELLO":"HELLO"}`,
 		inVal: new(map[nocaseString]string),
 		want:  addr(map[nocaseString]string{"hello": "HELLO"}), // latter takes precedence
 	}, {
 		name:  jsontest.Name("Maps/DuplicateName/NoCaseString/OverwriteExisting"),
-		opts:  []Options{jsontext.AllowDuplicateNames(true)},
+		opts:  []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf: `{"HELLO":"HELLO"}`,
 		inVal: addr(map[nocaseString]string{"hello": "hello"}),
 		want:  addr(map[nocaseString]string{"hello": "HELLO"}),
@@ -5253,7 +5253,7 @@ func TestUnmarshal(t *testing.T) {
 		// where existing map entries were not merged into.
 		// See https://go.dev/issue/31924.
 		name:  jsontest.Name("Maps/Merge"),
-		opts:  []Options{jsontext.AllowDuplicateNames(true)},
+		opts:  []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf: `{"k1":{"k2":"v2"},"k2":{"k1":"v1"},"k2":{"k2":"v2"}}`,
 		inVal: addr(map[string]map[string]string{
 			"k1": {"k1": "v1"},
@@ -5633,10 +5633,10 @@ func TestUnmarshal(t *testing.T) {
 		},
 		inBuf: `{"Array":[false,true,false,true,false,true]}`,
 		inVal: new(struct {
-			Array []byte `json:",format:array"`
+			Array []byte `fred:",format:array"`
 		}),
 		want: addr(struct {
-			Array []byte `json:",format:array"`
+			Array []byte `fred:",format:array"`
 		}{
 			Array: []byte{0, 1, 0, 1, 0, 1},
 		}),
@@ -6001,70 +6001,70 @@ func TestUnmarshal(t *testing.T) {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/Noop"),
 		inBuf: `{"A":1,"B":2}`,
 		inVal: new(structEmbedTextValue),
-		want:  addr(structEmbedTextValue{A: 1, X: jsontext.Value(nil), B: 2}),
+		want:  addr(structEmbedTextValue{A: 1, X: fredtext.Value(nil), B: 2}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/MergeN1/Nil"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2}`,
 		inVal: new(structEmbedTextValue),
-		want:  addr(structEmbedTextValue{A: 1, X: jsontext.Value(`{"fizz":"buzz"}`), B: 2}),
+		want:  addr(structEmbedTextValue{A: 1, X: fredtext.Value(`{"fizz":"buzz"}`), B: 2}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/MergeN1/Empty"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2}`,
-		inVal: addr(structEmbedTextValue{X: jsontext.Value{}}),
-		want:  addr(structEmbedTextValue{A: 1, X: jsontext.Value(`{"fizz":"buzz"}`), B: 2}),
+		inVal: addr(structEmbedTextValue{X: fredtext.Value{}}),
+		want:  addr(structEmbedTextValue{A: 1, X: fredtext.Value(`{"fizz":"buzz"}`), B: 2}),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/MergeN1/Whitespace"),
 		inBuf:   `{"A":1,"fizz":"buzz","B":2}`,
-		inVal:   addr(structEmbedTextValue{X: jsontext.Value("\n\r\t ")}),
-		want:    addr(structEmbedTextValue{A: 1, X: jsontext.Value("")}),
-		wantErr: EU(errRawEmbedNotObject).withPos(`{"A":1,`, "/fizz").withType('"', T[jsontext.Value]()),
+		inVal:   addr(structEmbedTextValue{X: fredtext.Value("\n\r\t ")}),
+		want:    addr(structEmbedTextValue{A: 1, X: fredtext.Value("")}),
+		wantErr: EU(errRawEmbedNotObject).withPos(`{"A":1,`, "/fizz").withType('"', T[fredtext.Value]()),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/MergeN1/Null"),
 		inBuf:   `{"A":1,"fizz":"buzz","B":2}`,
-		inVal:   addr(structEmbedTextValue{X: jsontext.Value("null")}),
-		want:    addr(structEmbedTextValue{A: 1, X: jsontext.Value("null")}),
-		wantErr: EU(errRawEmbedNotObject).withPos(`{"A":1,`, "/fizz").withType('"', T[jsontext.Value]()),
+		inVal:   addr(structEmbedTextValue{X: fredtext.Value("null")}),
+		want:    addr(structEmbedTextValue{A: 1, X: fredtext.Value("null")}),
+		wantErr: EU(errRawEmbedNotObject).withPos(`{"A":1,`, "/fizz").withType('"', T[fredtext.Value]()),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/MergeN1/ObjectN0"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2}`,
-		inVal: addr(structEmbedTextValue{X: jsontext.Value(` { } `)}),
-		want:  addr(structEmbedTextValue{A: 1, X: jsontext.Value(` {"fizz":"buzz"}`), B: 2}),
+		inVal: addr(structEmbedTextValue{X: fredtext.Value(` { } `)}),
+		want:  addr(structEmbedTextValue{A: 1, X: fredtext.Value(` {"fizz":"buzz"}`), B: 2}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/MergeN2/ObjectN1"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2,"foo": [ 1 , 2 , 3 ]}`,
-		inVal: addr(structEmbedTextValue{X: jsontext.Value(` { "fizz" : "buzz" } `)}),
-		want:  addr(structEmbedTextValue{A: 1, X: jsontext.Value(` { "fizz" : "buzz","fizz":"buzz","foo":[ 1 , 2 , 3 ]}`), B: 2}),
+		inVal: addr(structEmbedTextValue{X: fredtext.Value(` { "fizz" : "buzz" } `)}),
+		want:  addr(structEmbedTextValue{A: 1, X: fredtext.Value(` { "fizz" : "buzz","fizz":"buzz","foo":[ 1 , 2 , 3 ]}`), B: 2}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/Merge/EndObject"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2}`,
-		inVal: addr(structEmbedTextValue{X: jsontext.Value(` } `)}),
+		inVal: addr(structEmbedTextValue{X: fredtext.Value(` } `)}),
 		// NOTE: This produces invalid output,
 		// but the value being merged into is already invalid.
-		want: addr(structEmbedTextValue{A: 1, X: jsontext.Value(`,"fizz":"buzz"}`), B: 2}),
+		want: addr(structEmbedTextValue{A: 1, X: fredtext.Value(`,"fizz":"buzz"}`), B: 2}),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/MergeInvalidValue"),
 		inBuf:   `{"A":1,"fizz":nil,"B":2}`,
 		inVal:   new(structEmbedTextValue),
-		want:    addr(structEmbedTextValue{A: 1, X: jsontext.Value(`{"fizz":`)}),
+		want:    addr(structEmbedTextValue{A: 1, X: fredtext.Value(`{"fizz":`)}),
 		wantErr: newInvalidCharacterError("i", "in literal null (expecting 'u')", len64(`{"A":1,"fizz":n`), "/fizz"),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/CaseSensitive"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2,"a":3}`,
 		inVal: new(structEmbedTextValue),
-		want:  addr(structEmbedTextValue{A: 1, X: jsontext.Value(`{"fizz":"buzz","a":3}`), B: 2}),
+		want:  addr(structEmbedTextValue{A: 1, X: fredtext.Value(`{"fizz":"buzz","a":3}`), B: 2}),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/TextValue/RejectDuplicateNames"),
-		opts:    []Options{jsontext.AllowDuplicateNames(false)},
+		opts:    []Options{fredtext.AllowDuplicateNames(false)},
 		inBuf:   `{"A":1,"fizz":"buzz","B":2,"fizz":"buzz"}`,
 		inVal:   new(structEmbedTextValue),
-		want:    addr(structEmbedTextValue{A: 1, X: jsontext.Value(`{"fizz":"buzz"}`), B: 2}),
+		want:    addr(structEmbedTextValue{A: 1, X: fredtext.Value(`{"fizz":"buzz"}`), B: 2}),
 		wantErr: newDuplicateNameError("", []byte(`"fizz"`), len64(`{"A":1,"fizz":"buzz","B":2,`)),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/AllowDuplicateNames"),
-		opts:  []Options{jsontext.AllowDuplicateNames(true)},
+		opts:  []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf: `{"A":1,"fizz":"buzz","B":2,"fizz":"buzz"}`,
 		inVal: new(structEmbedTextValue),
-		want:  addr(structEmbedTextValue{A: 1, X: jsontext.Value(`{"fizz":"buzz","fizz":"buzz"}`), B: 2}),
+		want:  addr(structEmbedTextValue{A: 1, X: fredtext.Value(`{"fizz":"buzz","fizz":"buzz"}`), B: 2}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/Nested/Noop"),
 		inBuf: `{}`,
@@ -6077,8 +6077,8 @@ func TestUnmarshal(t *testing.T) {
 		want: addr(structEmbedPointerEmbedTextValue{
 			X: &struct {
 				A int
-				X jsontext.Value `json:",embed"`
-			}{A: 1, X: jsontext.Value(`{"fizz":"buzz"}`)},
+				X fredtext.Value `fred:",embed"`
+			}{A: 1, X: fredtext.Value(`{"fizz":"buzz"}`)},
 		}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/TextValue/Nested/Merge"),
@@ -6086,14 +6086,14 @@ func TestUnmarshal(t *testing.T) {
 		inVal: addr(structEmbedPointerEmbedTextValue{
 			X: &struct {
 				A int
-				X jsontext.Value `json:",embed"`
+				X fredtext.Value `fred:",embed"`
 			}{A: 1},
 		}),
 		want: addr(structEmbedPointerEmbedTextValue{
 			X: &struct {
 				A int
-				X jsontext.Value `json:",embed"`
-			}{A: 1, X: jsontext.Value(`{"fizz":"buzz"}`)},
+				X fredtext.Value `fred:",embed"`
+			}{A: 1, X: fredtext.Value(`{"fizz":"buzz"}`)},
 		}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/PointerTextValue/Noop"),
@@ -6104,20 +6104,20 @@ func TestUnmarshal(t *testing.T) {
 		name:  jsontest.Name("Structs/EmbeddedFallback/PointerTextValue/Alloc"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2}`,
 		inVal: new(structEmbedPointerTextValue),
-		want:  addr(structEmbedPointerTextValue{A: 1, X: addr(jsontext.Value(`{"fizz":"buzz"}`)), B: 2}),
+		want:  addr(structEmbedPointerTextValue{A: 1, X: addr(fredtext.Value(`{"fizz":"buzz"}`)), B: 2}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/PointerTextValue/Merge"),
 		inBuf: `{"A":1,"fizz":"buzz","B":2}`,
-		inVal: addr(structEmbedPointerTextValue{X: addr(jsontext.Value(`{"fizz":"buzz"}`))}),
-		want:  addr(structEmbedPointerTextValue{A: 1, X: addr(jsontext.Value(`{"fizz":"buzz","fizz":"buzz"}`)), B: 2}),
+		inVal: addr(structEmbedPointerTextValue{X: addr(fredtext.Value(`{"fizz":"buzz"}`))}),
+		want:  addr(structEmbedPointerTextValue{A: 1, X: addr(fredtext.Value(`{"fizz":"buzz","fizz":"buzz"}`)), B: 2}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/PointerTextValue/Nested/Nil"),
 		inBuf: `{"fizz":"buzz"}`,
 		inVal: new(structEmbedEmbedPointerTextValue),
 		want: addr(structEmbedEmbedPointerTextValue{
 			X: struct {
-				X *jsontext.Value `json:",embed"`
-			}{X: addr(jsontext.Value(`{"fizz":"buzz"}`))},
+				X *fredtext.Value `fred:",embed"`
+			}{X: addr(fredtext.Value(`{"fizz":"buzz"}`))},
 		}),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/MapStringAny/Noop"),
@@ -6170,14 +6170,14 @@ func TestUnmarshal(t *testing.T) {
 		want:  addr(structEmbedMapStringAny{A: 1, X: jsonObject{"fizz": "buzz", "a": 3.0}, B: 2}),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapStringAny/RejectDuplicateNames"),
-		opts:    []Options{jsontext.AllowDuplicateNames(false)},
+		opts:    []Options{fredtext.AllowDuplicateNames(false)},
 		inBuf:   `{"A":1,"fizz":"buzz","B":2,"fizz":"buzz"}`,
 		inVal:   new(structEmbedMapStringAny),
 		want:    addr(structEmbedMapStringAny{A: 1, X: jsonObject{"fizz": "buzz"}, B: 2}),
 		wantErr: newDuplicateNameError("", []byte(`"fizz"`), len64(`{"A":1,"fizz":"buzz","B":2,`)),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/MapStringAny/AllowDuplicateNames"),
-		opts:  []Options{jsontext.AllowDuplicateNames(true)},
+		opts:  []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf: `{"A":1,"fizz":{"one":1,"two":-2},"B":2,"fizz":{"two":2,"three":3}}`,
 		inVal: new(structEmbedMapStringAny),
 		want:  addr(structEmbedMapStringAny{A: 1, X: jsonObject{"fizz": jsonObject{"one": 1.0, "two": 2.0, "three": 3.0}}, B: 2}),
@@ -6193,7 +6193,7 @@ func TestUnmarshal(t *testing.T) {
 		want: addr(structEmbedPointerEmbedMapStringAny{
 			X: &struct {
 				A int
-				X jsonObject `json:",embed"`
+				X jsonObject `fred:",embed"`
 			}{A: 1, X: jsonObject{"fizz": "buzz"}},
 		}),
 	}, {
@@ -6202,13 +6202,13 @@ func TestUnmarshal(t *testing.T) {
 		inVal: addr(structEmbedPointerEmbedMapStringAny{
 			X: &struct {
 				A int
-				X jsonObject `json:",embed"`
+				X jsonObject `fred:",embed"`
 			}{A: 1},
 		}),
 		want: addr(structEmbedPointerEmbedMapStringAny{
 			X: &struct {
 				A int
-				X jsonObject `json:",embed"`
+				X jsonObject `fred:",embed"`
 			}{A: 1, X: jsonObject{"fizz": "buzz"}},
 		}),
 	}, {
@@ -6244,7 +6244,7 @@ func TestUnmarshal(t *testing.T) {
 		inVal: new(structEmbedEmbedPointerMapStringAny),
 		want: addr(structEmbedEmbedPointerMapStringAny{
 			X: struct {
-				X *jsonObject `json:",embed"`
+				X *jsonObject `fred:",embed"`
 			}{X: addr(jsonObject{"fizz": "buzz"})},
 		}),
 	}, {
@@ -6393,14 +6393,14 @@ func TestUnmarshal(t *testing.T) {
 		want:  addr(structEmbedMapNamedStringAny{A: 1, X: map[namedString]any{"fizz": "buzz", "a": 3.0}, B: 2}),
 	}, {
 		name:    jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/RejectDuplicateNames"),
-		opts:    []Options{jsontext.AllowDuplicateNames(false)},
+		opts:    []Options{fredtext.AllowDuplicateNames(false)},
 		inBuf:   `{"A":1,"fizz":"buzz","B":2,"fizz":"buzz"}`,
 		inVal:   new(structEmbedMapNamedStringAny),
 		want:    addr(structEmbedMapNamedStringAny{A: 1, X: map[namedString]any{"fizz": "buzz"}, B: 2}),
 		wantErr: newDuplicateNameError("", []byte(`"fizz"`), len64(`{"A":1,"fizz":"buzz","B":2,`)),
 	}, {
 		name:  jsontest.Name("Structs/EmbeddedFallback/MapNamedStringAny/AllowDuplicateNames"),
-		opts:  []Options{jsontext.AllowDuplicateNames(true)},
+		opts:  []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf: `{"A":1,"fizz":{"one":1,"two":-2},"B":2,"fizz":{"two":2,"three":3}}`,
 		inVal: new(structEmbedMapNamedStringAny),
 		want:  addr(structEmbedMapNamedStringAny{A: 1, X: map[namedString]any{"fizz": map[string]any{"one": 1.0, "two": 2.0, "three": 3.0}}, B: 2}),
@@ -6411,7 +6411,7 @@ func TestUnmarshal(t *testing.T) {
 		inVal: new(structEmbedTextValue),
 		want: addr(structEmbedTextValue{
 			A: 1,
-			X: jsontext.Value(`{"fizz":"buzz"}`),
+			X: fredtext.Value(`{"fizz":"buzz"}`),
 			B: 2,
 		}),
 	}, {
@@ -6450,14 +6450,14 @@ func TestUnmarshal(t *testing.T) {
 		wantErr: EU(errAmbiguousName).withPos(`{`, "/aa_a").withType('"', T[structNoCase]()),
 	}, {
 		name:    jsontest.Name("Structs/NoCase/Merge/AllowDuplicateNames/Ambiguous"),
-		opts:    []Options{jsontext.AllowDuplicateNames(true)},
+		opts:    []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf:   `{"AaA":"AaA","aaa":"aaa","aAa":"aAa"}`,
 		inVal:   new(structNoCase),
 		want:    addr(structNoCase{AaA: "AaA"}),
 		wantErr: EU(errAmbiguousName).withPos(`{"AaA":"AaA",`, "/aaa").withType('"', T[structNoCase]()),
 	}, {
 		name:    jsontest.Name("Structs/NoCase/Merge/RejectDuplicateNames/Ambiguous"),
-		opts:    []Options{jsontext.AllowDuplicateNames(false)},
+		opts:    []Options{fredtext.AllowDuplicateNames(false)},
 		inBuf:   `{"AaA":"AaA","aaa":"aaa"}`,
 		inVal:   new(structNoCase),
 		want:    addr(structNoCase{AaA: "AaA"}),
@@ -6493,47 +6493,47 @@ func TestUnmarshal(t *testing.T) {
 		name:  jsontest.Name("Structs/DuplicateName/Embed/Unknown"),
 		inBuf: `{"unknown":""}`,
 		inVal: addr(structNoCaseEmbedTextValue{}),
-		want:  addr(structNoCaseEmbedTextValue{X: jsontext.Value(`{"unknown":""}`)}),
+		want:  addr(structNoCaseEmbedTextValue{X: fredtext.Value(`{"unknown":""}`)}),
 	}, {
 		name:  jsontest.Name("Structs/DuplicateName/Embed/UnknownMerge"),
 		inBuf: `{"unknown":""}`,
-		inVal: addr(structNoCaseEmbedTextValue{X: jsontext.Value(`{"unknown":""}`)}),
-		want:  addr(structNoCaseEmbedTextValue{X: jsontext.Value(`{"unknown":"","unknown":""}`)}),
+		inVal: addr(structNoCaseEmbedTextValue{X: fredtext.Value(`{"unknown":""}`)}),
+		want:  addr(structNoCaseEmbedTextValue{X: fredtext.Value(`{"unknown":"","unknown":""}`)}),
 	}, {
 		name:  jsontest.Name("Structs/DuplicateName/Embed/NoCaseOkay"),
 		inBuf: `{"b":"","B":""}`,
 		inVal: addr(structNoCaseEmbedTextValue{}),
-		want:  addr(structNoCaseEmbedTextValue{X: jsontext.Value(`{"b":"","B":""}`)}),
+		want:  addr(structNoCaseEmbedTextValue{X: fredtext.Value(`{"b":"","B":""}`)}),
 	}, {
 		name:    jsontest.Name("Structs/DuplicateName/Embed/ExactConflict"),
 		inBuf:   `{"b":"","b":""}`,
 		inVal:   addr(structNoCaseEmbedTextValue{}),
-		want:    addr(structNoCaseEmbedTextValue{X: jsontext.Value(`{"b":""}`)}),
+		want:    addr(structNoCaseEmbedTextValue{X: fredtext.Value(`{"b":""}`)}),
 		wantErr: newDuplicateNameError("", []byte(`"b"`), len64(`{"b":"",`)),
 	}, {
 		name:    jsontest.Name("Structs/Invalid/ErrUnexpectedEOF"),
 		inBuf:   ``,
 		inVal:   addr(structAll{}),
 		want:    addr(structAll{}),
-		wantErr: &jsontext.SyntacticError{Err: io.ErrUnexpectedEOF},
+		wantErr: &fredtext.SyntacticError{Err: io.ErrUnexpectedEOF},
 	}, {
 		name:    jsontest.Name("Structs/Invalid/ErrUnexpectedEOF"),
 		inBuf:   " \n\r\t",
 		inVal:   addr(structAll{}),
 		want:    addr(structAll{}),
-		wantErr: &jsontext.SyntacticError{Err: io.ErrUnexpectedEOF, ByteOffset: len64(" \n\r\t")},
+		wantErr: &fredtext.SyntacticError{Err: io.ErrUnexpectedEOF, ByteOffset: len64(" \n\r\t")},
 	}, {
 		name:    jsontest.Name("Structs/Invalid/NestedErrUnexpectedEOF"),
 		inBuf:   `{"Pointer":`,
 		inVal:   addr(structAll{}),
 		want:    addr(structAll{Pointer: new(structAll)}),
-		wantErr: &jsontext.SyntacticError{ByteOffset: len64(`{"Pointer":`), JSONPointer: "/Pointer", Err: io.ErrUnexpectedEOF},
+		wantErr: &fredtext.SyntacticError{ByteOffset: len64(`{"Pointer":`), JSONPointer: "/Pointer", Err: io.ErrUnexpectedEOF},
 	}, {
 		name:    jsontest.Name("Structs/Invalid/Conflicting"),
 		inBuf:   `{}`,
 		inVal:   addr(structConflicting{}),
 		want:    addr(structConflicting{}),
-		wantErr: EU(errors.New(`Go struct fields A and B conflict over JSON object name "conflict"`)).withType('{', T[structConflicting]()),
+		wantErr: EU(errors.New(`Go struct fields A and B conflict over FRED object name "conflict"`)).withType('{', T[structConflicting]()),
 	}, {
 		name:    jsontest.Name("Structs/Invalid/NoneExported"),
 		inBuf:   ` {}`,
@@ -6545,19 +6545,19 @@ func TestUnmarshal(t *testing.T) {
 		inBuf:   `{}`,
 		inVal:   addr(structMalformedTag{}),
 		want:    addr(structMalformedTag{}),
-		wantErr: EU(errors.New("Go struct field Malformed has malformed `json` tag: invalid character '\"' at start of option (expecting Unicode letter)")).withType('{', T[structMalformedTag]()),
+		wantErr: EU(errors.New("Go struct field Malformed has malformed `fred` tag: invalid character '\"' at start of option (expecting Unicode letter)")).withType('{', T[structMalformedTag]()),
 	}, {
 		name:    jsontest.Name("Structs/Invalid/UnexportedTag"),
 		inBuf:   `{}`,
 		inVal:   addr(structUnexportedTag{}),
 		want:    addr(structUnexportedTag{}),
-		wantErr: EU(errors.New("unexported Go struct field unexported cannot have non-ignored `json:\"name\"` tag")).withType('{', T[structUnexportedTag]()),
+		wantErr: EU(errors.New("unexported Go struct field unexported cannot have non-ignored `fred:\"name\"` tag")).withType('{', T[structUnexportedTag]()),
 	}, {
 		name:    jsontest.Name("Structs/Invalid/ExportedEmbedded"),
 		inBuf:   `{"NamedString":"hello"}`,
 		inVal:   addr(structExportedEmbedded{}),
 		want:    addr(structExportedEmbedded{}),
-		wantErr: EU(errors.New("embedded Go struct field NamedString of non-struct type must be explicitly given a JSON name")).withType('{', T[structExportedEmbedded]()),
+		wantErr: EU(errors.New("embedded Go struct field NamedString of non-struct type must be explicitly given a FRED name")).withType('{', T[structExportedEmbedded]()),
 	}, {
 		name:  jsontest.Name("Structs/Valid/ExportedEmbeddedTag"),
 		inBuf: `{"name":"hello"}`,
@@ -6568,7 +6568,7 @@ func TestUnmarshal(t *testing.T) {
 		inBuf:   `{}`,
 		inVal:   addr(structUnexportedEmbedded{}),
 		want:    addr(structUnexportedEmbedded{}),
-		wantErr: EU(errors.New("embedded Go struct field namedString of non-struct type must be explicitly given a JSON name")).withType('{', T[structUnexportedEmbedded]()),
+		wantErr: EU(errors.New("embedded Go struct field namedString of non-struct type must be explicitly given a FRED name")).withType('{', T[structUnexportedEmbedded]()),
 	}, {
 		name:  jsontest.Name("Structs/UnexportedEmbeddedStruct"),
 		inBuf: `{"Bool":true,"FizzBuzz":5,"Addr":"192.168.0.1"}`,
@@ -7059,7 +7059,7 @@ func TestUnmarshal(t *testing.T) {
 		wantErr: newDuplicateNameError("/X", []byte(`"fizz"`), len64(`{"X":{"fizz":"buzz",`)),
 	}, {
 		name:    jsontest.Name("Interfaces/Any/Maps/AllowDuplicateNames"),
-		opts:    []Options{jsontext.AllowDuplicateNames(true)},
+		opts:    []Options{fredtext.AllowDuplicateNames(true)},
 		inBuf:   `{"X":{"fizz":"buzz","fizz":true}}`,
 		inVal:   new(struct{ X any }),
 		want:    addr(struct{ X any }{map[string]any{"fizz": "buzz"}}),
@@ -7078,7 +7078,7 @@ func TestUnmarshal(t *testing.T) {
 		name:  jsontest.Name("Methods/NilPointer/Value"),
 		inBuf: `{"X":"value"}`,
 		inVal: addr(struct{ X *allMethods }{X: (*allMethods)(nil)}),
-		want:  addr(struct{ X *allMethods }{X: &allMethods{method: "UnmarshalJSONFrom", value: []byte(`"value"`)}}),
+		want:  addr(struct{ X *allMethods }{X: &allMethods{method: "UnmarshalFREDFrom", value: []byte(`"value"`)}}),
 	}, {
 		name:  jsontest.Name("Methods/NilInterface/Null"),
 		inBuf: `{"X":null}`,
@@ -7088,37 +7088,37 @@ func TestUnmarshal(t *testing.T) {
 		name:  jsontest.Name("Methods/NilInterface/Value"),
 		inBuf: `{"X":"value"}`,
 		inVal: addr(struct{ X MarshalerTo }{X: (*allMethods)(nil)}),
-		want:  addr(struct{ X MarshalerTo }{X: &allMethods{method: "UnmarshalJSONFrom", value: []byte(`"value"`)}}),
+		want:  addr(struct{ X MarshalerTo }{X: &allMethods{method: "UnmarshalFREDFrom", value: []byte(`"value"`)}}),
 	}, {
 		name:  jsontest.Name("Methods/AllMethods"),
 		inBuf: `{"X":"hello"}`,
 		inVal: new(struct{ X *allMethods }),
-		want:  addr(struct{ X *allMethods }{X: &allMethods{method: "UnmarshalJSONFrom", value: []byte(`"hello"`)}}),
+		want:  addr(struct{ X *allMethods }{X: &allMethods{method: "UnmarshalFREDFrom", value: []byte(`"hello"`)}}),
 	}, {
 		name:  jsontest.Name("Methods/AllMethodsExceptJSONv2"),
 		inBuf: `{"X":"hello"}`,
 		inVal: new(struct{ X *allMethodsExceptJSONv2 }),
-		want:  addr(struct{ X *allMethodsExceptJSONv2 }{X: &allMethodsExceptJSONv2{allMethods: allMethods{method: "UnmarshalJSON", value: []byte(`"hello"`)}}}),
+		want:  addr(struct{ X *allMethodsExceptJSONv2 }{X: &allMethodsExceptJSONv2{allMethods: allMethods{method: "UnmarshalFRED", value: []byte(`"hello"`)}}}),
 	}, {
 		name:  jsontest.Name("Methods/AllMethodsExceptJSONv1"),
 		inBuf: `{"X":"hello"}`,
 		inVal: new(struct{ X *allMethodsExceptJSONv1 }),
-		want:  addr(struct{ X *allMethodsExceptJSONv1 }{X: &allMethodsExceptJSONv1{allMethods: allMethods{method: "UnmarshalJSONFrom", value: []byte(`"hello"`)}}}),
+		want:  addr(struct{ X *allMethodsExceptJSONv1 }{X: &allMethodsExceptJSONv1{allMethods: allMethods{method: "UnmarshalFREDFrom", value: []byte(`"hello"`)}}}),
 	}, {
 		name:  jsontest.Name("Methods/AllMethodsExceptText"),
 		inBuf: `{"X":"hello"}`,
 		inVal: new(struct{ X *allMethodsExceptText }),
-		want:  addr(struct{ X *allMethodsExceptText }{X: &allMethodsExceptText{allMethods: allMethods{method: "UnmarshalJSONFrom", value: []byte(`"hello"`)}}}),
+		want:  addr(struct{ X *allMethodsExceptText }{X: &allMethodsExceptText{allMethods: allMethods{method: "UnmarshalFREDFrom", value: []byte(`"hello"`)}}}),
 	}, {
 		name:  jsontest.Name("Methods/OnlyMethodJSONv2"),
 		inBuf: `{"X":"hello"}`,
 		inVal: new(struct{ X *onlyMethodJSONv2 }),
-		want:  addr(struct{ X *onlyMethodJSONv2 }{X: &onlyMethodJSONv2{allMethods: allMethods{method: "UnmarshalJSONFrom", value: []byte(`"hello"`)}}}),
+		want:  addr(struct{ X *onlyMethodJSONv2 }{X: &onlyMethodJSONv2{allMethods: allMethods{method: "UnmarshalFREDFrom", value: []byte(`"hello"`)}}}),
 	}, {
 		name:  jsontest.Name("Methods/OnlyMethodJSONv1"),
 		inBuf: `{"X":"hello"}`,
 		inVal: new(struct{ X *onlyMethodJSONv1 }),
-		want:  addr(struct{ X *onlyMethodJSONv1 }{X: &onlyMethodJSONv1{allMethods: allMethods{method: "UnmarshalJSON", value: []byte(`"hello"`)}}}),
+		want:  addr(struct{ X *onlyMethodJSONv1 }{X: &onlyMethodJSONv1{allMethods: allMethods{method: "UnmarshalFRED", value: []byte(`"hello"`)}}}),
 	}, {
 		name:  jsontest.Name("Methods/OnlyMethodText"),
 		inBuf: `{"X":"hello"}`,
@@ -7141,7 +7141,7 @@ func TestUnmarshal(t *testing.T) {
 		name:  jsontest.Name("Methods/Anonymous"),
 		inBuf: `{"X":"hello"}`,
 		inVal: new(struct{ X struct{ allMethods } }),
-		want:  addr(struct{ X struct{ allMethods } }{X: struct{ allMethods }{allMethods{method: "UnmarshalJSONFrom", value: []byte(`"hello"`)}}}),
+		want:  addr(struct{ X struct{ allMethods } }{X: struct{ allMethods }{allMethods{method: "UnmarshalFREDFrom", value: []byte(`"hello"`)}}}),
 	}, {
 		// NOTE: Fixes https://go.dev/issue/22967.
 		name:  jsontest.Name("Methods/Addressable"),
@@ -7158,9 +7158,9 @@ func TestUnmarshal(t *testing.T) {
 			M map[string]allMethods
 			I any
 		}{
-			V: allMethods{method: "UnmarshalJSONFrom", value: []byte(`"hello"`)},
-			M: map[string]allMethods{"K": {method: "UnmarshalJSONFrom", value: []byte(`"hello"`)}},
-			I: allMethods{method: "UnmarshalJSONFrom", value: []byte(`"hello"`)},
+			V: allMethods{method: "UnmarshalFREDFrom", value: []byte(`"hello"`)},
+			M: map[string]allMethods{"K": {method: "UnmarshalFREDFrom", value: []byte(`"hello"`)}},
+			I: allMethods{method: "UnmarshalFREDFrom", value: []byte(`"hello"`)},
 		}),
 	}, {
 		// NOTE: Fixes https://go.dev/issue/29732.
@@ -7187,21 +7187,21 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name:  jsontest.Name("Methods/Invalid/JSONv2/Error"),
 		inBuf: `{}`,
-		inVal: addr(unmarshalJSONv2Func(func(*jsontext.Decoder) error {
+		inVal: addr(unmarshalJSONv2Func(func(*fredtext.Decoder) error {
 			return errSomeError
 		})),
 		wantErr: EU(errSomeError).withType(0, T[unmarshalJSONv2Func]()),
 	}, {
 		name:  jsontest.Name("Methods/Invalid/JSONv2/TooFew"),
 		inBuf: `{}`,
-		inVal: addr(unmarshalJSONv2Func(func(*jsontext.Decoder) error {
+		inVal: addr(unmarshalJSONv2Func(func(*fredtext.Decoder) error {
 			return nil // do nothing
 		})),
 		wantErr: EU(errNonSingularValue).withType(0, T[unmarshalJSONv2Func]()),
 	}, {
 		name:  jsontest.Name("Methods/Invalid/JSONv2/TooMany"),
 		inBuf: `{}{}`,
-		inVal: addr(unmarshalJSONv2Func(func(dec *jsontext.Decoder) error {
+		inVal: addr(unmarshalJSONv2Func(func(dec *fredtext.Decoder) error {
 			dec.ReadValue()
 			dec.ReadValue()
 			return nil
@@ -7210,7 +7210,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name:  jsontest.Name("Methods/Invalid/JSONv2/ErrUnsupported"),
 		inBuf: `{}`,
-		inVal: addr(unmarshalJSONv2Func(func(*jsontext.Decoder) error {
+		inVal: addr(unmarshalJSONv2Func(func(*fredtext.Decoder) error {
 			return errors.ErrUnsupported
 		})),
 		wantErr: EU(nil).withType(0, T[unmarshalJSONv2Func]()),
@@ -7227,7 +7227,7 @@ func TestUnmarshal(t *testing.T) {
 		inVal: addr(unmarshalJSONv1Func(func([]byte) error {
 			return errors.ErrUnsupported
 		})),
-		wantErr: EU(wrapErrUnsupported(errors.ErrUnsupported, "UnmarshalJSON method")).withType('{', T[unmarshalJSONv1Func]()),
+		wantErr: EU(wrapErrUnsupported(errors.ErrUnsupported, "UnmarshalFRED method")).withType('{', T[unmarshalJSONv1Func]()),
 	}, {
 		name:  jsontest.Name("Methods/Invalid/Text/Error"),
 		inBuf: `"value"`,
@@ -7296,7 +7296,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/String/V2"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				switch b, err := dec.ReadValue(); {
 				case err != nil:
 					return err
@@ -7313,7 +7313,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/NamedString/V2/NoMatch"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *namedString) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *namedString) error {
 				panic("should not be called")
 			})),
 		},
@@ -7323,7 +7323,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/NamedString/V2/Match"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *namedString) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *namedString) error {
 				switch t, err := dec.ReadToken(); {
 				case err != nil:
 					return err
@@ -7378,7 +7378,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/String/V2/DirectError"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				return errSomeError
 			})),
 		},
@@ -7389,7 +7389,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/String/V2/TooFew"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				return nil
 			})),
 		},
@@ -7400,7 +7400,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/String/V2/TooMany"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				if _, err := dec.ReadValue(); err != nil {
 					return err
 				}
@@ -7417,7 +7417,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/String/V2/Skipped"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				return errors.ErrUnsupported
 			})),
 		},
@@ -7427,7 +7427,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/String/V2/ProcessBeforeSkip"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				if _, err := dec.ReadValue(); err != nil {
 					return err
 				}
@@ -7441,7 +7441,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/String/V2/WrappedUnsupported"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				return fmt.Errorf("wrap: %w", errors.ErrUnsupported)
 			})),
 		},
@@ -7479,7 +7479,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Key/NoCaseString/V2"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *nocaseString) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *nocaseString) error {
 				switch t, err := dec.ReadToken(); {
 				case err != nil:
 					return err
@@ -7496,7 +7496,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Key/TextMarshaler/V2"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v encoding.TextMarshaler) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v encoding.TextMarshaler) error {
 				switch b, err := dec.ReadValue(); {
 				case err != nil:
 					return err
@@ -7513,7 +7513,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Key/String/V1/DuplicateName"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				if _, err := dec.ReadValue(); err != nil {
 					return err
 				}
@@ -7557,7 +7557,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Value/NoCaseString/V2"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *nocaseString) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *nocaseString) error {
 				switch t, err := dec.ReadToken(); {
 				case err != nil:
 					return err
@@ -7574,7 +7574,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Map/Value/TextMarshaler/V2"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v encoding.TextMarshaler) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v encoding.TextMarshaler) error {
 				switch b, err := dec.ReadValue(); {
 				case err != nil:
 					return err
@@ -7606,7 +7606,7 @@ func TestUnmarshal(t *testing.T) {
 					*v = "called2"
 					return nil
 				}),
-				UnmarshalFromFunc(func(dec *jsontext.Decoder, v *[]byte) error {
+				UnmarshalFromFunc(func(dec *fredtext.Decoder, v *[]byte) error {
 					switch t, err := dec.ReadToken(); {
 					case err != nil:
 						return err
@@ -7616,7 +7616,7 @@ func TestUnmarshal(t *testing.T) {
 					*v = []byte("called3")
 					return nil
 				}),
-				UnmarshalFromFunc(func(dec *jsontext.Decoder, v *int64) error {
+				UnmarshalFromFunc(func(dec *fredtext.Decoder, v *int64) error {
 					switch b, err := dec.ReadValue(); {
 					case err != nil:
 						return err
@@ -7638,7 +7638,7 @@ func TestUnmarshal(t *testing.T) {
 				UnmarshalFunc(func([]byte, *structEmbeddedL1) error {
 					panic("should not be called")
 				}),
-				UnmarshalFromFunc(func(dec *jsontext.Decoder, v *StructEmbed2) error {
+				UnmarshalFromFunc(func(dec *fredtext.Decoder, v *StructEmbed2) error {
 					panic("should not be called")
 				}),
 			)),
@@ -7677,7 +7677,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Pointer/Nil"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				t, err := dec.ReadToken()
 				*v = strings.ToUpper(t.String())
 				return err
@@ -7689,7 +7689,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Pointer/NonNil"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 				t, err := dec.ReadToken()
 				*v = strings.ToUpper(t.String())
 				return err
@@ -7701,7 +7701,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Interface/Nil"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v fmt.Stringer) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v fmt.Stringer) error {
 				panic("should not be called")
 			})),
 		},
@@ -7712,7 +7712,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Interface/NetIP"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *fmt.Stringer) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *fmt.Stringer) error {
 				*v = net.IP{}
 				return errors.ErrUnsupported
 			})),
@@ -7723,7 +7723,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Interface/NewPointerNetIP"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *fmt.Stringer) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *fmt.Stringer) error {
 				*v = new(net.IP)
 				return errors.ErrUnsupported
 			})),
@@ -7734,7 +7734,7 @@ func TestUnmarshal(t *testing.T) {
 	}, {
 		name: jsontest.Name("Functions/Interface/NilPointerNetIP"),
 		opts: []Options{
-			WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, v *fmt.Stringer) error {
+			WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, v *fmt.Stringer) error {
 				*v = (*net.IP)(nil)
 				return errors.ErrUnsupported
 			})),
@@ -7746,7 +7746,7 @@ func TestUnmarshal(t *testing.T) {
 		name: jsontest.Name("Functions/Interface/NilPointerNetIP/Override"),
 		opts: []Options{
 			WithUnmarshalers(JoinUnmarshalers(
-				UnmarshalFromFunc(func(dec *jsontext.Decoder, v *fmt.Stringer) error {
+				UnmarshalFromFunc(func(dec *fredtext.Decoder, v *fmt.Stringer) error {
 					*v = (*net.IP)(nil)
 					return errors.ErrUnsupported
 				}),
@@ -7781,8 +7781,8 @@ func TestUnmarshal(t *testing.T) {
 					}
 					return errors.ErrUnsupported
 				}
-				makeValueChecker := func(name string, want []PV) func(d *jsontext.Decoder, v any) error {
-					checkNext := func(d *jsontext.Decoder, v any) error {
+				makeValueChecker := func(name string, want []PV) func(d *fredtext.Decoder, v any) error {
+					checkNext := func(d *fredtext.Decoder, v any) error {
 						xd := export.Decoder(d)
 						p := P{len(xd.Tokens.Stack), xd.Tokens.Last.Length()}
 						rv := reflect.ValueOf(v)
@@ -7807,8 +7807,8 @@ func TestUnmarshal(t *testing.T) {
 					})
 					return checkNext
 				}
-				makePositionChecker := func(name string, want []P) func(d *jsontext.Decoder, v any) error {
-					checkNext := func(d *jsontext.Decoder, v any) error {
+				makePositionChecker := func(name string, want []P) func(d *fredtext.Decoder, v any) error {
+					checkNext := func(d *fredtext.Decoder, v any) error {
 						xd := export.Decoder(d)
 						p := P{len(xd.Tokens.Stack), xd.Tokens.Last.Length()}
 						switch {
@@ -7878,7 +7878,7 @@ func TestUnmarshal(t *testing.T) {
 					{P{1, 13}, addr("LAST")},
 				}
 				checkAny := makeValueChecker("any", wantAny)
-				anyUnmarshaler := UnmarshalFromFunc(func(dec *jsontext.Decoder, v any) error {
+				anyUnmarshaler := UnmarshalFromFunc(func(dec *fredtext.Decoder, v any) error {
 					return checkAny(dec, v)
 				})
 
@@ -7889,17 +7889,17 @@ func TestUnmarshal(t *testing.T) {
 					}
 				}
 				checkPointerAny := makeValueChecker("*any", wantPointerAny)
-				pointerAnyUnmarshaler := UnmarshalFromFunc(func(dec *jsontext.Decoder, v *any) error {
+				pointerAnyUnmarshaler := UnmarshalFromFunc(func(dec *fredtext.Decoder, v *any) error {
 					return checkPointerAny(dec, v)
 				})
 
 				checkNamedAny := makeValueChecker("namedAny", wantAny)
-				namedAnyUnmarshaler := UnmarshalFromFunc(func(dec *jsontext.Decoder, v namedAny) error {
+				namedAnyUnmarshaler := UnmarshalFromFunc(func(dec *fredtext.Decoder, v namedAny) error {
 					return checkNamedAny(dec, v)
 				})
 
 				checkPointerNamedAny := makeValueChecker("*namedAny", nil)
-				pointerNamedAnyUnmarshaler := UnmarshalFromFunc(func(dec *jsontext.Decoder, v *namedAny) error {
+				pointerNamedAnyUnmarshaler := UnmarshalFromFunc(func(dec *fredtext.Decoder, v *namedAny) error {
 					return checkPointerNamedAny(dec, v)
 				})
 
@@ -7911,35 +7911,35 @@ func TestUnmarshal(t *testing.T) {
 					}
 				}
 				checkStringer := makeValueChecker("stringer", wantStringer)
-				stringerUnmarshaler := UnmarshalFromFunc(func(dec *jsontext.Decoder, v stringer) error {
+				stringerUnmarshaler := UnmarshalFromFunc(func(dec *fredtext.Decoder, v stringer) error {
 					return checkStringer(dec, v)
 				})
 
 				checkPointerStringer := makeValueChecker("*stringer", nil)
-				pointerStringerUnmarshaler := UnmarshalFromFunc(func(dec *jsontext.Decoder, v *stringer) error {
+				pointerStringerUnmarshaler := UnmarshalFromFunc(func(dec *fredtext.Decoder, v *stringer) error {
 					return checkPointerStringer(dec, v)
 				})
 
 				wantValueStringer := []P{{1, 1}, {1, 2}, {1, 3}, {1, 4}, {1, 5}, {1, 6}}
 				checkPointerValueStringer := makePositionChecker("*valueStringer", wantValueStringer)
-				pointerValueStringerUnmarshaler := UnmarshalFromFunc(func(dec *jsontext.Decoder, v *valueStringer) error {
+				pointerValueStringerUnmarshaler := UnmarshalFromFunc(func(dec *fredtext.Decoder, v *valueStringer) error {
 					return checkPointerValueStringer(dec, v)
 				})
 
 				wantPointerStringer := []P{{1, 7}, {1, 8}, {1, 9}, {1, 10}, {1, 11}, {1, 12}}
 				checkPointerPointerStringer := makePositionChecker("*pointerStringer", wantPointerStringer)
-				pointerPointerStringerUnmarshaler := UnmarshalFromFunc(func(dec *jsontext.Decoder, v *pointerStringer) error {
+				pointerPointerStringerUnmarshaler := UnmarshalFromFunc(func(dec *fredtext.Decoder, v *pointerStringer) error {
 					return checkPointerPointerStringer(dec, v)
 				})
 
-				lastUnmarshaler := UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+				lastUnmarshaler := UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 					return checkLast()
 				})
 
 				return JoinUnmarshalers(
 					// This is just like unmarshaling into a Go array,
 					// but avoids zeroing the element before calling unmarshal.
-					UnmarshalFromFunc(func(dec *jsontext.Decoder, v *[14]any) error {
+					UnmarshalFromFunc(func(dec *fredtext.Decoder, v *[14]any) error {
 						if _, err := dec.ReadToken(); err != nil {
 							return err
 						}
@@ -7994,7 +7994,7 @@ func TestUnmarshal(t *testing.T) {
 					*v = "called"
 					return nil
 				}),
-				UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+				UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 					panic("should not be called")
 				}),
 			)),
@@ -8006,7 +8006,7 @@ func TestUnmarshal(t *testing.T) {
 		name: jsontest.Name("Functions/Precedence/V2First"),
 		opts: []Options{
 			WithUnmarshalers(JoinUnmarshalers(
-				UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+				UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 					switch t, err := dec.ReadToken(); {
 					case err != nil:
 						return err
@@ -8028,7 +8028,7 @@ func TestUnmarshal(t *testing.T) {
 		name: jsontest.Name("Functions/Precedence/V2Skipped"),
 		opts: []Options{
 			WithUnmarshalers(JoinUnmarshalers(
-				UnmarshalFromFunc(func(dec *jsontext.Decoder, v *string) error {
+				UnmarshalFromFunc(func(dec *fredtext.Decoder, v *string) error {
 					return errors.ErrUnsupported
 				}),
 				UnmarshalFunc(func(b []byte, v *string) error {
@@ -8090,36 +8090,36 @@ func TestUnmarshal(t *testing.T) {
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D1":null,"D2":null}`,
 		inVal: addr(struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}{1, 1}),
 		want: addr(struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}{0, 0}),
 	}, {
 		name:  jsontest.Name("Duration/Zero"),
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D1":"0s","D2":0}`,
 		inVal: addr(struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}{1, 1}),
 		want: addr(struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}{0, 0}),
 	}, {
 		name:  jsontest.Name("Duration/Positive"),
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D1":"34293h33m9.123456789s","D2":123456789123456789}`,
 		inVal: new(struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}),
 		want: addr(struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}{
 			123456789123456789,
 			123456789123456789,
@@ -8129,12 +8129,12 @@ func TestUnmarshal(t *testing.T) {
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D1":"-34293h33m9.123456789s","D2":-123456789123456789}`,
 		inVal: new(struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}),
 		want: addr(struct {
-			D1 time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
-			D2 time.Duration `json:",format:nano"`
+			D1 time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D2 time.Duration `fred:",format:nano"`
 		}{
 			-123456789123456789,
 			-123456789123456789,
@@ -8144,20 +8144,20 @@ func TestUnmarshal(t *testing.T) {
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D":"12345"}`,
 		inVal: addr(struct {
-			D time.Duration `json:",string,format:nano"`
+			D time.Duration `fred:",string,format:nano"`
 		}{1}),
 		want: addr(struct {
-			D time.Duration `json:",string,format:nano"`
+			D time.Duration `fred:",string,format:nano"`
 		}{12345}),
 	}, {
 		name:  jsontest.Name("Duration/Nanos/String/Invalid"),
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D":"+12345"}`,
 		inVal: addr(struct {
-			D time.Duration `json:",string,format:nano"`
+			D time.Duration `fred:",string,format:nano"`
 		}{1}),
 		want: addr(struct {
-			D time.Duration `json:",string,format:nano"`
+			D time.Duration `fred:",string,format:nano"`
 		}{1}),
 		wantErr: EU(fmt.Errorf(`invalid duration "+12345": %w`, strconv.ErrSyntax)).withPos(`{"D":`, "/D").withType('"', timeDurationType),
 	}, {
@@ -8165,10 +8165,10 @@ func TestUnmarshal(t *testing.T) {
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D":"34293h33m9.123456789s"}`,
 		inVal: addr(struct {
-			D time.Duration `json:",format:nano"`
+			D time.Duration `fred:",format:nano"`
 		}{1}),
 		want: addr(struct {
-			D time.Duration `json:",format:nano"`
+			D time.Duration `fred:",format:nano"`
 		}{1}),
 		wantErr: EU(nil).withPos(`{"D":`, "/D").withType('"', timeDurationType),
 	}, {
@@ -8176,20 +8176,20 @@ func TestUnmarshal(t *testing.T) {
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D":1.324}`,
 		inVal: addr(struct {
-			D time.Duration `json:",format:nano"`
+			D time.Duration `fred:",format:nano"`
 		}{-1}),
 		want: addr(struct {
-			D time.Duration `json:",format:nano"`
+			D time.Duration `fred:",format:nano"`
 		}{1}),
 	}, {
 		name:  jsontest.Name("Duration/String/Mismatch"),
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D":-123456789123456789}`,
 		inVal: addr(struct {
-			D time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
 		}{1}),
 		want: addr(struct {
-			D time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
 		}{1}),
 		wantErr: EU(nil).withPos(`{"D":`, "/D").withType('0', timeDurationType),
 	}, {
@@ -8197,10 +8197,10 @@ func TestUnmarshal(t *testing.T) {
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D":"5minkutes"}`,
 		inVal: addr(struct {
-			D time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
 		}{1}),
 		want: addr(struct {
-			D time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
 		}{1}),
 		wantErr: EU(func() error {
 			_, err := time.ParseDuration("5minkutes")
@@ -8211,10 +8211,10 @@ func TestUnmarshal(t *testing.T) {
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D":x}`,
 		inVal: addr(struct {
-			D time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
 		}{1}),
 		want: addr(struct {
-			D time.Duration `json:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
+			D time.Duration `fred:",format:units"` // TODO(https://go.dev/issue/71631): Remove the format flag.
 		}{1}),
 		wantErr: newInvalidCharacterError("x", "at start of value", len64(`{"D":`), "/D"),
 	}, {
@@ -8252,10 +8252,10 @@ func TestUnmarshal(t *testing.T) {
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"D":"0s"}`,
 		inVal: addr(struct {
-			D time.Duration `json:",format:invalid"`
+			D time.Duration `fred:",format:invalid"`
 		}{1}),
 		want: addr(struct {
-			D time.Duration `json:",format:invalid"`
+			D time.Duration `fred:",format:invalid"`
 		}{1}),
 		wantErr: EU(errInvalidFormatFlag).withPos(`{"D":`, "/D").withType(0, timeDurationType),
 	}, {
@@ -8271,17 +8271,17 @@ func TestUnmarshal(t *testing.T) {
 		inBuf: `{"T1":"0001-01-01T00:00:00Z","T2":"01 Jan 01 00:00 UTC","T3":"0001-01-01","T4":"0001-01-01T00:00:00Z","T5":"0001-01-01T00:00:00Z"}`,
 		inVal: new(struct {
 			T1 time.Time
-			T2 time.Time `json:",format:RFC822"`
-			T3 time.Time `json:",format:'2006-01-02'"`
-			T4 time.Time `json:",omitzero"`
-			T5 time.Time `json:",omitempty"`
+			T2 time.Time `fred:",format:RFC822"`
+			T3 time.Time `fred:",format:'2006-01-02'"`
+			T4 time.Time `fred:",omitzero"`
+			T5 time.Time `fred:",omitempty"`
 		}),
 		want: addr(struct {
 			T1 time.Time
-			T2 time.Time `json:",format:RFC822"`
-			T3 time.Time `json:",format:'2006-01-02'"`
-			T4 time.Time `json:",omitzero"`
-			T5 time.Time `json:",omitempty"`
+			T2 time.Time `fred:",format:RFC822"`
+			T3 time.Time `fred:",format:'2006-01-02'"`
+			T4 time.Time `fred:",omitzero"`
+			T5 time.Time `fred:",omitempty"`
 		}{
 			mustParseTime(time.RFC3339Nano, "0001-01-01T00:00:00Z"),
 			mustParseTime(time.RFC822, "01 Jan 01 00:00 UTC"),
@@ -8444,7 +8444,7 @@ func TestUnmarshal(t *testing.T) {
 		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		inBuf: `{"T":""}`,
 		inVal: new(struct {
-			T time.Time `json:",format:UndefinedConstant"`
+			T time.Time `fred:",format:UndefinedConstant"`
 		}),
 		wantErr: EU(errors.New(`invalid format flag "UndefinedConstant"`)).withPos(`{"T":`, "/T").withType(0, timeTimeType),
 	}, {
@@ -8526,12 +8526,12 @@ func TestMarshalInvalidNamespace(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name.Name, func(t *testing.T) {
-			enc := jsontext.NewEncoder(new(bytes.Buffer))
+			enc := fredtext.NewEncoder(new(bytes.Buffer))
 			if err := MarshalEncode(enc, tt.val); err == nil {
 				t.Fatalf("%s: MarshalEncode error is nil, want non-nil", tt.name.Where)
 			}
-			for _, tok := range []jsontext.Token{
-				jsontext.Null, jsontext.String(""), jsontext.Int(0), jsontext.BeginObject, jsontext.EndObject, jsontext.BeginArray, jsontext.EndArray,
+			for _, tok := range []fredtext.Token{
+				fredtext.Null, fredtext.String(""), fredtext.Int(0), fredtext.BeginObject, fredtext.EndObject, fredtext.BeginArray, fredtext.EndArray,
 			} {
 				if err := enc.WriteToken(tok); err == nil {
 					t.Fatalf("%s: WriteToken error is nil, want non-nil", tt.name.Where)
@@ -8550,7 +8550,7 @@ func TestMarshalInvalidNamespace(t *testing.T) {
 // object-name position with an invalidated namespace surfaces the underlying
 // namespace error rather than wrapping nil.
 func TestMarshalEncodeInvalidNamespaceAtName(t *testing.T) {
-	enc := jsontext.NewEncoder(new(bytes.Buffer))
+	enc := fredtext.NewEncoder(new(bytes.Buffer))
 
 	// The bad-UTF-8 key fails the map marshal at the key-write step,
 	// leaving the encoder at an object-name position with the namespace
@@ -8559,9 +8559,9 @@ func TestMarshalEncodeInvalidNamespaceAtName(t *testing.T) {
 		t.Fatal("MarshalEncode error is nil, want non-nil")
 	}
 
-	var serr *jsontext.SyntacticError
+	var serr *fredtext.SyntacticError
 	if err := MarshalEncode(enc, 0); !errors.As(err, &serr) || serr.Err == nil {
-		t.Fatalf("MarshalEncode error = %v, want *jsontext.SyntacticError wrapping a non-nil error", err)
+		t.Fatalf("MarshalEncode error = %v, want *fredtext.SyntacticError wrapping a non-nil error", err)
 	}
 }
 
@@ -8575,7 +8575,7 @@ func TestUnmarshalInvalidNamespace(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name.Name, func(t *testing.T) {
-			dec := jsontext.NewDecoder(strings.NewReader(`{"X":""}`))
+			dec := fredtext.NewDecoder(strings.NewReader(`{"X":""}`))
 			if err := UnmarshalDecode(dec, tt.val); err == nil {
 				t.Fatalf("%s: UnmarshalDecode error is nil, want non-nil", tt.name.Where)
 			}
@@ -8638,14 +8638,14 @@ func TestUnmarshalReuse(t *testing.T) {
 
 type unmarshalerEOF struct{}
 
-func (unmarshalerEOF) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+func (unmarshalerEOF) UnmarshalFREDFrom(dec *fredtext.Decoder) error {
 	return io.EOF // should be wrapped and converted by Unmarshal to io.ErrUnexpectedEOF
 }
 
 // TestUnmarshalEOF verifies that io.EOF is only ever returned by
 // UnmarshalDecode for a top-level value.
 func TestUnmarshalEOF(t *testing.T) {
-	opts := WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, _ *struct{}) error {
+	opts := WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, _ *struct{}) error {
 		return io.EOF // should be wrapped and converted by Unmarshal to io.ErrUnexpectedEOF
 	}))
 
@@ -8663,7 +8663,7 @@ func TestUnmarshalEOF(t *testing.T) {
 			if gotErr := UnmarshalRead(strings.NewReader(in), newOut(), opts); !errors.Is(gotErr, wantErr) {
 				t.Errorf("Unmarshal = %v, want %v", gotErr, wantErr)
 			}
-			switch gotErr := UnmarshalDecode(jsontext.NewDecoder(strings.NewReader(in)), newOut(), opts); {
+			switch gotErr := UnmarshalDecode(fredtext.NewDecoder(strings.NewReader(in)), newOut(), opts); {
 			case in != "" && !errors.Is(gotErr, wantErr):
 				t.Errorf("Unmarshal = %v, want %v", gotErr, wantErr)
 			case in == "" && gotErr != io.EOF:
@@ -8791,11 +8791,11 @@ func TestUnmarshalDecodeOptions(t *testing.T) {
 	var calledFuncs int
 	var calledOptions Options
 	in := strings.NewReader(strings.Repeat("\"\xde\xad\xbe\xef\"\n", 5))
-	dec := jsontext.NewDecoder(in,
-		jsontext.AllowInvalidUTF8(true), // decoder-specific option
-		WithUnmarshalers(UnmarshalFromFunc(func(dec *jsontext.Decoder, _ any) error {
+	dec := fredtext.NewDecoder(in,
+		fredtext.AllowInvalidUTF8(true), // decoder-specific option
+		WithUnmarshalers(UnmarshalFromFunc(func(dec *fredtext.Decoder, _ any) error {
 			opts := dec.Options()
-			if v, _ := GetOption(opts, jsontext.AllowInvalidUTF8); !v {
+			if v, _ := GetOption(opts, fredtext.AllowInvalidUTF8); !v {
 				t.Errorf("nested Options.AllowInvalidUTF8 = false, want true")
 			}
 			calledFuncs++
@@ -8817,7 +8817,7 @@ func TestUnmarshalDecodeOptions(t *testing.T) {
 		t.Fatalf("calledFuncs = %d, want 2", calledFuncs)
 	}
 	if err := UnmarshalDecode(dec, new(string),
-		jsontext.AllowInvalidUTF8(false), // expect to see invalid UTF-8 error
+		fredtext.AllowInvalidUTF8(false), // expect to see invalid UTF-8 error
 		WithUnmarshalers(nil),            // avoid calling previously registered unmarshalers
 	); !errors.Is(err, jsonwire.ErrInvalidUTF8) {
 		t.Fatalf("UnmarshalDecode = %v, want %v", err, jsonwire.ErrInvalidUTF8)
@@ -8837,9 +8837,9 @@ func TestUnmarshalDecodeOptions(t *testing.T) {
 		t.Fatalf("calledFuncs = %d, want 3", calledFuncs)
 	}
 	if err := UnmarshalDecode(dec, new(string), JoinOptions(
-		WithUnmarshalers(UnmarshalFromFunc(func(_ *jsontext.Decoder, _ any) error {
+		WithUnmarshalers(UnmarshalFromFunc(func(_ *fredtext.Decoder, _ any) error {
 			opts := dec.Options()
-			if v, _ := GetOption(opts, jsontext.AllowInvalidUTF8); !v {
+			if v, _ := GetOption(opts, fredtext.AllowInvalidUTF8); !v {
 				t.Errorf("nested Options.AllowInvalidUTF8 = false, want true")
 			}
 			calledFuncs = math.MaxInt
@@ -8855,34 +8855,34 @@ func TestUnmarshalDecodeOptions(t *testing.T) {
 	// Reset with the decoder options as part of the arguments should not
 	// observe mutations to the options until after Reset is done.
 	opts := dec.Options()                                 // AllowInvalidUTF8 is currently true
-	dec.Reset(in, jsontext.AllowInvalidUTF8(false), opts) // earlier AllowInvalidUTF8(false) should be overridden by latter AllowInvalidUTF8(true) in opts
-	if v, _ := GetOption(dec.Options(), jsontext.AllowInvalidUTF8); v == false {
+	dec.Reset(in, fredtext.AllowInvalidUTF8(false), opts) // earlier AllowInvalidUTF8(false) should be overridden by latter AllowInvalidUTF8(true) in opts
+	if v, _ := GetOption(dec.Options(), fredtext.AllowInvalidUTF8); v == false {
 		t.Errorf("Options.AllowInvalidUTF8 = false, want true")
 	}
 
 	// Verify that AllowInvalidUTF8 and AllowDuplicateNames cannot be changed
-	// when positioned at a JSON object name, but can be changed for the value.
+	// when positioned at a FRED object name, but can be changed for the value.
 	{
-		dec2 := jsontext.NewDecoder(strings.NewReader(`{"name":{"dupe":"value","dupe":"value"}}`))
+		dec2 := fredtext.NewDecoder(strings.NewReader(`{"name":{"dupe":"value","dupe":"value"}}`))
 		if tok, err := dec2.ReadToken(); tok.Kind() != '{' || err != nil {
 			t.Fatalf("ReadToken = (%v, %v), want ('{', nil)", tok.Kind(), err)
 		}
 		var name string
-		if err := UnmarshalDecode(dec2, &name, jsontext.AllowDuplicateNames(true)); !errors.Is(err, errChangingDuplicateNames) {
+		if err := UnmarshalDecode(dec2, &name, fredtext.AllowDuplicateNames(true)); !errors.Is(err, errChangingDuplicateNames) {
 			t.Errorf("UnmarshalDecode(name) = %v, want %v", err, errChangingDuplicateNames)
 		}
-		if err := UnmarshalDecode(dec2, &name, jsontext.AllowInvalidUTF8(true)); !errors.Is(err, errChangingInvalidUTF8) {
+		if err := UnmarshalDecode(dec2, &name, fredtext.AllowInvalidUTF8(true)); !errors.Is(err, errChangingInvalidUTF8) {
 			t.Errorf("UnmarshalDecode(name) = %v, want %v", err, errChangingInvalidUTF8)
 		}
 		// Setting the same option value does not report an error.
-		if err := UnmarshalDecode(dec2, &name, jsontext.AllowDuplicateNames(false)); err != nil {
+		if err := UnmarshalDecode(dec2, &name, fredtext.AllowDuplicateNames(false)); err != nil {
 			t.Errorf("UnmarshalDecode(name) = %v, want nil", err)
 		} else if name != "name" {
 			t.Errorf("UnmarshalDecode(name) = %q, want %q", name, "name")
 		}
 		// At value position, changing AllowDuplicateNames is allowed.
-		var value jsontext.Value
-		if err := UnmarshalDecode(dec2, &value, jsontext.AllowDuplicateNames(true)); err != nil {
+		var value fredtext.Value
+		if err := UnmarshalDecode(dec2, &value, fredtext.AllowDuplicateNames(true)); err != nil {
 			t.Errorf("UnmarshalDecode(value) = %v, want nil", err)
 		}
 		const want = `{"dupe":"value","dupe":"value"}`
@@ -8899,27 +8899,27 @@ func TestUnmarshalDecodeStream(t *testing.T) {
 		err  error
 	}{
 		{in: ``, err: io.EOF},
-		{in: `{`, err: &jsontext.SyntacticError{ByteOffset: len64(`{`), Err: io.ErrUnexpectedEOF}},
-		{in: `{"`, err: &jsontext.SyntacticError{ByteOffset: len64(`{"`), Err: io.ErrUnexpectedEOF}},
-		{in: `{"k"`, err: &jsontext.SyntacticError{ByteOffset: len64(`{"k"`), JSONPointer: "/k", Err: io.ErrUnexpectedEOF}},
-		{in: `{"k":`, err: &jsontext.SyntacticError{ByteOffset: len64(`{"k":`), JSONPointer: "/k", Err: io.ErrUnexpectedEOF}},
-		{in: `{"k",`, err: &jsontext.SyntacticError{ByteOffset: len64(`{"k"`), JSONPointer: "/k", Err: jsonwire.NewInvalidCharacterError(",", "after object name (expecting ':')")}},
-		{in: `{"k"}`, err: &jsontext.SyntacticError{ByteOffset: len64(`{"k"`), JSONPointer: "/k", Err: jsonwire.NewInvalidCharacterError("}", "after object name (expecting ':')")}},
-		{in: `[`, err: &jsontext.SyntacticError{ByteOffset: len64(`[`), Err: io.ErrUnexpectedEOF}},
-		{in: `[0`, err: &jsontext.SyntacticError{ByteOffset: len64(`[0`), Err: io.ErrUnexpectedEOF}},
-		{in: ` [0`, err: &jsontext.SyntacticError{ByteOffset: len64(` [0`), Err: io.ErrUnexpectedEOF}},
-		{in: `[0.`, err: &jsontext.SyntacticError{ByteOffset: len64(`[`), JSONPointer: "/0", Err: io.ErrUnexpectedEOF}},
-		{in: `[0. `, err: &jsontext.SyntacticError{ByteOffset: len64(`[0.`), JSONPointer: "/0", Err: jsonwire.NewInvalidCharacterError(" ", "in number (expecting digit)")}},
-		{in: `[0,`, err: &jsontext.SyntacticError{ByteOffset: len64(`[0,`), Err: io.ErrUnexpectedEOF}},
-		{in: `[0:`, err: &jsontext.SyntacticError{ByteOffset: len64(`[0`), Err: jsonwire.NewInvalidCharacterError(":", "after array element (expecting ',' or ']')")}},
-		{in: `n`, err: &jsontext.SyntacticError{ByteOffset: len64(`n`), Err: io.ErrUnexpectedEOF}},
-		{in: `nul`, err: &jsontext.SyntacticError{ByteOffset: len64(`nul`), Err: io.ErrUnexpectedEOF}},
-		{in: `fal `, err: &jsontext.SyntacticError{ByteOffset: len64(`fal`), Err: jsonwire.NewInvalidCharacterError(" ", "in literal false (expecting 's')")}},
+		{in: `{`, err: &fredtext.SyntacticError{ByteOffset: len64(`{`), Err: io.ErrUnexpectedEOF}},
+		{in: `{"`, err: &fredtext.SyntacticError{ByteOffset: len64(`{"`), Err: io.ErrUnexpectedEOF}},
+		{in: `{"k"`, err: &fredtext.SyntacticError{ByteOffset: len64(`{"k"`), JSONPointer: "/k", Err: io.ErrUnexpectedEOF}},
+		{in: `{"k":`, err: &fredtext.SyntacticError{ByteOffset: len64(`{"k":`), JSONPointer: "/k", Err: io.ErrUnexpectedEOF}},
+		{in: `{"k",`, err: &fredtext.SyntacticError{ByteOffset: len64(`{"k"`), JSONPointer: "/k", Err: jsonwire.NewInvalidCharacterError(",", "after object name (expecting ':')")}},
+		{in: `{"k"}`, err: &fredtext.SyntacticError{ByteOffset: len64(`{"k"`), JSONPointer: "/k", Err: jsonwire.NewInvalidCharacterError("}", "after object name (expecting ':')")}},
+		{in: `[`, err: &fredtext.SyntacticError{ByteOffset: len64(`[`), Err: io.ErrUnexpectedEOF}},
+		{in: `[0`, err: &fredtext.SyntacticError{ByteOffset: len64(`[0`), Err: io.ErrUnexpectedEOF}},
+		{in: ` [0`, err: &fredtext.SyntacticError{ByteOffset: len64(` [0`), Err: io.ErrUnexpectedEOF}},
+		{in: `[0.`, err: &fredtext.SyntacticError{ByteOffset: len64(`[`), JSONPointer: "/0", Err: io.ErrUnexpectedEOF}},
+		{in: `[0. `, err: &fredtext.SyntacticError{ByteOffset: len64(`[0.`), JSONPointer: "/0", Err: jsonwire.NewInvalidCharacterError(" ", "in number (expecting digit)")}},
+		{in: `[0,`, err: &fredtext.SyntacticError{ByteOffset: len64(`[0,`), Err: io.ErrUnexpectedEOF}},
+		{in: `[0:`, err: &fredtext.SyntacticError{ByteOffset: len64(`[0`), Err: jsonwire.NewInvalidCharacterError(":", "after array element (expecting ',' or ']')")}},
+		{in: `n`, err: &fredtext.SyntacticError{ByteOffset: len64(`n`), Err: io.ErrUnexpectedEOF}},
+		{in: `nul`, err: &fredtext.SyntacticError{ByteOffset: len64(`nul`), Err: io.ErrUnexpectedEOF}},
+		{in: `fal `, err: &fredtext.SyntacticError{ByteOffset: len64(`fal`), Err: jsonwire.NewInvalidCharacterError(" ", "in literal false (expecting 's')")}},
 		{in: `false`, want: []any{false}, err: io.EOF},
 		{in: `false0.0[]null`, want: []any{false, 0.0, []any{}, nil}, err: io.EOF},
 	}
 	for _, tt := range tests {
-		d := jsontext.NewDecoder(strings.NewReader(tt.in))
+		d := fredtext.NewDecoder(strings.NewReader(tt.in))
 		var got []any
 		for {
 			var v any
@@ -8942,7 +8942,7 @@ func TestUnmarshalDecodeStream(t *testing.T) {
 func BenchmarkUnmarshalDecodeOptions(b *testing.B) {
 	var i int
 	in := new(bytes.Buffer)
-	dec := jsontext.NewDecoder(in)
+	dec := fredtext.NewDecoder(in)
 	makeBench := func(opts ...Options) func(*testing.B) {
 		return func(b *testing.B) {
 			for range b.N {
@@ -8964,12 +8964,12 @@ func TestMarshalEncodeOptions(t *testing.T) {
 	var calledFuncs int
 	var calledOptions Options
 	out := new(bytes.Buffer)
-	enc := jsontext.NewEncoder(
+	enc := fredtext.NewEncoder(
 		out,
-		jsontext.AllowInvalidUTF8(true), // encoder-specific option
-		WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, _ any) error {
+		fredtext.AllowInvalidUTF8(true), // encoder-specific option
+		WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, _ any) error {
 			opts := enc.Options()
-			if v, _ := GetOption(opts, jsontext.AllowInvalidUTF8); !v {
+			if v, _ := GetOption(opts, fredtext.AllowInvalidUTF8); !v {
 				t.Errorf("nested Options.AllowInvalidUTF8 = false, want true")
 			}
 			calledFuncs++
@@ -8991,7 +8991,7 @@ func TestMarshalEncodeOptions(t *testing.T) {
 		t.Fatalf("calledFuncs = %d, want 2", calledFuncs)
 	}
 	if err := MarshalEncode(enc, "\xde\xad\xbe\xef",
-		jsontext.AllowInvalidUTF8(false), // expect to see invalid UTF-8 error
+		fredtext.AllowInvalidUTF8(false), // expect to see invalid UTF-8 error
 		WithMarshalers(nil),              // avoid calling previously registered marshalers
 	); !errors.Is(err, jsonwire.ErrInvalidUTF8) {
 		t.Fatalf("MarshalEncode = %v, want %v", err, jsonwire.ErrInvalidUTF8)
@@ -9011,9 +9011,9 @@ func TestMarshalEncodeOptions(t *testing.T) {
 		t.Fatalf("calledFuncs = %d, want 3", calledFuncs)
 	}
 	if err := MarshalEncode(enc, "\xde\xad\xbe\xef", JoinOptions(
-		WithMarshalers(MarshalToFunc(func(enc *jsontext.Encoder, _ any) error {
+		WithMarshalers(MarshalToFunc(func(enc *fredtext.Encoder, _ any) error {
 			opts := enc.Options()
-			if v, _ := GetOption(opts, jsontext.AllowInvalidUTF8); !v {
+			if v, _ := GetOption(opts, fredtext.AllowInvalidUTF8); !v {
 				t.Errorf("nested Options.AllowInvalidUTF8 = false, want true")
 			}
 			calledFuncs = math.MaxInt
@@ -9032,48 +9032,48 @@ func TestMarshalEncodeOptions(t *testing.T) {
 	// Reset with the encoder options as part of the arguments should not
 	// observe mutations to the options until after Reset is done.
 	opts := enc.Options()                                  // AllowInvalidUTF8 is currently true
-	enc.Reset(out, jsontext.AllowInvalidUTF8(false), opts) // earlier AllowInvalidUTF8(false) should be overridden by latter AllowInvalidUTF8(true) in opts
-	if v, _ := GetOption(enc.Options(), jsontext.AllowInvalidUTF8); v == false {
+	enc.Reset(out, fredtext.AllowInvalidUTF8(false), opts) // earlier AllowInvalidUTF8(false) should be overridden by latter AllowInvalidUTF8(true) in opts
+	if v, _ := GetOption(enc.Options(), fredtext.AllowInvalidUTF8); v == false {
 		t.Errorf("Options.AllowInvalidUTF8 = false, want true")
 	}
 
 	// Verify that AllowInvalidUTF8 and AllowDuplicateNames cannot be changed
-	// when positioned at a JSON object name, but can be changed for the value.
+	// when positioned at a FRED object name, but can be changed for the value.
 	{
 		var buf2 bytes.Buffer
-		enc2 := jsontext.NewEncoder(&buf2)
-		if err := enc2.WriteToken(jsontext.BeginObject); err != nil {
+		enc2 := fredtext.NewEncoder(&buf2)
+		if err := enc2.WriteToken(fredtext.BeginObject); err != nil {
 			t.Fatalf("WriteToken(BeginObject) = %v, want nil", err)
 		}
 
-		// Verify that you cannot change AllowDuplicateNames or AllowInvalidUTF8 settings for the JSON member name.
-		if err := MarshalEncode(enc2, "name", jsontext.AllowDuplicateNames(true)); !errors.Is(err, errChangingDuplicateNames) {
+		// Verify that you cannot change AllowDuplicateNames or AllowInvalidUTF8 settings for the FRED member name.
+		if err := MarshalEncode(enc2, "name", fredtext.AllowDuplicateNames(true)); !errors.Is(err, errChangingDuplicateNames) {
 			t.Errorf("MarshalEncode(name) = %v, want %v", err, errChangingDuplicateNames)
 		}
-		if err := MarshalEncode(enc2, "name", jsontext.AllowInvalidUTF8(true)); !errors.Is(err, errChangingInvalidUTF8) {
+		if err := MarshalEncode(enc2, "name", fredtext.AllowInvalidUTF8(true)); !errors.Is(err, errChangingInvalidUTF8) {
 			t.Errorf("MarshalEncode(name) = %v, want %v", err, errChangingInvalidUTF8)
 		}
 		// Setting the same option value does not report an error.
-		if err := MarshalEncode(enc2, "name", jsontext.AllowDuplicateNames(false)); err != nil {
+		if err := MarshalEncode(enc2, "name", fredtext.AllowDuplicateNames(false)); err != nil {
 			t.Errorf("MarshalEncode(name) = %v, want nil", err)
 		}
 		// At value position, changing AllowDuplicateNames is allowed.
-		if err := MarshalEncode(enc2, jsontext.Value(`{"dupe":"value","dupe":"value"}`), jsontext.AllowDuplicateNames(true)); err != nil {
+		if err := MarshalEncode(enc2, fredtext.Value(`{"dupe":"value","dupe":"value"}`), fredtext.AllowDuplicateNames(true)); err != nil {
 			t.Errorf("MarshalEncode(value) = %v, want nil", err)
 		}
 
-		// Verify that you can change AllowInvalidUTF8 for the JSON member value.
+		// Verify that you can change AllowInvalidUTF8 for the FRED member value.
 		if err := MarshalEncode(enc2, "name2"); err != nil {
 			t.Errorf("MarshalEncode(name) = %v, want nil", err)
 		}
 		if err := MarshalEncode(enc2, "value\xde\xad\xbe\xef"); !errors.Is(err, jsonwire.ErrInvalidUTF8) {
 			t.Errorf("MarshalEncode(value) = %v, want %v", err, jsonwire.ErrInvalidUTF8)
 		}
-		if err := MarshalEncode(enc2, "value\xde\xad\xbe\xef", jsontext.AllowInvalidUTF8(true)); err != nil {
+		if err := MarshalEncode(enc2, "value\xde\xad\xbe\xef", fredtext.AllowInvalidUTF8(true)); err != nil {
 			t.Errorf("MarshalEncode(value) = %v, want nil", err)
 		}
 
-		if err := enc2.WriteToken(jsontext.EndObject); err != nil {
+		if err := enc2.WriteToken(fredtext.EndObject); err != nil {
 			t.Errorf("WriteToken(EndObject) = %v, want nil", err)
 		}
 	}
@@ -9082,11 +9082,11 @@ func TestMarshalEncodeOptions(t *testing.T) {
 	// but setting them to identical values is allowed.
 	{
 		var buf3 bytes.Buffer
-		enc3 := jsontext.NewEncoder(&buf3, jsontext.WithIndent("\t"))
-		if err := MarshalEncode(enc3, "value", jsontext.Multiline(false)); !errors.Is(err, errChangingWhitespace) {
+		enc3 := fredtext.NewEncoder(&buf3, fredtext.WithIndent("\t"))
+		if err := MarshalEncode(enc3, "value", fredtext.Multiline(false)); !errors.Is(err, errChangingWhitespace) {
 			t.Errorf("MarshalEncode = %v, want %v", err, errChangingWhitespace)
 		}
-		if err := MarshalEncode(enc3, "value", jsontext.WithIndent("  ")); !errors.Is(err, errChangingWhitespace) {
+		if err := MarshalEncode(enc3, "value", fredtext.WithIndent("  ")); !errors.Is(err, errChangingWhitespace) {
 			t.Errorf("MarshalEncode = %v, want %v", err, errChangingWhitespace)
 		}
 		// Setting identical whitespace options does not report an error.
@@ -9101,7 +9101,7 @@ func TestMarshalEncodeOptions(t *testing.T) {
 func BenchmarkMarshalEncodeOptions(b *testing.B) {
 	var i int
 	out := new(bytes.Buffer)
-	enc := jsontext.NewEncoder(out)
+	enc := fredtext.NewEncoder(out)
 	makeBench := func(opts ...Options) func(*testing.B) {
 		return func(b *testing.B) {
 			out.Reset()

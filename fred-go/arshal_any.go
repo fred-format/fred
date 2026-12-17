@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package json
+package fred
 
 import (
 	"errors"
@@ -19,25 +19,25 @@ import (
 
 // This file contains an optimized marshal and unmarshal implementation
 // for the any type. This type is often used when the Go program has
-// no knowledge of the JSON schema. This is a common enough occurrence
+// no knowledge of the FRED schema. This is a common enough occurrence
 // to justify the complexity of adding logic for this.
 
-// marshalValueAny marshals a Go any as a JSON value.
+// marshalValueAny marshals a Go any as a FRED value.
 // This assumes that there are no special formatting directives
 // for any possible nested value.
-func marshalValueAny(enc *jsontext.Encoder, val any, mo *jsonopts.Struct) error {
+func marshalValueAny(enc *fredtext.Encoder, val any, mo *jsonopts.Struct) error {
 	switch val := val.(type) {
 	case nil:
-		return enc.WriteToken(jsontext.Null)
+		return enc.WriteToken(fredtext.Null)
 	case bool:
-		return enc.WriteToken(jsontext.Bool(val))
+		return enc.WriteToken(fredtext.Bool(val))
 	case string:
-		return enc.WriteToken(jsontext.String(val))
+		return enc.WriteToken(fredtext.String(val))
 	case float64:
 		if math.IsNaN(val) || math.IsInf(val, 0) {
 			break // use default logic below
 		}
-		return enc.WriteToken(jsontext.Float(val))
+		return enc.WriteToken(fredtext.Float(val))
 	case map[string]any:
 		return marshalObjectAny(enc, val, mo)
 	case []any:
@@ -53,11 +53,11 @@ func marshalValueAny(enc *jsontext.Encoder, val any, mo *jsonopts.Struct) error 
 	return marshal(enc, v, mo)
 }
 
-// unmarshalValueAny unmarshals a JSON value as a Go any.
+// unmarshalValueAny unmarshals a FRED value as a Go any.
 // This assumes that there are no special formatting directives
 // for any possible nested value.
 // Duplicate names must be rejected since this does not implement merging.
-func unmarshalValueAny(dec *jsontext.Decoder, uo *jsonopts.Struct) (any, error) {
+func unmarshalValueAny(dec *fredtext.Decoder, uo *jsonopts.Struct) (any, error) {
 	switch k := dec.PeekKind(); k {
 	case '{':
 		return unmarshalObjectAny(dec, uo)
@@ -96,9 +96,9 @@ func unmarshalValueAny(dec *jsontext.Decoder, uo *jsonopts.Struct) (any, error) 
 	}
 }
 
-// marshalObjectAny marshals a Go map[string]any as a JSON object
-// (or as a JSON null if nil and [jsonflags.FormatNilMapAsNull]).
-func marshalObjectAny(enc *jsontext.Encoder, obj map[string]any, mo *jsonopts.Struct) error {
+// marshalObjectAny marshals a Go map[string]any as a FRED object
+// (or as a FRED null if nil and [jsonflags.FormatNilMapAsNull]).
+func marshalObjectAny(enc *fredtext.Encoder, obj map[string]any, mo *jsonopts.Struct) error {
 	// Check for cycles.
 	xe := export.Encoder(enc)
 	if xe.Tokens.Depth() > startDetectingCyclesAfter {
@@ -112,7 +112,7 @@ func marshalObjectAny(enc *jsontext.Encoder, obj map[string]any, mo *jsonopts.St
 	// Handle empty maps.
 	if len(obj) == 0 {
 		if mo.Flags.Get(jsonflags.FormatNilMapAsNull) && obj == nil {
-			return enc.WriteToken(jsontext.Null)
+			return enc.WriteToken(fredtext.Null)
 		}
 		// Optimize for marshaling an empty map without any preceding whitespace.
 		if !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() {
@@ -125,7 +125,7 @@ func marshalObjectAny(enc *jsontext.Encoder, obj map[string]any, mo *jsonopts.St
 		}
 	}
 
-	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
+	if err := enc.WriteToken(fredtext.BeginObject); err != nil {
 		return err
 	}
 	// A Go map guarantees that each entry has a unique key.
@@ -135,7 +135,7 @@ func marshalObjectAny(enc *jsontext.Encoder, obj map[string]any, mo *jsonopts.St
 	}
 	if !mo.Flags.Get(jsonflags.Deterministic) || len(obj) <= 1 {
 		for name, val := range obj {
-			if err := enc.WriteToken(jsontext.String(name)); err != nil {
+			if err := enc.WriteToken(fredtext.String(name)); err != nil {
 				return err
 			}
 			if err := marshalValueAny(enc, val, mo); err != nil {
@@ -151,7 +151,7 @@ func marshalObjectAny(enc *jsontext.Encoder, obj map[string]any, mo *jsonopts.St
 		}
 		slices.Sort(*names)
 		for _, name := range *names {
-			if err := enc.WriteToken(jsontext.String(name)); err != nil {
+			if err := enc.WriteToken(fredtext.String(name)); err != nil {
 				return err
 			}
 			if err := marshalValueAny(enc, obj[name], mo); err != nil {
@@ -160,15 +160,15 @@ func marshalObjectAny(enc *jsontext.Encoder, obj map[string]any, mo *jsonopts.St
 		}
 		putStrings(names)
 	}
-	if err := enc.WriteToken(jsontext.EndObject); err != nil {
+	if err := enc.WriteToken(fredtext.EndObject); err != nil {
 		return err
 	}
 	return nil
 }
 
-// unmarshalObjectAny unmarshals a JSON object as a Go map[string]any.
-// It panics if not decoding a JSON object.
-func unmarshalObjectAny(dec *jsontext.Decoder, uo *jsonopts.Struct) (map[string]any, error) {
+// unmarshalObjectAny unmarshals a FRED object as a Go map[string]any.
+// It panics if not decoding a FRED object.
+func unmarshalObjectAny(dec *fredtext.Decoder, uo *jsonopts.Struct) (map[string]any, error) {
 	switch tok, err := dec.ReadToken(); {
 	case err != nil:
 		return nil, err
@@ -208,9 +208,9 @@ func unmarshalObjectAny(dec *jsontext.Decoder, uo *jsonopts.Struct) (map[string]
 	return obj, nil
 }
 
-// marshalArrayAny marshals a Go []any as a JSON array
-// (or as a JSON null if nil and [jsonflags.FormatNilSliceAsNull]).
-func marshalArrayAny(enc *jsontext.Encoder, arr []any, mo *jsonopts.Struct) error {
+// marshalArrayAny marshals a Go []any as a FRED array
+// (or as a FRED null if nil and [jsonflags.FormatNilSliceAsNull]).
+func marshalArrayAny(enc *fredtext.Encoder, arr []any, mo *jsonopts.Struct) error {
 	// Check for cycles.
 	xe := export.Encoder(enc)
 	if xe.Tokens.Depth() > startDetectingCyclesAfter {
@@ -224,7 +224,7 @@ func marshalArrayAny(enc *jsontext.Encoder, arr []any, mo *jsonopts.Struct) erro
 	// Handle empty slices.
 	if len(arr) == 0 {
 		if mo.Flags.Get(jsonflags.FormatNilSliceAsNull) && arr == nil {
-			return enc.WriteToken(jsontext.Null)
+			return enc.WriteToken(fredtext.Null)
 		}
 		// Optimize for marshaling an empty slice without any preceding whitespace.
 		if !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() {
@@ -237,7 +237,7 @@ func marshalArrayAny(enc *jsontext.Encoder, arr []any, mo *jsonopts.Struct) erro
 		}
 	}
 
-	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
+	if err := enc.WriteToken(fredtext.BeginArray); err != nil {
 		return err
 	}
 	for _, val := range arr {
@@ -245,15 +245,15 @@ func marshalArrayAny(enc *jsontext.Encoder, arr []any, mo *jsonopts.Struct) erro
 			return err
 		}
 	}
-	if err := enc.WriteToken(jsontext.EndArray); err != nil {
+	if err := enc.WriteToken(fredtext.EndArray); err != nil {
 		return err
 	}
 	return nil
 }
 
-// unmarshalArrayAny unmarshals a JSON array as a Go []any.
-// It panics if not decoding a JSON array.
-func unmarshalArrayAny(dec *jsontext.Decoder, uo *jsonopts.Struct) ([]any, error) {
+// unmarshalArrayAny unmarshals a FRED array as a Go []any.
+// It panics if not decoding a FRED array.
+func unmarshalArrayAny(dec *fredtext.Decoder, uo *jsonopts.Struct) ([]any, error) {
 	switch tok, err := dec.ReadToken(); {
 	case err != nil:
 		return nil, err

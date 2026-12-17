@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"io"
@@ -30,7 +30,7 @@ var Internal exporter
 
 type exporter struct{}
 
-// Export exposes internal functionality from "jsontext" to "json".
+// Export exposes internal functionality from "fredtext" to "fred".
 // This cannot be dynamically called by other packages since
 // they cannot obtain a reference to the internal.AllowInternalUse value.
 func (exporter) Export(p *internal.NotForPublicUse) export {
@@ -41,12 +41,12 @@ func (exporter) Export(p *internal.NotForPublicUse) export {
 }
 
 // The export type exposes functionality to packages with visibility to
-// the internal.AllowInternalUse variable. The "json" package uses this
+// the internal.AllowInternalUse variable. The "fred" package uses this
 // to modify low-level state in the Encoder and Decoder types.
 // It mutates the state directly instead of calling ReadToken or WriteToken
 // since this is more performant. The public APIs need to track state to ensure
-// that users are constructing a valid JSON value, but the "json" implementation
-// guarantees that it emits valid JSON by the structure of the code itself.
+// that users are constructing a valid FRED value, but the "fred" implementation
+// guarantees that it emits valid FRED by the structure of the code itself.
 type export struct{}
 
 // Encoder returns a pointer to the underlying encoderState.

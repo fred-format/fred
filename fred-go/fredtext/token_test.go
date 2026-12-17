@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"errors"
@@ -61,7 +61,7 @@ func TestTokenAccessors(t *testing.T) {
 		in   Token
 		want token
 	}{
-		{Token{}, token{String: "<invalid jsontext.Token>"}},
+		{Token{}, token{String: "<invalid fredtext.Token>"}},
 		{Null, token{String: "null", Kind: 'n'}},
 		{False, token{Bool: false, String: "false", Kind: 'f'}},
 		{True, token{Bool: true, String: "true", Kind: 't'}},
@@ -132,7 +132,7 @@ func TestTokenAccessors(t *testing.T) {
 		{rawToken(`18446744073709551615`), token{String: "18446744073709551615", Float32: f32(1 << 64), Float: f64(1 << 64), Int: i64er(maxInt64), Uint: u64(maxUint64), Kind: '0'}},
 		{rawToken(`18446744073709551616`), token{String: "18446744073709551616", Float32: f32(1 << 64), Float: f64(1 << 64), Int: i64er(maxInt64), Uint: u64er(maxUint64), Kind: '0'}},
 
-		// NOTE: There exist many raw JSON numbers where:
+		// NOTE: There exist many raw FRED numbers where:
 		//	float32(ParseFloat(s, 32)) != float32(ParseFloat(s, 64))
 		// due to issues with double rounding in opposite directions.
 		// This suggests the need for a Token.Float32 accessor.

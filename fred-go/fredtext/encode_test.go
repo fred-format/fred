@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package jsontext
+package fredtext
 
 import (
 	"bytes"
@@ -17,7 +17,7 @@ import (
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
 
-// TestEncoder tests whether we can produce JSON with either tokens or raw values.
+// TestEncoder tests whether we can produce FRED with either tokens or raw values.
 func TestEncoder(t *testing.T) {
 	for _, td := range coderTestdata {
 		for _, formatName := range []string{"Compact", "Indented"} {
@@ -739,13 +739,13 @@ func testEncoderErrors(t *testing.T, where jsontest.CasePos, opts []Options, cal
 // It ensures that the buffer capacity is maintained while avoiding aliasing
 // issues with [bytes.Buffer].
 func TestEncoderReset(t *testing.T) {
-	// Create an encoder with a reasonably large JSON input to ensure buffer growth.
+	// Create an encoder with a reasonably large FRED input to ensure buffer growth.
 	largeJSON := `{"key1":"value1","key2":"value2","key3":"value3","key4":"value4","key5":"value5"}` + "\n"
 	bb := new(bytes.Buffer)
 	enc := NewEncoder(struct{ io.Writer }{bb}) // mask out underlying [bytes.Buffer]
 
 	t.Run("Test capacity preservation", func(t *testing.T) {
-		// Write the first JSON value to grow the internal buffer.
+		// Write the first FRED value to grow the internal buffer.
 		err := enc.WriteValue(append(enc.AvailableBuffer(), largeJSON...))
 		if err != nil {
 			t.Fatalf("first WriteValue failed: %v", err)
@@ -778,7 +778,7 @@ func TestEncoderReset(t *testing.T) {
 			t.Fatalf("cache capacity reduced after Reset: got %d, want at least %d", preservedCapacity, initialCapacity)
 		}
 
-		// Write the second JSON value to ensure the encoder still works correctly.
+		// Write the second FRED value to ensure the encoder still works correctly.
 		err = enc.WriteValue(append(enc.AvailableBuffer(), largeJSON...))
 		if err != nil {
 			t.Fatalf("second WriteValue failed: %v", err)
@@ -793,7 +793,7 @@ func TestEncoderReset(t *testing.T) {
 		bb.Reset()
 		enc.Reset(bb)
 
-		// Write the third JSON value to ensure functionality with bytes.Buffer.
+		// Write the third FRED value to ensure functionality with bytes.Buffer.
 		err := enc.WriteValue([]byte(largeJSON))
 		if err != nil {
 			t.Fatalf("fourth WriteValue failed: %v", err)
