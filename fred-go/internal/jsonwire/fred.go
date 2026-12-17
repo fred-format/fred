@@ -271,12 +271,26 @@ func consumeFREDNumber(b []byte) (n int, err error) {
 	return n, nil
 }
 
+// maxIntegerLen limits the integers converted by math/big, which takes
+// quadratic time: one of a few megabytes would take minutes.
+const maxIntegerLen = 10000
+
+// IsLongInteger reports whether a FRED number is an integer
+// with more than 10000 bytes, which is not converted.
+func IsLongInteger(b []byte) bool {
+	return len(b) > maxIntegerLen && (hasBase(b) || IsInteger(b))
+}
+
+func hasBase(b []byte) bool {
+	return len(b) > 2 && b[0] == '0' && (b[1] == 'x' || b[1] == 'o' || b[1] == 'b')
+}
+
 // NormalizeNumber returns a FRED number in a form that strconv and JSON
-// accept: in decimal, without '_'. The specials (inf, -inf, nan) and JSON
-// numbers are returned unchanged.
+// accept: in decimal, without '_'. The specials (inf, -inf, nan), JSON
+// numbers and long integers (see IsLongInteger) are returned unchanged.
 func NormalizeNumber(b []byte) []byte {
 	base := 0
-	if len(b) > 2 && b[0] == '0' {
+	if hasBase(b) {
 		switch b[1] {
 		case 'x':
 			base = 16
@@ -286,7 +300,7 @@ func NormalizeNumber(b []byte) []byte {
 			base = 2
 		}
 	}
-	if base == 0 && bytes.IndexByte(b, '_') < 0 {
+	if base == 0 && bytes.IndexByte(b, '_') < 0 || base != 0 && IsLongInteger(b) {
 		return b
 	}
 	b2 := make([]byte, 0, len(b))

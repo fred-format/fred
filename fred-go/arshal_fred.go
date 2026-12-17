@@ -5,6 +5,7 @@
 package fred
 
 import (
+	"bytes"
 	"encoding"
 	"errors"
 	"fmt"
@@ -288,6 +289,9 @@ func parseNumberAny(val []byte) (any, error) {
 	f, err := strconv.ParseFloat(string(val), 64)
 	if err == nil && (math.Abs(f) < 1<<53 || !jsonwire.IsInteger(val)) {
 		return f, nil
+	}
+	if jsonwire.IsLongInteger(val) {
+		return 0.0, strconv.ErrRange
 	}
 	// The number has a '_' or a base prefix, or is
 	// an integer with so many digits that a float64 may not hold it.
@@ -661,6 +665,9 @@ func makeBigIntArshaler(t reflect.Type) *arshaler {
 		val, k, err := xd.ReadUntagged(&flags)
 		if err != nil {
 			return err
+		}
+		if jsonwire.IsLongInteger(bytes.Trim(val, `"`)) {
+			return newUnmarshalErrorAfterWithValue(dec, t, strconv.ErrRange)
 		}
 		switch {
 		case k == 'n':

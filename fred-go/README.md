@@ -122,7 +122,9 @@ quotes.
 
 No option makes the decoder accept more than FRED, or only JSON.
 
-The nesting limit is 10000, which counts arrays, objects, tags and metadata.
+The nesting limit is 10000, which counts arrays, objects, tags and metadata. An
+integer of more than 10000 characters is an error in `any` and `big.Int`, since
+its conversion takes quadratic time.
 
 ## Development
 

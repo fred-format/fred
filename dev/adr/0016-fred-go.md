@@ -72,6 +72,9 @@ extension point for syntax.
 - As in v2, a number out of the range of `float64` is an error. So is the
   second 60. These are the only cases of the shared suites that `Unmarshal`
   into `any` cannot read; the token decoder reads them.
+- An integer of more than 10000 characters is an error in `any` and `big.Int`:
+  `math/big` takes quadratic time, and one of 4 MB took 23 seconds. The token
+  decoder still gives its text.
 - Floats above 2^53 are written with an exponent, and negative zero as `-0.0`.
   Without that, a reader that has integers would take them for one.
 - `Value.Format` writes an append stream as one array or object.

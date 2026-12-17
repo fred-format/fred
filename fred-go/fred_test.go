@@ -414,3 +414,26 @@ func TestDecodeStream(t *testing.T) {
 		t.Errorf("error = %#v", err)
 	}
 }
+
+// Regression (fred-go, 2026-12-17): an integer of 4 MB took 23 seconds, since
+// math/big converts it in quadratic time.
+func TestLongInteger(t *testing.T) {
+	for _, prefix := range []string{"", "-", "0x", "0o", "0b", "1_"} {
+		short := []byte(prefix + strings.Repeat("1", 9990))
+		long := []byte(prefix + strings.Repeat("1", 4_000_000))
+		start := time.Now()
+		for _, target := range []any{new(any), new(big.Int), new(int), new(uint8), new(float64), new(fred.Tag)} {
+			if err := fred.Unmarshal(long, target); err == nil {
+				t.Errorf("%q: no error for a long integer into %T", prefix, target)
+			}
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("%q: took %v", prefix, d)
+		}
+		for _, target := range []any{new(any), new(big.Int)} {
+			if err := fred.Unmarshal(short, target); err != nil {
+				t.Errorf("%q: %v", prefix, err)
+			}
+		}
+	}
+}

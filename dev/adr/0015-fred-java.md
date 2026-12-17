@@ -2,7 +2,7 @@
 type: adr
 status: accepted
 tags: [implementations, java]
-relatedTo: [0005-tags, 0006-append-streams, 0007-dates-and-bytes, 0012-implementations]
+relatedTo: [0005-tags, 0006-streaming, 0007-dates-and-bytes, 0012-implementations]
 created: 2026-12-17
 decided: 2026-12-17
 deciders: [fabio, claude]
