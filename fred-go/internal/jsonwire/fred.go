@@ -85,6 +85,21 @@ func ScanBare(b []byte, resumeOffset int) (n int) {
 	return n
 }
 
+// ConsumeSimpleName consumes the next identifier if it is ASCII and
+// the buffer has the byte after it. It returns 0 otherwise.
+func ConsumeSimpleName(b []byte) (n int) {
+	// NOTE: The arguments and logic are kept simple to keep this inlinable.
+	if len(b) > 0 && classes[b[0]]&classNameStart != 0 {
+		for len(b) > n && classes[b[n]]&classNameCont != 0 {
+			n++
+		}
+		if uint(len(b)) > uint(n) && classes[b[n]]&classDelim != 0 {
+			return n
+		}
+	}
+	return 0
+}
+
 // ConsumeName consumes an identifier, without checking for keywords.
 func ConsumeName(b []byte) (n int, err error) {
 	for n < len(b) {
@@ -289,6 +304,9 @@ func NormalizeNumber(b []byte) []byte {
 	}
 	return b2
 }
+
+// IsInteger reports whether a JSON number is an integer.
+func IsInteger(b []byte) bool { return bytes.IndexAny(b, ".eEin") < 0 }
 
 // IsSpecialNumber reports whether a number is inf, -inf or nan.
 func IsSpecialNumber(b []byte) bool {

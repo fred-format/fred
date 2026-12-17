@@ -212,10 +212,14 @@ func ReformatString(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error
 }
 
 // AppendFloat appends src to dst as a FRED number.
-// It is like [AppendCanonicalFloat], except that it uses an exponent above
-// 1<<53. There the shortest digits are not the exact value, so without the
-// exponent a reader would take 1<<64 for the integer 18446744073709552000.
+// It is like [AppendCanonicalFloat], except for values that a reader with
+// integers would change: it uses an exponent above 1<<53, where the
+// shortest digits are not the exact value (1<<64 is not the integer
+// 18446744073709552000), and formats -0 as -0.0, since the integer -0 is 0.
 func AppendFloat(dst []byte, src float64, bits int) []byte {
+	if src == 0 && math.Signbit(src) {
+		return append(dst, "-0.0"...)
+	}
 	if abs := math.Abs(src); abs > 1<<53 && abs < 1e21 {
 		if bits == 32 {
 			src = float64(float32(src))

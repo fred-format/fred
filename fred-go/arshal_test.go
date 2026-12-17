@@ -1671,8 +1671,8 @@ func TestMarshal(t *testing.T) {
 	"PointerBytesNonEmpty": [
 		"value"
 	],
-	"Float": -0,
-	"PointerFloat": -0,
+	"Float": -0.0,
+	"PointerFloat": -0.0,
 	"Map": {
 		"": ""
 	},

@@ -19,7 +19,7 @@ import (
 //
 // The output is identical to ECMA-262, 10th edition, section 7.1.12.1
 // and (for 64-bit precision) identical to RFC 8785, section 3.2.2.3,
-// except for -0, which is formatted as -0 instead of 0,
+// except for -0, which is formatted as -0.0 instead of 0,
 // and for values above 1<<53, which always have an exponent, so that the
 // digits are not taken for those of an exact integer.
 // The values NaN, +Inf, and -Inf are formatted as nan, inf, and -inf.
