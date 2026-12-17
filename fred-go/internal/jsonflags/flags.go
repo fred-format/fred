@@ -96,6 +96,8 @@ const (
 	IndentPrefix          // encode only; non-boolean flag
 	ByteLimit             // encode or decode; non-boolean flag
 	DepthLimit            // encode or decode; non-boolean flag
+	BareKeys              // encode only
+	RejectAppends         // decode only
 
 	maxCoderFlag
 )
@@ -121,7 +123,7 @@ const (
 )
 
 // bitsUsed is the number of bits used in the 64-bit boolean flags
-const bitsUsed = 30
+const bitsUsed = 32
 
 // Static compile check that bitsUsed and maxArshalFlag are in sync.
 const _ = uint64((1<<bitsUsed)-maxArshalFlag) + uint64(maxArshalFlag-(1<<bitsUsed))

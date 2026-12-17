@@ -55,12 +55,16 @@ func AppendFormat[Bytes ~[]byte | ~string](dst []byte, src Bytes, opts ...Option
 // Value represents a single raw FRED value, which may be one of the following:
 //   - a FRED literal (i.e., null, true, or false)
 //   - a FRED string (e.g., "hello, world!")
-//   - a FRED number (e.g., 123.456)
+//   - a FRED number (e.g., 123.456, 0xff, or inf)
+//   - FRED bytes (e.g., #"aGVsbG8=")
+//   - a FRED date, time or date-time (e.g., 1989-10-14)
 //   - an entire FRED object (e.g., {"fizz":"buzz"} )
 //   - an entire FRED array (e.g., [1,2,3] )
+//   - any of these with tags (e.g., Some(x=1) [2] )
+//   - an append stream (e.g., [1,2] * 3 )
 //
 // Value can represent entire array or object values, while [Token] cannot.
-// Value may contain leading and/or trailing whitespace.
+// Value may contain leading and/or trailing whitespace and comments.
 type Value []byte
 
 // Clone returns a copy of v.
@@ -146,9 +150,10 @@ func (v *Value) format(opts1, opts2 []Options) error {
 	return nil
 }
 
-// Compact removes all whitespace from the raw FRED value.
+// Compact removes all whitespace and comments from the raw FRED value.
 //
-// It does not reformat FRED strings or numbers to use any other representation.
+// It does not reformat FRED strings or numbers to use any other representation,
+// but writes every comma, and an append stream as a single array or object.
 // To maximize the set of FRED values that can be formatted,
 // it permits values with duplicate names and invalid UTF-8.
 //
@@ -211,6 +216,10 @@ func (v *Value) Indent(opts ...Options) error {
 // Any options specified by the caller are applied after the initial set
 // and may deliberately override prior options.
 //
+// JCS does not define a form for values that JSON does not have. The numbers
+// inf, -inf and nan and the text of dates are kept unchanged, bytes have
+// padding and no whitespace, and metadata is sorted like an object.
+//
 // Note that JCS treats all FRED numbers as IEEE 754 double precision numbers.
 // Any numbers with precision beyond what is representable by that form
 // will lose their precision when canonicalized. For example, integer values
@@ -250,9 +259,11 @@ func (v *Value) UnmarshalFRED(b []byte) error {
 
 // Kind returns the starting token kind.
 // For a valid value, this will never include [KindEndObject] or [KindEndArray].
+// It is [KindTag] for a value with a tag.
 func (v Value) Kind() Kind {
-	if v := v[jsonwire.ConsumeWhitespace(v):]; len(v) > 0 {
-		return Kind(v[0]).normalize()
+	n, err := jsonwire.ConsumeSpace(v, false)
+	if err == nil && n < len(v) {
+		return publicKind(classifyBuffer(v[n:], false))
 	}
 	return invalidKind
 }
@@ -324,7 +335,17 @@ func mustReorderObjects(b []byte) {
 // where n is len(v) and m is the total number of object members.
 func mustReorderObjectsFromDecoder(d *Decoder, scratch *[]byte) {
 	switch tok, err := d.ReadToken(); tok.Kind() {
-	case '{':
+	case '@':
+		if d.PeekKind() == '(' {
+			mustReorderObjectsFromDecoder(d, scratch)
+		}
+		mustReorderObjectsFromDecoder(d, scratch)
+	case '{', '(':
+		end := KindEndObject
+		if tok.Kind() == '(' {
+			end = KindEndMeta
+		}
+
 		// Iterate and collect the name and offsets for every object member.
 		members := getObjectMembers()
 		defer putObjectMembers(members)
@@ -332,7 +353,7 @@ func mustReorderObjectsFromDecoder(d *Decoder, scratch *[]byte) {
 		isSorted := true
 
 		beforeBody := d.InputOffset() // offset after '{'
-		for d.PeekKind() != '}' {
+		for d.PeekKind() != end {
 			beforeName := d.InputOffset()
 			var flags jsonwire.ValueFlags
 			name, _ := d.s.ReadValue(&flags)

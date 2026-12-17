@@ -30,13 +30,21 @@ var errInvalidToken = errors.New("invalid fredtext.Token")
 // Token represents a lexical FRED token, which may be one of the following:
 //   - a FRED literal (i.e., null, true, or false)
 //   - a FRED string (e.g., "hello, world!")
-//   - a FRED number (e.g., 123.456)
+//   - a FRED number (e.g., 123.456, 0xff, or inf)
+//   - FRED bytes (e.g., #"aGVsbG8=")
+//   - a FRED date, time or date-time (e.g., 1989-10-14)
 //   - a begin or end delimiter for a FRED object (i.e., { or } )
 //   - a begin or end delimiter for a FRED array (i.e., [ or ] )
+//   - the name of a tag, which precedes the tagged value
+//   - a begin or end delimiter for the metadata of a tag (i.e., ( or ) )
 //
 // A Token cannot represent entire array or object values, while a [Value] can.
-// There is no Token to represent commas and colons since
+// There is no Token to represent commas, colons, and the '=' of metadata since
 // these structural tokens can be inferred from the surrounding context.
+//
+// The tagged value `Some(x=1) [2]` is the sequence of tokens Tag("Some"),
+// [BeginMeta], String("x"), Int(1), [EndMeta], [BeginArray], Int(2), [EndArray].
+// The nullary tag `.None` is Tag("None") followed by [Null].
 //
 // A Token stores data in one of two forms:
 //
@@ -73,6 +81,7 @@ type Token struct {
 	//	║ number (float64) ║ nil        │ "f"        │ non-zero   ║
 	//	║ number (int64)   ║ nil        │ "i"        │ non-zero   ║
 	//	║ number (uint64)  ║ nil        │ "u"        │ non-zero   ║
+	//	║ any (FRED only)  ║ non-empty  │ kind       │ offset     ║
 	//	║ object (delim)   ║ "{" or "}" │ ""         │ 0          ║
 	//	║ array  (delim)   ║ "[" or "]" │ ""         │ 0          ║
 	//	╚══════════════════╩════════════╧════════════╧════════════╝
@@ -83,6 +92,8 @@ type Token struct {
 	//     The buffer itself is stored in raw.previousBuffer().
 	//   - FRED literals and structural characters are always in the "raw" form.
 	//   - FRED strings and numbers can be in either "raw" or "exact" forms.
+	//   - Raw tokens whose syntax is not in JSON have their Kind in str.
+	//     Bytes, dates and tags are always in the "raw" form.
 	//   - The exact zero value of FRED strings and numbers in the "exact" forms
 	//     have ambiguous representation. Thus, they are always represented
 	//     in the "raw" form.
@@ -114,17 +125,45 @@ var (
 	EndObject   Token = rawToken("}")
 	BeginArray  Token = rawToken("[")
 	EndArray    Token = rawToken("]")
+	BeginMeta   Token = rawFREDToken('(', "(")
+	EndMeta     Token = rawFREDToken(')', ")")
 
 	zeroString Token = rawToken(`""`)
 	zeroNumber Token = rawToken(`0`)
 
-	nanString  Token = String("NaN")
-	pinfString Token = String("Infinity")
-	ninfString Token = String("-Infinity")
+	nanNumber  Token = rawFREDToken('0', "nan")
+	pinfNumber Token = rawFREDToken('0', "inf")
+	ninfNumber Token = rawFREDToken('0', "-inf")
 )
 
 func rawToken(s string) Token {
 	return Token{raw: &decodeBuffer{buf: []byte(s), prevStart: 0, prevEnd: len(s)}}
+}
+
+func rawFREDToken(k Kind, s string) Token {
+	t := rawToken(s)
+	t.str = kindStrings[k]
+	return t
+}
+
+// Bytes constructs a Token representing FRED bytes.
+func Bytes(b []byte) Token {
+	return rawFREDToken('#', string(jsonwire.AppendBytes(nil, b)))
+}
+
+// Date constructs a Token from the text of a date, time or date-time,
+// such as 1989-10-14, 14:35:54, or 1989-10-14T14:35:54.123Z.
+// The [Encoder] reports an error if the text is not valid.
+func Date(s string) Token {
+	return rawFREDToken('d', s)
+}
+
+// Tag constructs a Token representing a tag of the next value.
+// The [Encoder] reports an error if the name is not valid.
+//
+// A null after a tag is written as a nullary tag: `.None`.
+func Tag(name string) Token {
+	return rawFREDToken('@', name)
 }
 
 // Bool constructs a Token representing a FRED boolean.
@@ -149,8 +188,7 @@ func String(s string) Token {
 // a 32-bit floating-point number formatted according to
 // ECMA-262, 10th edition, section 7.1.12.1,
 // with the exception that -0 is still formatted as -0.
-// The values NaN, +Inf, and -Inf will be represented
-// as a FRED string with the values "NaN", "Infinity", and "-Infinity".
+// The values NaN, +Inf, and -Inf are represented as nan, inf, and -inf.
 //
 // Note that most FRED libraries and standards assume that FRED numbers
 // are 64-bit floating-point numbers. Use of 32-bit precision should
@@ -168,18 +206,17 @@ func Float32(n float32) Token {
 // a 64-bit floating-point number formatted according to
 // ECMA-262, 10th edition, section 7.1.12.1 and RFC 8785, section 3.2.2.3.
 // with the exception that -0 is still formatted as -0.
-// The values NaN, +Inf, and -Inf will be represented
-// as a FRED string with the values "NaN", "Infinity", and "-Infinity".
+// The values NaN, +Inf, and -Inf are represented as nan, inf, and -inf.
 func Float(n float64) Token {
 	switch {
 	case math.Float64bits(n) == 0:
 		return zeroNumber
 	case math.IsNaN(n):
-		return nanString
+		return nanNumber
 	case math.IsInf(n, +1):
-		return pinfString
+		return pinfNumber
 	case math.IsInf(n, -1):
-		return ninfString
+		return ninfNumber
 	}
 	return Token{str: "f", num: math.Float64bits(n)}
 }
@@ -224,6 +261,10 @@ func (t Token) Clone() Token {
 				return BeginArray
 			case EndArray.raw:
 				return EndArray
+			case BeginMeta.raw:
+				return BeginMeta
+			case EndMeta.raw:
+				return EndMeta
 			}
 		}
 
@@ -232,7 +273,7 @@ func (t Token) Clone() Token {
 			panic(invalidTokenPanic)
 		}
 		buf := bytes.Clone(raw.previousBuffer())
-		return Token{raw: &decodeBuffer{buf: buf, prevStart: 0, prevEnd: len(buf)}}
+		return Token{raw: &decodeBuffer{buf: buf, prevStart: 0, prevEnd: len(buf)}, str: t.str}
 	}
 	return t
 }
@@ -256,9 +297,12 @@ func (t Token) appendString(dst []byte, flags *jsonflags.Flags) ([]byte, error) 
 	if raw := t.raw; raw != nil {
 		// Handle raw string value.
 		buf := raw.previousBuffer()
-		if Kind(buf[0]) == '"' {
+		if Kind(buf[0]) == '"' || t.str == `"` {
 			if jsonwire.ConsumeSimpleString(buf) == len(buf) {
 				return append(dst, buf...), nil
+			}
+			if buf[0] != '"' && buf[0] != '`' {
+				return jsonwire.AppendQuote(dst, buf, flags)
 			}
 			dst, _, err := jsonwire.ReformatString(dst, buf, flags)
 			return dst, err
@@ -272,6 +316,7 @@ func (t Token) appendString(dst []byte, flags *jsonflags.Flags) ([]byte, error) 
 }
 
 // String returns the unescaped string value for a FRED string.
+// For a tag, this returns its name.
 // For other FRED kinds, this returns the raw FRED representation.
 func (t Token) String() string {
 	// This is inlinable to take advantage of "function outlining".
@@ -294,6 +339,9 @@ func (t Token) string() (string, []byte) {
 			// TODO: Preserve ValueFlags in Token?
 			isVerbatim := jsonwire.ConsumeSimpleString(buf) == len(buf)
 			return "", jsonwire.UnquoteMayCopy(buf, isVerbatim)
+		}
+		if t.str == `"` {
+			return "", jsonwire.UnquoteMayCopy(buf, false)
 		}
 		// Handle tokens that are not FRED strings for fmt.Stringer.
 		return "", buf
@@ -323,7 +371,7 @@ func (t Token) appendNumber(dst []byte, flags *jsonflags.Flags) ([]byte, error) 
 	if raw := t.raw; raw != nil {
 		// Handle raw number value.
 		buf := raw.previousBuffer()
-		if Kind(buf[0]).normalize() == '0' {
+		if t.str == "0" || t.str == "" && Kind(buf[0]).normalize() == '0' {
 			dst, _, err := jsonwire.ReformatNumber(dst, buf, flags)
 			return dst, err
 		}
@@ -351,11 +399,7 @@ func (t Token) appendNumber(dst []byte, flags *jsonflags.Flags) ([]byte, error) 
 // it returns +Inf or -Inf along with an error
 // that matches [strconv.ErrRange] according to [errors.Is].
 //
-// It returns a NaN, +Inf, or -Inf value for any FRED string
-// with the values "NaN", "Infinity", or "-Infinity".
-//
-// It panics if the token kind is not a FRED number
-// or a FRED string with the aforementioned values.
+// It panics if the token kind is not a FRED number.
 //
 // Note that most FRED libraries and standards assume that FRED numbers
 // are 64-bit floating-point numbers.
@@ -376,11 +420,7 @@ func (t Token) Float32() (float32, error) {
 // it returns +Inf or -Inf along with an error
 // that matches [strconv.ErrRange] according to [errors.Is].
 //
-// It returns a NaN, +Inf, or -Inf value for any FRED string
-// with the values "NaN", "Infinity", or "-Infinity".
-//
-// It panics if the token kind is not a FRED number
-// or a FRED string with the aforementioned values.
+// It panics if the token kind is not a FRED number.
 func (t Token) Float() (float64, error) {
 	f, err := t.float(64)
 	return float64(f), err
@@ -393,8 +433,11 @@ func (t Token) float(bits int) (float64, error) {
 			panic(invalidTokenPanic)
 		}
 		buf := raw.previousBuffer()
-		if Kind(buf[0]).normalize() == '0' {
-			fv, err := strconv.ParseFloat(string(buf), bits)
+		if t.str == "0" || t.str == "" && Kind(buf[0]).normalize() == '0' {
+			if t.str == "0" {
+				buf = jsonwire.NormalizeNumber(buf)
+			}
+			fv, err := strconv.ParseFloat(string(buf), bits) // accepts inf, -inf and nan
 			if err != nil {
 				err = &numError{accessor: "Float", value: t.String(), err: errors.Unwrap(err)} // only ever ErrRange
 			}
@@ -416,20 +459,6 @@ func (t Token) float(bits int) (float64, error) {
 		case 'u':
 			return float64(uint64(t.num)), nil // NOTE: This may lead to loss of precision.
 		}
-	}
-
-	// Handle string values with "NaN", "Infinity", or "-Infinity".
-	if t.Kind() == '"' {
-		switch t.String() {
-		case "NaN":
-			return math.NaN(), nil
-		case "Infinity":
-			return math.Inf(+1), nil
-		case "-Infinity":
-			return math.Inf(-1), nil
-		}
-		// TODO: Should this be an error instead of a panic?
-		// We can safely switch from a panic to an error in the future.
 	}
 
 	panic("invalid FRED token kind: " + t.Kind().String())
@@ -454,6 +483,9 @@ func (t Token) Int() (int64, error) {
 			panic(invalidTokenPanic)
 		}
 		buf := raw.previousBuffer()
+		if t.str == "0" {
+			buf = jsonwire.NormalizeNumber(buf)
+		}
 		if len(buf) > 0 && buf[0] == '-' {
 			// Prospectively parse a negative integer.
 			switch abs, ok := jsonwire.ParseUint(buf[len("-"):]); {
@@ -472,7 +504,7 @@ func (t Token) Int() (int64, error) {
 			}
 		}
 		// This is not a signed integer, which implies ErrSyntax.
-		if Kind(buf[0]).normalize() == '0' {
+		if t.str == "0" || t.str == "" && Kind(buf[0]).normalize() == '0' {
 			f64, _ := strconv.ParseFloat(string(buf), 64)
 			return f64toi64(f64), &numError{accessor: "Int", value: t.String(), err: strconv.ErrSyntax}
 		}
@@ -503,6 +535,16 @@ func (t Token) Int() (int64, error) {
 	}
 
 	panic("invalid FRED token kind: " + t.Kind().String())
+}
+
+// Bytes returns the decoded value of FRED bytes.
+// It panics if the token kind is not bytes.
+func (t Token) Bytes() []byte {
+	if t.Kind() != '#' {
+		panic("invalid FRED token kind: " + t.Kind().String())
+	}
+	b, _ := jsonwire.AppendDecodedBytes(nil, t.raw.previousBuffer())
+	return b
 }
 
 func f64toi64(f64 float64) int64 {
@@ -543,6 +585,9 @@ func (t Token) Uint() (uint64, error) {
 			panic(invalidTokenPanic)
 		}
 		buf := raw.previousBuffer()
+		if t.str == "0" {
+			buf = jsonwire.NormalizeNumber(buf)
+		}
 		// Prospectively parse an unsigned integer.
 		switch abs, ok := jsonwire.ParseUint(buf); {
 		case ok:
@@ -551,7 +596,7 @@ func (t Token) Uint() (uint64, error) {
 			return maxUint64, &numError{accessor: "Uint", value: t.String(), err: strconv.ErrRange}
 		}
 		// This is not an unsigned integer, which implies ErrSyntax.
-		if Kind(buf[0]).normalize() == '0' {
+		if t.str == "0" || t.str == "" && Kind(buf[0]).normalize() == '0' {
 			f64, _ := strconv.ParseFloat(string(buf), 64)
 			return f64tou64(f64), &numError{accessor: "Uint", value: t.String(), err: strconv.ErrSyntax}
 		}
@@ -605,7 +650,10 @@ func (t Token) Kind() Kind {
 		if uint64(raw.previousOffsetStart()) != t.num {
 			panic(invalidTokenPanic)
 		}
-		return Kind(t.raw.buf[raw.prevStart]).normalize()
+		if len(t.str) > 0 {
+			return Kind(t.str[0])
+		}
+		return Kind(raw.buf[raw.prevStart]).normalize()
 	case t.num != 0:
 		return '0'
 	case len(t.str) != 0:
@@ -633,6 +681,12 @@ const (
 	KindEndObject   Kind = '}' // end object
 	KindBeginArray  Kind = '[' // begin array
 	KindEndArray    Kind = ']' // end array
+
+	KindBytes     Kind = '#' // bytes
+	KindDate      Kind = 'd' // date, time or date-time
+	KindTag       Kind = '@' // name of a tag, before the value that it modifies
+	KindBeginMeta Kind = '(' // begin metadata, which may follow a tag
+	KindEndMeta   Kind = ')' // end metadata
 )
 
 const invalidKind Kind = 0
@@ -660,6 +714,16 @@ func (k Kind) String() string {
 		return "["
 	case ']':
 		return "]"
+	case '#':
+		return "bytes"
+	case 'd':
+		return "date"
+	case '@':
+		return "tag"
+	case '(':
+		return "("
+	case ')':
+		return ")"
 	default:
 		return "<invalid fredtext.Kind: " + jsonwire.QuoteRune([]byte{byte(k)}) + ">"
 	}

@@ -146,6 +146,20 @@ func appendEscapedUTF16(dst []byte, x uint16) []byte {
 // reformatting it if necessary according to the specified flags.
 // It returns the appended output and the number of consumed input bytes.
 func ReformatString(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error) {
+	if len(src) > 0 && src[0] == '`' {
+		validateUTF8 := !flags.Get(jsonflags.AllowInvalidUTF8)
+		n, err := ConsumeRaw(src, validateUTF8)
+		if err != nil {
+			return dst, n, err
+		}
+		if flags.Get(jsonflags.PreserveRawStrings) && !flags.Get(jsonflags.AnyEscape) {
+			return append(dst, src[:n]...), n, nil // copy the string verbatim
+		}
+		b, _ := AppendUnquote(nil, src[:n])
+		dst, _ = AppendQuote(dst, b, flags)
+		return dst, n, nil
+	}
+
 	// TODO: Should this update ValueFlags as input?
 	var valFlags ValueFlags
 	n, err := ConsumeString(&valFlags, src, !flags.Get(jsonflags.AllowInvalidUTF8))
@@ -213,6 +227,15 @@ func AppendFloat(dst []byte, src float64, bits int) []byte {
 		src = float64(float32(src))
 	}
 
+	switch {
+	case math.IsNaN(src):
+		return append(dst, "nan"...)
+	case math.IsInf(src, +1):
+		return append(dst, "inf"...)
+	case math.IsInf(src, -1):
+		return append(dst, "-inf"...)
+	}
+
 	abs := math.Abs(src)
 	fmt := byte('f')
 	if abs != 0 {
@@ -238,8 +261,16 @@ func AppendFloat(dst []byte, src float64, bits int) []byte {
 // It returns the appended output and the number of consumed input bytes.
 func ReformatNumber(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error) {
 	n, err := ConsumeNumber(src)
-	if err != nil {
-		return dst, n, err
+	num := src[:n]
+	if err != nil || n < len(src) && !IsDelim(src[n]) {
+		if n, err = ConsumeFREDNumber(src); err != nil {
+			return dst, n, err
+		}
+		num = src[:n]
+		if !flags.Get(jsonflags.CanonicalizeNumbers) || IsSpecialNumber(num) {
+			return append(dst, num...), n, nil // copy the number verbatim
+		}
+		num = NormalizeNumber(num)
 	}
 	if !flags.Get(jsonflags.CanonicalizeNumbers) {
 		dst = append(dst, src[:n]...) // copy the number verbatim
@@ -248,7 +279,7 @@ func ReformatNumber(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error
 
 	// Identify the kind of number.
 	var isFloat bool
-	for _, c := range src[:n] {
+	for _, c := range num {
 		if c == '.' || c == 'e' || c == 'E' {
 			isFloat = true // has fraction or exponent
 			break
@@ -257,25 +288,25 @@ func ReformatNumber(dst, src []byte, flags *jsonflags.Flags) ([]byte, int, error
 
 	// Check if need to canonicalize this kind of number.
 	switch {
-	case string(src[:n]) == "-0":
+	case string(num) == "-0":
 		break // canonicalize -0 as 0 regardless of kind
 	case isFloat:
 		if !flags.Get(jsonflags.CanonicalizeRawFloats) {
-			dst = append(dst, src[:n]...) // copy the number verbatim
+			dst = append(dst, num...) // copy the number verbatim
 			return dst, n, nil
 		}
 	default:
 		// As an optimization, we can copy integer numbers below 2⁵³ verbatim
 		// since the canonical form is always identical.
 		const maxExactIntegerDigits = 16 // len(strconv.AppendUint(nil, 1<<53, 10))
-		if !flags.Get(jsonflags.CanonicalizeRawInts) || n < maxExactIntegerDigits {
-			dst = append(dst, src[:n]...) // copy the number verbatim
+		if !flags.Get(jsonflags.CanonicalizeRawInts) || len(num) < maxExactIntegerDigits {
+			dst = append(dst, num...) // copy the number verbatim
 			return dst, n, nil
 		}
 	}
 
 	// Parse and reformat the number (which uses a canonical format).
-	fv, _ := strconv.ParseFloat(string(src[:n]), 64)
+	fv, _ := strconv.ParseFloat(string(num), 64)
 	switch {
 	case fv == 0:
 		fv = 0 // normalize negative zero as just zero

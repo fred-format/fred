@@ -42,12 +42,15 @@ var (
 	errMissingValue  = errors.New("missing value after object name")
 	errMismatchDelim = errors.New("mismatching structural token for object or array")
 	errMaxDepth      = errors.New("exceeded max depth")
+	errMissingTagged = errors.New("missing value after tag")
+	errInvalidMeta   = errors.New("metadata must follow a tag")
 
 	errInvalidNamespace = errors.New("object namespace is in an invalid state")
 )
 
 // Per RFC 8259, section 9, implementations may enforce a maximum depth.
 // Such a limit is necessary to prevent stack overflows.
+// Tags and their metadata count as levels.
 const maxNestingDepth = 10000
 
 type state struct {
@@ -181,8 +184,14 @@ func (s state) appendStackPointer(b []byte, where int) []byte {
 	for i := 1; i < s.Tokens.Depth(); i++ {
 		e := s.Tokens.index(i)
 		arrayDelta := -1 // by default point to previous array element
-		if isLast := i == s.Tokens.Depth()-1; isLast {
+		if e.hasTag() {
+			arrayDelta = 0 // the tag belongs to the next element
+		}
+		if isLast := i == s.Tokens.Depth()-1; isLast || e.isMeta() {
 			switch {
+			case e.isMeta():
+				return b // point to the tagged value
+			case e.hasTag():
 			case where < 0 && e.Length() == 0 || where == 0 && !e.needObjectValue() || where > 0 && e.NeedObjectName():
 				return b
 			case where > 0 && e.isArray():
@@ -230,7 +239,16 @@ func appendEscapePointerName(b, name []byte) []byte {
 type stateMachine struct {
 	Stack []stateEntry
 	Last  stateEntry
+
+	// tags has the number of tags around the current value, by depth,
+	// and tagTotal is the sum. Use Nesting, since the last element may
+	// belong to the previous value.
+	tags     []tagCount
+	tagTotal int
 }
+
+// tagCount is the number of tags before a value at some depth.
+type tagCount struct{ depth, count int }
 
 // reset resets the state machine.
 // The machine always starts with a minimum depth of 1.
@@ -240,11 +258,13 @@ func (m *stateMachine) reset() {
 		m.Stack = nil
 	}
 	m.Last = stateTypeArray
+	m.tags = m.tags[:0]
+	m.tagTotal = 0
 }
 
 // Depth is the current nested depth of FRED objects and arrays.
 // It is one-indexed (i.e., top-level values have a depth of 1).
-func (m stateMachine) Depth() int {
+func (m *stateMachine) Depth() int {
 	return len(m.Stack) + 1
 }
 
@@ -259,8 +279,108 @@ func (m *stateMachine) index(i int) *stateEntry {
 
 // DepthLength reports the current nested depth and
 // the length of the last FRED object or array.
-func (m stateMachine) DepthLength() (int, int64) {
+func (m *stateMachine) DepthLength() (int, int64) {
 	return m.Depth(), m.Last.Length()
+}
+
+// dropTags forgets the tags of values at the given depth or deeper.
+func (m *stateMachine) dropTags(depth int) {
+	for len(m.tags) > 0 && m.tags[len(m.tags)-1].depth >= depth {
+		m.tagTotal -= m.tags[len(m.tags)-1].count
+		m.tags = m.tags[:len(m.tags)-1]
+	}
+}
+
+// Nesting is the nesting level of the next value. Unlike Depth,
+// it counts the tags around it.
+func (m *stateMachine) Nesting() int {
+	if m.tagTotal == 0 {
+		return m.Depth()
+	}
+	if !m.Last.hasTag() {
+		m.dropTags(m.Depth()) // of the previous value
+	}
+	return m.Depth() + m.tagTotal
+}
+
+// atMaxDepth reports whether another level is an error.
+func (m *stateMachine) atMaxDepth() bool {
+	return len(m.Stack)+m.tagTotal >= maxNestingDepth && m.Nesting() > maxNestingDepth
+}
+
+// pushTag appends a tag, which modifies the next value in the sequence.
+// If an error is returned, the state is not mutated.
+func (m *stateMachine) pushTag(nullary bool) error {
+	switch {
+	case m.Last.NeedObjectName():
+		return ErrNonStringName
+	case !m.Last.isValidNamespace():
+		return errInvalidNamespace
+	case m.Nesting() > maxNestingDepth:
+		return errMaxDepth
+	}
+	if m.Last.hasTag() {
+		m.tags[len(m.tags)-1].count++
+	} else {
+		m.tags = append(m.tags, tagCount{m.Depth(), 1})
+	}
+	m.tagTotal++
+	m.Last |= stateTag | stateMayMeta
+	if nullary {
+		m.Last |= stateNullary
+	}
+	return nil
+}
+
+// pushMeta appends the start of the metadata of a tag.
+// If an error is returned, the state is not mutated.
+func (m *stateMachine) pushMeta() error {
+	switch {
+	case !m.Last.mayMeta():
+		return errInvalidMeta
+	case !m.Last.isValidNamespace():
+		return errInvalidNamespace
+	case m.Nesting() > maxNestingDepth:
+		return errMaxDepth
+	default:
+		m.Last &^= stateMayMeta
+		m.Stack = append(m.Stack, m.Last)
+		m.Last = stateTypeObject | stateMeta
+		return nil
+	}
+}
+
+// popMeta appends the end of the metadata of a tag.
+// If an error is returned, the state is not mutated.
+func (m *stateMachine) popMeta() error {
+	switch {
+	case !m.Last.isMeta():
+		return errMismatchDelim
+	case m.Last.needObjectValue():
+		return errMissingValue
+	case !m.Last.isValidNamespace():
+		return errInvalidNamespace
+	default:
+		m.pop()
+		m.dropTags(m.Depth() + 1)
+		return nil
+	}
+}
+
+// push starts an object or array, after any check.
+func (m *stateMachine) push(e stateEntry) {
+	if m.Last.hasTag() {
+		e |= stateTagged
+	}
+	m.Last.Increment()
+	m.Stack = append(m.Stack, m.Last)
+	m.Last = e
+}
+
+// pop ends an object, array or metadata, after any check.
+func (m *stateMachine) pop() {
+	m.Last = m.Stack[len(m.Stack)-1]
+	m.Stack = m.Stack[:len(m.Stack)-1]
 }
 
 // appendLiteral appends a FRED literal as the next token in the sequence.
@@ -303,12 +423,10 @@ func (m *stateMachine) pushObject() error {
 		return ErrNonStringName
 	case !m.Last.isValidNamespace():
 		return errInvalidNamespace
-	case len(m.Stack) == maxNestingDepth:
+	case m.atMaxDepth():
 		return errMaxDepth
 	default:
-		m.Last.Increment()
-		m.Stack = append(m.Stack, m.Last)
-		m.Last = stateTypeObject
+		m.push(stateTypeObject)
 		return nil
 	}
 }
@@ -317,15 +435,17 @@ func (m *stateMachine) pushObject() error {
 // If an error is returned, the state is not mutated.
 func (m *stateMachine) popObject() error {
 	switch {
-	case !m.Last.isObject():
+	case !m.Last.isObject() || m.Last.isMeta():
 		return errMismatchDelim
 	case m.Last.needObjectValue():
 		return errMissingValue
 	case !m.Last.isValidNamespace():
 		return errInvalidNamespace
 	default:
-		m.Last = m.Stack[len(m.Stack)-1]
-		m.Stack = m.Stack[:len(m.Stack)-1]
+		m.pop()
+		if m.tagTotal > 0 {
+			m.dropTags(m.Depth())
+		}
 		return nil
 	}
 }
@@ -338,12 +458,10 @@ func (m *stateMachine) pushArray() error {
 		return ErrNonStringName
 	case !m.Last.isValidNamespace():
 		return errInvalidNamespace
-	case len(m.Stack) == maxNestingDepth:
+	case m.atMaxDepth():
 		return errMaxDepth
 	default:
-		m.Last.Increment()
-		m.Stack = append(m.Stack, m.Last)
-		m.Last = stateTypeArray
+		m.push(stateTypeArray)
 		return nil
 	}
 }
@@ -354,11 +472,15 @@ func (m *stateMachine) popArray() error {
 	switch {
 	case !m.Last.isArray() || len(m.Stack) == 0: // forbid popping top-level virtual FRED array
 		return errMismatchDelim
+	case m.Last.hasTag():
+		return errMissingTagged
 	case !m.Last.isValidNamespace():
 		return errInvalidNamespace
 	default:
-		m.Last = m.Stack[len(m.Stack)-1]
-		m.Stack = m.Stack[:len(m.Stack)-1]
+		m.pop()
+		if m.tagTotal > 0 {
+			m.dropTags(m.Depth())
+		}
 		return nil
 	}
 }
@@ -367,9 +489,11 @@ func (m *stateMachine) popArray() error {
 // A zero value means that no whitespace should be injected.
 // A positive value means '\n', indentPrefix, and (n-1) copies of indentBody
 // should be appended to the output immediately before the next token.
-func (m stateMachine) NeedIndent(next Kind) (n int) {
+func (m *stateMachine) NeedIndent(next Kind) (n int) {
 	willEnd := next == '}' || next == ']'
 	switch {
+	case m.Last.hasTag() || m.Last.isMeta():
+		return 0 // on the line of the tag
 	case m.Depth() == 1:
 		return 0 // top-level values are never indented
 	case m.Last.Length() == 0 && willEnd:
@@ -384,22 +508,49 @@ func (m stateMachine) NeedIndent(next Kind) (n int) {
 }
 
 // MayAppendDelim appends a colon or comma that may precede the next token.
-func (m stateMachine) MayAppendDelim(b []byte, next Kind) []byte {
+func (m *stateMachine) MayAppendDelim(b []byte, next Kind) []byte {
+	if delim := m.nextDelim(next); delim != 0 {
+		return append(b, delim)
+	}
+	return b
+}
+
+// nextDelim reports the delimiter to write before the next token:
+// a colon, comma, '=' in metadata, or a space after a tag.
+// A zero value means no delimiter should be emitted.
+func (m *stateMachine) nextDelim(next Kind) (delim byte) {
 	switch {
+	case m.Last.hasTag():
+		if next == '(' {
+			return 0
+		}
+		return ' '
 	case m.Last.needImplicitColon():
-		return append(b, ':')
+		if m.Last.isMeta() {
+			return '='
+		}
+		return ':'
 	case m.Last.needImplicitComma(next) && len(m.Stack) != 0: // comma not needed for top-level values
-		return append(b, ',')
+		return ','
 	default:
-		return b
+		return 0
 	}
 }
 
-// needDelim reports whether a colon or comma token should be implicitly emitted
+// slowDelim is the result of needDelim in the states that JSON does not have.
+// It is never a delimiter.
+const slowDelim = 0xff
+
+// needDelim reports whether JSON has a colon or comma
 // before the next token of the specified kind.
-// A zero value means no delimiter should be emitted.
-func (m stateMachine) needDelim(next Kind) (delim byte) {
+// A zero value means no delimiter.
+//
+// The decoder uses it to recognize JSON. When the input does not match,
+// [decoderState.next] applies the rules of FRED.
+func (m *stateMachine) needDelim(next Kind) (delim byte) {
 	switch {
+	case m.Last&stateSlow != 0:
+		return slowDelim
 	case m.Last.needImplicitColon():
 		return ':'
 	case m.Last.needImplicitComma(next) && len(m.Stack) != 0: // comma not needed for top-level values
@@ -444,8 +595,25 @@ const (
 	stateDisableNamespace stateEntry = 0x4000_0000_0000_0000
 	stateInvalidNamespace stateEntry = 0x2000_0000_0000_0000
 
-	// The count mask (61 bits) records the number of elements.
-	stateCountMask    stateEntry = 0x1fff_ffff_ffff_ffff
+	// The header bits are set while a tag waits for its value.
+	stateTag     stateEntry = 0x1000_0000_0000_0000
+	stateNullary stateEntry = 0x0800_0000_0000_0000 // the value is an implicit null
+	stateMayMeta stateEntry = 0x0400_0000_0000_0000 // metadata may follow
+	stateHeader  stateEntry = stateTag | stateNullary | stateMayMeta
+
+	// stateMeta marks an object that is the metadata of a tag.
+	stateMeta stateEntry = 0x0200_0000_0000_0000
+	// stateTagged marks an object or array that has a tag.
+	stateTagged stateEntry = 0x0100_0000_0000_0000
+	// stateAppend marks a top-level object or array that was closed in the
+	// input, and now takes the items of an append stream.
+	stateAppend stateEntry = 0x0080_0000_0000_0000
+
+	// stateSlow has the states that JSON does not have.
+	stateSlow stateEntry = stateHeader | stateMeta | stateAppend
+
+	// The count mask (55 bits) records the number of elements.
+	stateCountMask    stateEntry = 0x007f_ffff_ffff_ffff
 	stateCountLSBMask stateEntry = 0x0000_0000_0000_0001
 	stateCountOdd     stateEntry = 0x0000_0000_0000_0001
 	stateCountEven    stateEntry = 0x0000_0000_0000_0000
@@ -461,6 +629,25 @@ func (e stateEntry) Length() int64 {
 func (e stateEntry) isObject() bool {
 	return e&stateTypeMask == stateTypeObject
 }
+
+// hasTag reports whether a tag precedes the next value.
+func (e stateEntry) hasTag() bool { return e&stateTag != 0 }
+
+// mayMeta reports whether the next token may start metadata.
+func (e stateEntry) mayMeta() bool { return e&stateMayMeta != 0 }
+
+// isNullary reports whether the next value is the implicit null of a tag.
+func (e stateEntry) isNullary() bool { return e&stateNullary != 0 }
+
+// isMeta reports whether this is the metadata of a tag.
+// It is an object with '=' instead of ':'.
+func (e stateEntry) isMeta() bool { return e&stateMeta != 0 }
+
+// isTagged reports whether this object or array has a tag.
+func (e stateEntry) isTagged() bool { return e&stateTagged != 0 }
+
+// isAppend reports whether the next items come from an append stream.
+func (e stateEntry) isAppend() bool { return e&stateAppend != 0 }
 
 // isArray reports whether this is a FRED array.
 func (e stateEntry) isArray() bool {
@@ -496,7 +683,7 @@ func (e stateEntry) needImplicitComma(next Kind) bool {
 // This assumes that overflow won't practically be an issue since
 // 1<<bits.OnesCount(stateCountMask) is sufficiently large.
 func (e *stateEntry) Increment() {
-	(*e)++
+	*e = (*e + 1) &^ stateHeader
 }
 
 // decrement decrements the number of elements for the current object or array.

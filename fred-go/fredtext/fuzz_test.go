@@ -6,10 +6,12 @@ package fredtext
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	"errors"
 	"io"
 	"math/rand"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/fred-format/fred/fred-go/internal/jsontest"
@@ -37,7 +39,7 @@ func FuzzCoder(f *testing.F) {
 		// Read a sequence of tokens or values. Skip the test for any errors
 		// since we expect this with randomly generated fuzz inputs.
 		src := bytes.NewReader(b)
-		dec := NewDecoder(src)
+		dec := NewDecoder(src, RejectAppends(true)) // FuzzDocument tests append streams
 		for {
 			if rn.Int63()%8 > 0 {
 				tok, err := dec.ReadToken()
@@ -51,7 +53,7 @@ func FuzzCoder(f *testing.F) {
 			} else {
 				val, err := dec.ReadValue()
 				if err != nil {
-					if expectError := dec.PeekKind() == '}' || dec.PeekKind() == ']'; expectError {
+					if expectError := strings.ContainsRune("}])(", rune(dec.PeekKind())); expectError {
 						if _, ok := errors.AsType[*SyntacticError](err); ok {
 							continue
 						}
@@ -84,7 +86,7 @@ func FuzzCoder(f *testing.F) {
 
 		// Encoded output and original input must decode to the same thing.
 		var got, want []Token
-		for dec := NewDecoder(bytes.NewReader(b)); dec.PeekKind() > 0; {
+		for dec := NewDecoder(bytes.NewReader(b), RejectAppends(true)); dec.PeekKind() > 0; {
 			tok, err := dec.ReadToken()
 			if err != nil {
 				t.Fatalf("Decoder.ReadToken error: %v", err)
@@ -104,6 +106,17 @@ func FuzzCoder(f *testing.F) {
 	})
 }
 
+// equalPosition is like equalError, but ignores the text of syntactic errors,
+// which quotes only what is in the buffer.
+func equalPosition(x, y error) bool {
+	ex, _ := errors.AsType[*SyntacticError](x)
+	ey, _ := errors.AsType[*SyntacticError](y)
+	if ex == nil || ey == nil {
+		return equalError(x, y)
+	}
+	return ex.ByteOffset == ey.ByteOffset && ex.JSONPointer == ey.JSONPointer
+}
+
 func FuzzResumableDecoder(f *testing.F) {
 	for _, td := range resumableDecoderTestdata {
 		f.Add(int64(0), []byte(td))
@@ -119,7 +132,7 @@ func FuzzResumableDecoder(f *testing.F) {
 			decWant := NewDecoder(bytes.NewReader(b))
 			gotTok, gotErr := decGot.ReadToken()
 			wantTok, wantErr := decWant.ReadToken()
-			if gotTok.String() != wantTok.String() || !equalError(gotErr, wantErr) {
+			if gotTok.String() != wantTok.String() || !equalPosition(gotErr, wantErr) {
 				t.Errorf("Decoder.ReadToken = (%v, %v), want (%v, %v)", gotTok, gotErr, wantTok, wantErr)
 			}
 		})
@@ -128,7 +141,7 @@ func FuzzResumableDecoder(f *testing.F) {
 			decWant := NewDecoder(bytes.NewReader(b))
 			gotVal, gotErr := decGot.ReadValue()
 			wantVal, wantErr := decWant.ReadValue()
-			if !slices.Equal(gotVal, wantVal) || !equalError(gotErr, wantErr) {
+			if !slices.Equal(gotVal, wantVal) || !equalPosition(gotErr, wantErr) {
 				t.Errorf("Decoder.ReadValue = (%s, %v), want (%s, %v)", gotVal, gotErr, wantVal, wantErr)
 			}
 		})
@@ -172,12 +185,15 @@ func FuzzValueFormat(f *testing.F) {
 		ReorderRawObjects(true),
 		SpaceAfterColon(true),
 		SpaceAfterComma(true),
+		BareKeys(true),
+		RejectAppends(true),
 		Multiline(true),
 		WithIndent("\t"),
 		WithIndentPrefix("    "),
 	}
 
 	f.Fuzz(func(t *testing.T, seed int64, b []byte) {
+		isJSON := jsontext.Value(b).IsValid(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
 		validRFC7159 := isValid(b, AllowInvalidUTF8(true), AllowDuplicateNames(true))
 		validRFC8259 := isValid(b, AllowInvalidUTF8(false), AllowDuplicateNames(true))
 		validRFC7493 := isValid(b, AllowInvalidUTF8(false), AllowDuplicateNames(false))
@@ -197,21 +213,27 @@ func FuzzValueFormat(f *testing.F) {
 		gotCompacted := Value(string(b))
 		gotCompactOk := gotCompacted.Compact() == nil
 		wantCompactOk := validRFC7159
-		if !bytes.Equal(stripWhitespace(gotCompacted), stripWhitespace(b)) {
+		if isJSON && !bytes.Equal(stripWhitespace(gotCompacted), stripWhitespace(b)) {
 			t.Errorf("stripWhitespace(Value.Compact) = %s, want %s", stripWhitespace(gotCompacted), stripWhitespace(b))
 		}
 		if gotCompactOk != wantCompactOk {
 			t.Errorf("Value.Compact success mismatch: got %v, want %v", gotCompactOk, wantCompactOk)
 		}
+		if again := gotCompacted.Clone(); again.Compact() != nil && gotCompactOk || !bytes.Equal(again, gotCompacted) {
+			t.Errorf("Value.Compact twice = %s, want %s", again, gotCompacted)
+		}
 
 		gotIndented := Value(string(b))
 		gotIndentOk := gotIndented.Indent() == nil
 		wantIndentOk := validRFC7159
-		if !bytes.Equal(stripWhitespace(gotIndented), stripWhitespace(b)) {
+		if isJSON && !bytes.Equal(stripWhitespace(gotIndented), stripWhitespace(b)) {
 			t.Errorf("stripWhitespace(Value.Indent) = %s, want %s", stripWhitespace(gotIndented), stripWhitespace(b))
 		}
 		if gotIndentOk != wantIndentOk {
 			t.Errorf("Value.Indent success mismatch: got %v, want %v", gotIndentOk, wantIndentOk)
+		}
+		if again := gotIndented.Clone(); again.Indent() != nil && gotIndentOk || !bytes.Equal(again, gotIndented) {
+			t.Errorf("Value.Indent twice = %s, want %s", again, gotIndented)
 		}
 
 		gotCanonicalized := Value(string(b))

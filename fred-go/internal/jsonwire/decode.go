@@ -248,7 +248,11 @@ func ConsumeStringResumable(flags *ValueFlags, b []byte, resumeOffset int, valid
 	return n, io.ErrUnexpectedEOF
 }
 
+// NonVerbatim marks a string that is not a simple quoted string.
+const NonVerbatim = stringNonVerbatim | stringNonCanonical
+
 // AppendUnquote appends the unescaped form of a FRED string in src to dst.
+// The string may also be a raw string or, for an object name, an identifier.
 // Any invalid UTF-8 within the string will be replaced with utf8.RuneError,
 // but the error will be specified as having encountered such an error.
 // The input must be an entire FRED string with no surrounding whitespace.
@@ -263,7 +267,7 @@ func AppendUnquote(dst, src []byte) (v []byte, err error) {
 	case src[0] == '"':
 		i, n = 1, 1
 	default:
-		return dst, NewInvalidCharacterError(src, `at start of string (expecting '"')`)
+		return appendUnquoteFRED(dst, src)
 	}
 
 	// Consume every character in the string.
@@ -412,6 +416,13 @@ func UnquoteMayCopy(b []byte, isVerbatim bool) []byte {
 	// NOTE: The arguments and logic are kept simple to keep this inlinable.
 	if isVerbatim {
 		return b[len(`"`) : len(b)-len(`"`)]
+	}
+	return unquoteSlow(b)
+}
+
+func unquoteSlow(b []byte) []byte {
+	if len(b) > 0 && b[0] != '"' && b[0] != '`' {
+		return b // an identifier
 	}
 	b, _ = AppendUnquote(nil, b)
 	return b

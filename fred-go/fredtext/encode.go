@@ -55,6 +55,19 @@ type encoderState struct {
 	jsonopts.Struct
 
 	SeenPointers map[any]struct{} // only used when marshaling; identical to fred.seenPointers
+
+	// MetaObject is the stack depth at which an object is written as the
+	// metadata of a tag, or zero. It lets package fred marshal it as one.
+	MetaObject int
+
+	// tagDepth is how many of the levels in a call to reformatValue are tags.
+	// They count for the limit of depth, but not for the indentation.
+	tagDepth int
+	// metaDepth is the number of open metadata around the current value.
+	metaDepth int
+	// tagOffsets has the offsets into Buf of the last tag at each metaDepth.
+	// They are valid while the tag has no value, since avoidFlush is then true.
+	tagOffsets []int
 }
 
 // encodeBuffer is a buffer split into 2 segments:
@@ -115,6 +128,7 @@ func (e *Encoder) Reset(w io.Writer, opts ...Options) {
 
 func (e *encoderState) reset(b []byte, w io.Writer, opts ...Options) {
 	e.state.reset()
+	e.MetaObject, e.metaDepth = 0, 0
 	e.encodeBuffer = encodeBuffer{Buf: b, wr: w, availBuffer: e.availBuffer, bufStats: e.bufStats}
 	if bb, ok := w.(*bytes.Buffer); ok && bb != nil {
 		e.Buf = bb.AvailableBuffer() // alias the unused buffer of bb
@@ -228,6 +242,10 @@ func (e *encodeBuffer) unflushedBuffer() []byte  { return e.Buf }
 // enough in the buffer to unwrite the last object member if it were empty.
 func (e *encoderState) avoidFlush() bool {
 	switch {
+	case e.Tokens.Last.hasTag() || e.metaDepth > 0:
+		// Never flush after a tag since its syntax depends on
+		// whether the value is null.
+		return true
 	case e.Tokens.Last.Length() == 0:
 		// Never flush after BeginObject or BeginArray since we don't know yet
 		// if the object or array will end up being empty.
@@ -262,14 +280,20 @@ func (e *encoderState) UnwriteEmptyObjectMember(prevName *string) bool {
 	if len(b) >= 3 {
 		switch string(b[len(b)-2:]) {
 		case "ll": // last two bytes of `null`
-			n = len(`null`)
+			if bytes.HasSuffix(b, []byte("null")) {
+				n = len(`null`)
+			}
 		case `""`:
 			// It is possible for a non-empty string to have `""` as a suffix
 			// if the second to the last quote was escaped.
-			if b[len(b)-3] == '\\' {
+			switch b[len(b)-3] {
+			case '\\':
 				return false // e.g., `"\""` is not empty
+			case '#':
+				n = len(`#""`)
+			default:
+				n = len(`""`)
 			}
-			n = len(`""`)
 		case `{}`:
 			n = len(`{}`)
 		case `[]`:
@@ -283,8 +307,11 @@ func (e *encoderState) UnwriteEmptyObjectMember(prevName *string) bool {
 	// Unwrite the value, whitespace, colon, name, whitespace, and comma.
 	b = b[:len(b)-n]
 	b = jsonwire.TrimSuffixWhitespace(b)
-	b = jsonwire.TrimSuffixByte(b, ':')
-	b = jsonwire.TrimSuffixString(b)
+	if !jsonwire.HasSuffixByte(b, ':') && !jsonwire.HasSuffixByte(b, '=') {
+		return false // a value with a tag, such as `Some []`, is not empty
+	}
+	b = b[:len(b)-1]
+	b = jsonwire.TrimSuffixName(b)
 	b = jsonwire.TrimSuffixWhitespace(b)
 	b = jsonwire.TrimSuffixByte(b, ',')
 	e.Buf = b // store back truncated unflushed buffer
@@ -313,8 +340,8 @@ func (e *encoderState) UnwriteOnlyObjectMemberName() string {
 	}
 
 	// Unwrite the name and whitespace.
-	b := jsonwire.TrimSuffixString(e.Buf)
-	isVerbatim := bytes.IndexByte(e.Buf[len(b):], '\\') < 0
+	b := jsonwire.TrimSuffixName(e.Buf)
+	isVerbatim := e.Buf[len(b)] == '"' && bytes.IndexByte(e.Buf[len(b):], '\\') < 0
 	name := string(jsonwire.UnquoteMayCopy(e.Buf[len(b):], isVerbatim))
 	e.Buf = jsonwire.TrimSuffixWhitespace(b)
 
@@ -344,6 +371,21 @@ func (e *Encoder) WriteToken(t Token) error {
 }
 func (e *encoderState) WriteToken(t Token) error {
 	k := t.Kind()
+	if e.Tokens.Last&(stateHeader|stateMeta) != 0 || k == '(' || k == ')' {
+		switch {
+		case k == '(' || k == '{' && e.MetaObject == len(e.Tokens.Stack)+1:
+			return e.writeMeta('(')
+		case k == ')' || k == '}' && e.MetaObject == len(e.Tokens.Stack):
+			return e.writeMeta(')')
+		case k == 'n' && e.Tokens.Last.hasTag():
+			e.appendVoid()
+			e.Tokens.Last.Increment()
+			if e.NeedFlush() {
+				return e.Flush()
+			}
+			return nil
+		}
+	}
 	b := e.Buf // use local variable to avoid mutating e in case of error
 
 	// Append any delimiters or optional whitespace.
@@ -370,17 +412,9 @@ func (e *encoderState) WriteToken(t Token) error {
 			break
 		}
 		if e.Tokens.Last.NeedObjectName() {
-			if !e.Flags.Get(jsonflags.AllowDuplicateNames) {
-				if !e.Tokens.Last.isValidNamespace() {
-					err = errInvalidNamespace
-					break
-				}
-				if e.Tokens.Last.isActiveNamespace() && !e.Namespaces.Last().insertQuoted(b[pos:], false) {
-					err = wrapWithObjectName(ErrDuplicateName, b[pos:])
-					break
-				}
+			if b, err = e.insertName(b, pos); err != nil {
+				break
 			}
-			e.Names.ReplaceLastQuotedOffset(pos) // only replace if insertQuoted succeeds
 		}
 		err = e.Tokens.appendString()
 	case '0':
@@ -414,6 +448,30 @@ func (e *encoderState) WriteToken(t Token) error {
 	case ']':
 		b = append(b, ']')
 		err = e.Tokens.popArray()
+	case '#':
+		var data []byte
+		if data, err = jsonwire.AppendDecodedBytes(nil, t.raw.previousBuffer()); err == nil {
+			b = jsonwire.AppendBytes(b, data)
+			err = e.Tokens.appendNumber()
+		}
+	case 'd':
+		lit := t.raw.previousBuffer()
+		b = append(b, lit...)
+		if _, n, err2 := jsonwire.ConsumeDateTime(lit); err2 != nil {
+			err = err2
+		} else if n < len(lit) {
+			err = jsonwire.NewInvalidCharacterError(lit[n:], "after date")
+		} else {
+			err = e.Tokens.appendNumber()
+		}
+	case '@':
+		name := t.raw.previousBuffer()
+		b = append(b, name...)
+		if !jsonwire.IsTagName(name) {
+			err = errInvalidTag
+		} else if err = e.Tokens.pushTag(false); err == nil {
+			e.setTagOffset(pos)
+		}
 	default:
 		err = errInvalidToken
 	}
@@ -429,7 +487,8 @@ func (e *encoderState) WriteToken(t Token) error {
 	return nil
 }
 
-// AppendRaw appends either a raw string (without double quotes) or number.
+// AppendRaw appends either a raw string (without double quotes), a number,
+// a date, or the base64 encoding of bytes.
 // Specify safeASCII if the string output is guaranteed to be ASCII
 // without any characters (including '<', '>', and '&') that need escaping,
 // otherwise this will validate whether the string needs escaping.
@@ -483,14 +542,21 @@ func (e *encoderState) AppendRaw(k Kind, safeASCII bool, appendFn func([]byte) (
 					return wrapSyntacticError(e, err, pos, +1)
 				}
 			}
+			b = e.bareName(b, pos, e.Tokens.Last.isMeta())
 			e.Names.ReplaceLastQuotedOffset(pos) // only replace if insertQuoted succeeds
 		}
 		if err := e.Tokens.appendString(); err != nil {
 			return wrapSyntacticError(e, err, pos, +1)
 		}
-	case '0':
+	case '0', 'd', '#':
+		if k == '#' {
+			b = append(b, `#"`...)
+		}
 		if b, err = appendFn(b); err != nil {
 			return err
+		}
+		if k == '#' {
+			b = append(b, '"')
 		}
 		if err := e.Tokens.appendNumber(); err != nil {
 			return wrapSyntacticError(e, err, pos, +1)
@@ -525,7 +591,13 @@ func (e *Encoder) WriteValue(v Value) error {
 func (e *encoderState) WriteValue(v Value) error {
 	e.maxValue |= len(v) // bitwise OR is a fast approximation of max
 
-	k := v.Kind()
+	var n int
+	n, err := e.nextByte(v, n)
+	if err != nil {
+		return wrapSyntacticError(e, err, len(e.Buf)+n, +1)
+	}
+	isName := e.Tokens.Last.NeedObjectName()
+	k := publicKind(classifyBuffer(v[n:], isName))
 	b := e.Buf // use local variable to avoid mutating e in case of error
 
 	// Append any delimiters or optional whitespace.
@@ -536,17 +608,33 @@ func (e *encoderState) WriteValue(v Value) error {
 	pos := len(b) // offset before the value
 
 	// Append the value to the output.
-	var n int
-	n += jsonwire.ConsumeWhitespace(v[n:])
-	b, m, err := e.reformatValue(b, v[n:], e.Tokens.Depth())
+	var m int
+	depth := e.Tokens.Nesting()
+	e.tagDepth = depth - e.Tokens.Depth()
+	switch {
+	case isName && k == '"':
+		b, m, err = e.reformatName(b, v[n:], e.Tokens.Last.isMeta())
+	default:
+		b, m, err = e.reformatValue(b, v[n:], depth)
+	}
 	if err != nil {
 		return wrapSyntacticError(e, err, pos+n+m, +1)
 	}
 	n += m
-	n += jsonwire.ConsumeWhitespace(v[n:])
+	if len(v) > n && (k == '{' || k == '[') && e.Tokens.Depth() == 1 && !e.Tokens.Last.hasTag() {
+		if b, n, err = e.reformatAppends(b, pos, v, n, depth, k == '{'); err != nil {
+			return wrapSyntacticError(e, err, pos+n, +1)
+		}
+	}
+	if n, err = e.space(v, n); err != nil {
+		return wrapSyntacticError(e, err, pos+n, 0)
+	}
 	if len(v) > n {
 		err = jsonwire.NewInvalidCharacterError(v[n:], "after top-level value")
 		return wrapSyntacticError(e, err, pos+n, 0)
+	}
+	if k == 'n' && e.Tokens.Last.hasTag() {
+		return e.WriteToken(Null)
 	}
 
 	// Append the kind to the state machine.
@@ -555,21 +643,21 @@ func (e *encoderState) WriteValue(v Value) error {
 		err = e.Tokens.appendLiteral()
 	case '"':
 		if e.Tokens.Last.NeedObjectName() {
-			if !e.Flags.Get(jsonflags.AllowDuplicateNames) {
-				if !e.Tokens.Last.isValidNamespace() {
-					err = errInvalidNamespace
-					break
-				}
-				if e.Tokens.Last.isActiveNamespace() && !e.Namespaces.Last().insertQuoted(b[pos:], false) {
-					err = wrapWithObjectName(ErrDuplicateName, b[pos:])
-					break
-				}
+			if b, err = e.insertName(b, pos); err != nil {
+				break
 			}
-			e.Names.ReplaceLastQuotedOffset(pos) // only replace if insertQuoted succeeds
 		}
 		err = e.Tokens.appendString()
-	case '0':
+	case '0', '#', 'd':
 		err = e.Tokens.appendNumber()
+	case '@':
+		if err = e.Tokens.pushTag(false); err != nil {
+			break
+		}
+		err = e.Tokens.appendLiteral()
+		if e.Flags.Get(jsonflags.ReorderRawObjects) {
+			mustReorderObjects(b[pos:])
+		}
 	case '{':
 		if err = e.Tokens.pushObject(); err != nil {
 			break
@@ -608,7 +696,7 @@ func (e *encoderState) WriteValue(v Value) error {
 // This method is used for error reporting at the semantic layer.
 func (e *encoderState) CountNextDelimWhitespace() (n int) {
 	const next = Kind('"') // arbitrary kind as next FRED value
-	delim := e.Tokens.needDelim(next)
+	delim := e.Tokens.nextDelim(next)
 	if delim > 0 {
 		n += len(",") | len(":")
 	}
@@ -617,7 +705,7 @@ func (e *encoderState) CountNextDelimWhitespace() (n int) {
 			n += len(" ")
 		}
 	} else {
-		if delim == ',' && e.Flags.Get(jsonflags.SpaceAfterComma) {
+		if delim == ',' && e.spaceAfterComma() {
 			n += len(" ")
 		}
 		if e.Flags.Get(jsonflags.Multiline) {
@@ -631,12 +719,12 @@ func (e *encoderState) CountNextDelimWhitespace() (n int) {
 
 // appendWhitespace appends whitespace that immediately precedes the next token.
 func (e *encoderState) appendWhitespace(b []byte, next Kind) []byte {
-	if delim := e.Tokens.needDelim(next); delim == ':' {
+	if delim := e.Tokens.nextDelim(next); delim == ':' {
 		if e.Flags.Get(jsonflags.SpaceAfterColon) {
 			b = append(b, ' ')
 		}
 	} else {
-		if delim == ',' && e.Flags.Get(jsonflags.SpaceAfterComma) {
+		if delim == ',' && e.spaceAfterComma() {
 			b = append(b, ' ')
 		}
 		if e.Flags.Get(jsonflags.Multiline) {
@@ -644,6 +732,13 @@ func (e *encoderState) appendWhitespace(b []byte, next Kind) []byte {
 		}
 	}
 	return b
+}
+
+// spaceAfterComma reports whether a space follows the next comma.
+// Metadata is always on one line, so it has a space in place of the newline.
+func (e *encoderState) spaceAfterComma() bool {
+	return e.Flags.Get(jsonflags.SpaceAfterComma) ||
+		e.Tokens.Last.isMeta() && e.Flags.Get(jsonflags.Multiline)
 }
 
 // AppendIndent appends the appropriate number of indentation characters
@@ -670,21 +765,18 @@ func (e *encoderState) reformatValue(dst []byte, src Value, depth int) ([]byte, 
 	}
 	switch k := Kind(src[0]).normalize(); k {
 	case 'n':
-		if jsonwire.ConsumeNull(src) == 0 {
-			n, err := jsonwire.ConsumeLiteral(src, "null")
-			return dst, n, err
+		if jsonwire.ConsumeNull(src) == 0 || !isComplete(src, len("null")) {
+			return e.reformatOther(dst, src, depth)
 		}
 		return append(dst, "null"...), len("null"), nil
 	case 'f':
-		if jsonwire.ConsumeFalse(src) == 0 {
-			n, err := jsonwire.ConsumeLiteral(src, "false")
-			return dst, n, err
+		if jsonwire.ConsumeFalse(src) == 0 || !isComplete(src, len("false")) {
+			return e.reformatOther(dst, src, depth)
 		}
 		return append(dst, "false"...), len("false"), nil
 	case 't':
-		if jsonwire.ConsumeTrue(src) == 0 {
-			n, err := jsonwire.ConsumeLiteral(src, "true")
-			return dst, n, err
+		if jsonwire.ConsumeTrue(src) == 0 || !isComplete(src, len("true")) {
+			return e.reformatOther(dst, src, depth)
 		}
 		return append(dst, "true"...), len("true"), nil
 	case '"':
@@ -694,201 +786,23 @@ func (e *encoderState) reformatValue(dst []byte, src Value, depth int) ([]byte, 
 		}
 		return jsonwire.ReformatString(dst, src, &e.Flags)
 	case '0':
-		if n := jsonwire.ConsumeSimpleNumber(src); n > 0 && !e.Flags.Get(jsonflags.CanonicalizeNumbers) {
+		if n := jsonwire.ConsumeSimpleNumber(src); n > 0 && (n == len(src) || isNumberDelim(src, n)) && !e.Flags.Get(jsonflags.CanonicalizeNumbers) {
 			dst = append(dst, src[:n]...) // copy simple numbers verbatim
 			return dst, n, nil
 		}
-		return jsonwire.ReformatNumber(dst, src, &e.Flags)
+		return e.reformatOther(dst, src, depth)
 	case '{':
 		return e.reformatObject(dst, src, depth)
 	case '[':
 		return e.reformatArray(dst, src, depth)
 	default:
-		return dst, 0, jsonwire.NewInvalidCharacterError(src, "at start of value")
+		return e.reformatOther(dst, src, depth)
 	}
 }
 
-// reformatObject parses a FRED object from the start of src and
-// appends it to the end of dst, reformatting whitespace and strings as needed.
-// It returns the extended dst buffer and the number of consumed input bytes.
-func (e *encoderState) reformatObject(dst []byte, src Value, depth int) ([]byte, int, error) {
-	// Append object begin.
-	if len(src) == 0 || src[0] != '{' {
-		panic("BUG: reformatObject must be called with a buffer that starts with '{'")
-	} else if depth == maxNestingDepth+1 {
-		return dst, 0, errMaxDepth
-	}
-	dst = append(dst, '{')
-	n := len("{")
-
-	// Append (possible) object end.
-	n += jsonwire.ConsumeWhitespace(src[n:])
-	if uint(len(src)) <= uint(n) {
-		return dst, n, io.ErrUnexpectedEOF
-	}
-	if src[n] == '}' {
-		dst = append(dst, '}')
-		n += len("}")
-		return dst, n, nil
-	}
-
-	var err error
-	var names *objectNamespace
-	if !e.Flags.Get(jsonflags.AllowDuplicateNames) {
-		e.Namespaces.push()
-		defer e.Namespaces.pop()
-		names = e.Namespaces.Last()
-	}
-	depth++
-	for {
-		// Append optional newline and indentation.
-		if e.Flags.Get(jsonflags.Multiline) {
-			dst = e.AppendIndent(dst, depth)
-		}
-
-		// Append object name.
-		n += jsonwire.ConsumeWhitespace(src[n:])
-		if uint(len(src)) <= uint(n) {
-			return dst, n, io.ErrUnexpectedEOF
-		}
-		m := jsonwire.ConsumeSimpleString(src[n:])
-		isVerbatim := m > 0
-		if isVerbatim {
-			dst = append(dst, src[n:n+m]...)
-		} else {
-			dst, m, err = jsonwire.ReformatString(dst, src[n:], &e.Flags)
-			if err != nil {
-				return dst, n + m, err
-			}
-		}
-		quotedName := src[n : n+m]
-		if !e.Flags.Get(jsonflags.AllowDuplicateNames) && !names.insertQuoted(quotedName, isVerbatim) {
-			return dst, n, wrapWithObjectName(ErrDuplicateName, quotedName)
-		}
-		n += m
-
-		// Append colon.
-		n += jsonwire.ConsumeWhitespace(src[n:])
-		if uint(len(src)) <= uint(n) {
-			return dst, n, wrapWithObjectName(io.ErrUnexpectedEOF, quotedName)
-		}
-		if src[n] != ':' {
-			err = jsonwire.NewInvalidCharacterError(src[n:], "after object name (expecting ':')")
-			return dst, n, wrapWithObjectName(err, quotedName)
-		}
-		dst = append(dst, ':')
-		n += len(":")
-		if e.Flags.Get(jsonflags.SpaceAfterColon) {
-			dst = append(dst, ' ')
-		}
-
-		// Append object value.
-		n += jsonwire.ConsumeWhitespace(src[n:])
-		if uint(len(src)) <= uint(n) {
-			return dst, n, wrapWithObjectName(io.ErrUnexpectedEOF, quotedName)
-		}
-		dst, m, err = e.reformatValue(dst, src[n:], depth)
-		if err != nil {
-			return dst, n + m, wrapWithObjectName(err, quotedName)
-		}
-		n += m
-
-		// Append comma or object end.
-		n += jsonwire.ConsumeWhitespace(src[n:])
-		if uint(len(src)) <= uint(n) {
-			return dst, n, io.ErrUnexpectedEOF
-		}
-		switch src[n] {
-		case ',':
-			dst = append(dst, ',')
-			if e.Flags.Get(jsonflags.SpaceAfterComma) {
-				dst = append(dst, ' ')
-			}
-			n += len(",")
-			continue
-		case '}':
-			if e.Flags.Get(jsonflags.Multiline) {
-				dst = e.AppendIndent(dst, depth-1)
-			}
-			dst = append(dst, '}')
-			n += len("}")
-			return dst, n, nil
-		default:
-			return dst, n, jsonwire.NewInvalidCharacterError(src[n:], "after object value (expecting ',' or '}')")
-		}
-	}
-}
-
-// reformatArray parses a FRED array from the start of src and
-// appends it to the end of dst, reformatting whitespace and strings as needed.
-// It returns the extended dst buffer and the number of consumed input bytes.
-func (e *encoderState) reformatArray(dst []byte, src Value, depth int) ([]byte, int, error) {
-	// Append array begin.
-	if len(src) == 0 || src[0] != '[' {
-		panic("BUG: reformatArray must be called with a buffer that starts with '['")
-	} else if depth == maxNestingDepth+1 {
-		return dst, 0, errMaxDepth
-	}
-	dst = append(dst, '[')
-	n := len("[")
-
-	// Append (possible) array end.
-	n += jsonwire.ConsumeWhitespace(src[n:])
-	if uint(len(src)) <= uint(n) {
-		return dst, n, io.ErrUnexpectedEOF
-	}
-	if src[n] == ']' {
-		dst = append(dst, ']')
-		n += len("]")
-		return dst, n, nil
-	}
-
-	var idx int64
-	var err error
-	depth++
-	for {
-		// Append optional newline and indentation.
-		if e.Flags.Get(jsonflags.Multiline) {
-			dst = e.AppendIndent(dst, depth)
-		}
-
-		// Append array value.
-		n += jsonwire.ConsumeWhitespace(src[n:])
-		if uint(len(src)) <= uint(n) {
-			return dst, n, io.ErrUnexpectedEOF
-		}
-		var m int
-		dst, m, err = e.reformatValue(dst, src[n:], depth)
-		if err != nil {
-			return dst, n + m, wrapWithArrayIndex(err, idx)
-		}
-		n += m
-
-		// Append comma or array end.
-		n += jsonwire.ConsumeWhitespace(src[n:])
-		if uint(len(src)) <= uint(n) {
-			return dst, n, io.ErrUnexpectedEOF
-		}
-		switch src[n] {
-		case ',':
-			dst = append(dst, ',')
-			if e.Flags.Get(jsonflags.SpaceAfterComma) {
-				dst = append(dst, ' ')
-			}
-			n += len(",")
-			idx++
-			continue
-		case ']':
-			if e.Flags.Get(jsonflags.Multiline) {
-				dst = e.AppendIndent(dst, depth-1)
-			}
-			dst = append(dst, ']')
-			n += len("]")
-			return dst, n, nil
-		default:
-			return dst, n, jsonwire.NewInvalidCharacterError(src[n:], "after array value (expecting ',' or ']')")
-		}
-	}
+// isComplete reports whether the literal src[:n] ends there.
+func isComplete(src []byte, n int) bool {
+	return n == len(src) || jsonwire.DelimAt(src, n)
 }
 
 // OutputOffset returns the current output byte offset. It gives the location
@@ -971,6 +885,8 @@ func (e *Encoder) StackDepth() int {
 func (e *Encoder) StackIndex(i int) (Kind, int64) {
 	// NOTE: Keep in sync with Decoder.StackIndex.
 	switch s := e.s.Tokens.index(i); {
+	case s.isMeta():
+		return '(', s.Length()
 	case i > 0 && s.isObject():
 		return '{', s.Length()
 	case i > 0 && s.isArray():

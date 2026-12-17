@@ -152,12 +152,12 @@ var encoderErrorTestdata = []struct {
 }, {
 	name: jsontest.Name("InvalidValue"),
 	calls: []encoderMethodCall{
-		{Value(`#`), newInvalidCharacterError("#", "at start of value"), ""},
+		{Value(`;`), newInvalidCharacterError(";", "at start of value"), ""},
 	},
 }, {
 	name: jsontest.Name("InvalidValue/DoubleZero"),
 	calls: []encoderMethodCall{
-		{Value(`00`), newInvalidCharacterError("0", "after top-level value").withPos(`0`, ""), ""},
+		{Value(`00`), newInvalidCharacterError("0", "after number").withPos(`0`, ""), ""},
 	},
 }, {
 	name: jsontest.Name("TruncatedValue"),
@@ -172,7 +172,7 @@ var encoderErrorTestdata = []struct {
 }, {
 	name: jsontest.Name("InvalidNull"),
 	calls: []encoderMethodCall{
-		{Value(`nulL`), newInvalidCharacterError("L", "in literal null (expecting 'l')").withPos(`nul`, ""), ""},
+		{Value(`nulL`), E(io.ErrUnexpectedEOF).withPos(`nulL`, ""), ""}, // a tag
 	},
 }, {
 	name: jsontest.Name("TruncatedFalse"),
@@ -182,7 +182,7 @@ var encoderErrorTestdata = []struct {
 }, {
 	name: jsontest.Name("InvalidFalse"),
 	calls: []encoderMethodCall{
-		{Value(`falsE`), newInvalidCharacterError("E", "in literal false (expecting 'e')").withPos(`fals`, ""), ""},
+		{Value(`falsE`), E(io.ErrUnexpectedEOF).withPos(`falsE`, ""), ""}, // a tag
 	},
 }, {
 	name: jsontest.Name("TruncatedTrue"),
@@ -192,7 +192,7 @@ var encoderErrorTestdata = []struct {
 }, {
 	name: jsontest.Name("InvalidTrue"),
 	calls: []encoderMethodCall{
-		{Value(`truE`), newInvalidCharacterError("E", "in literal true (expecting 'e')").withPos(`tru`, ""), ""},
+		{Value(`truE`), E(io.ErrUnexpectedEOF).withPos(`truE`, ""), ""}, // a tag
 	},
 }, {
 	name: jsontest.Name("TruncatedString"),
@@ -234,7 +234,7 @@ var encoderErrorTestdata = []struct {
 }, {
 	name: jsontest.Name("TruncatedNumber"),
 	calls: []encoderMethodCall{
-		{Value(`0.`), E(io.ErrUnexpectedEOF).withPos("0", ""), ""},
+		{Value(`0.`), E(io.ErrUnexpectedEOF).withPos("0.", ""), ""},
 	},
 }, {
 	name: jsontest.Name("InvalidNumber"),
@@ -275,31 +275,28 @@ var encoderErrorTestdata = []struct {
 }, {
 	name: jsontest.Name("InvalidObject/MissingComma"),
 	calls: []encoderMethodCall{
-		{Value(` { "fizz" : "buzz" "gazz" } `), newInvalidCharacterError("\"", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
+		{Value(` { "fizz" : "buzz" "gazz" } `), newInvalidCharacterError("}", "after object name (expecting ':')").withPos(` { "fizz" : "buzz" "gazz" `, "/gazz"), ""},
 		{Value(` { "fizz" : "buzz" : "gazz" } `), newInvalidCharacterError(":", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
 	},
 }, {
 	name: jsontest.Name("InvalidObject/ExtraComma"),
 	calls: []encoderMethodCall{
 		{Value(` { , } `), newInvalidCharacterError(",", `at start of string (expecting '"')`).withPos(` { `, ""), ""},
-		{Value(` { "fizz" : "buzz" , } `), newInvalidCharacterError("}", `at start of string (expecting '"')`).withPos(` { "fizz" : "buzz" , `, ""), ""},
+		{Value(` { "fizz" : "buzz" , , } `), newInvalidCharacterError(",", `at start of string (expecting '"')`).withPos(` { "fizz" : "buzz" , `, ""), ""},
 	},
 }, {
 	name: jsontest.Name("InvalidObject/InvalidName"),
 	calls: []encoderMethodCall{
-		{Value(`{ null }`), newInvalidCharacterError("n", `at start of string (expecting '"')`).withPos(`{ `, ""), ""},
-		{Value(`{ false }`), newInvalidCharacterError("f", `at start of string (expecting '"')`).withPos(`{ `, ""), ""},
-		{Value(`{ true }`), newInvalidCharacterError("t", `at start of string (expecting '"')`).withPos(`{ `, ""), ""},
+		{Value(`{ null }`), newInvalidCharacterError("}", `after object name (expecting ':')`).withPos(`{ null `, "/null"), ""},
+		{Value(`{ false }`), newInvalidCharacterError("}", `after object name (expecting ':')`).withPos(`{ false `, "/false"), ""},
+		{Value(`{ true }`), newInvalidCharacterError("}", `after object name (expecting ':')`).withPos(`{ true `, "/true"), ""},
 		{Value(`{ 0 }`), newInvalidCharacterError("0", `at start of string (expecting '"')`).withPos(`{ `, ""), ""},
 		{Value(`{ {} }`), newInvalidCharacterError("{", `at start of string (expecting '"')`).withPos(`{ `, ""), ""},
 		{Value(`{ [] }`), newInvalidCharacterError("[", `at start of string (expecting '"')`).withPos(`{ `, ""), ""},
 		{BeginObject, nil, ""},
 		{Null, E(ErrNonStringName).withPos(`{`, ""), ""},
-		{Value(`null`), E(ErrNonStringName).withPos(`{`, ""), ""},
 		{False, E(ErrNonStringName).withPos(`{`, ""), ""},
-		{Value(`false`), E(ErrNonStringName).withPos(`{`, ""), ""},
 		{True, E(ErrNonStringName).withPos(`{`, ""), ""},
-		{Value(`true`), E(ErrNonStringName).withPos(`{`, ""), ""},
 		{Uint(0), E(ErrNonStringName).withPos(`{`, ""), ""},
 		{Value(`0`), E(ErrNonStringName).withPos(`{`, ""), ""},
 		{BeginObject, E(ErrNonStringName).withPos(`{`, ""), ""},
@@ -312,7 +309,8 @@ var encoderErrorTestdata = []struct {
 }, {
 	name: jsontest.Name("InvalidObject/InvalidValue"),
 	calls: []encoderMethodCall{
-		{Value(`{ "0": x }`), newInvalidCharacterError("x", `at start of value`).withPos(`{ "0": `, "/0"), ""},
+		{Value(`{ "0": x }`), E(errMissingTagged).withPos(`{ "0": x `, "/0"), ""},
+		{Value(`{ "0": ; }`), newInvalidCharacterError(";", `at start of value`).withPos(`{ "0": `, "/0"), ""},
 	},
 }, {
 	name: jsontest.Name("InvalidObject/MismatchingDelim"),
@@ -388,7 +386,7 @@ var encoderErrorTestdata = []struct {
 }, {
 	name: jsontest.Name("TruncatedArray/MissingComma"),
 	calls: []encoderMethodCall{
-		{Value(` [ "fizz" "buzz" ] `), newInvalidCharacterError("\"", "after array value (expecting ',' or ']')").withPos(` [ "fizz" `, ""), ""},
+		{Value(` [ "fizz" ; "buzz" ] `), newInvalidCharacterError(";", "after array element (expecting ',' or ']')").withPos(` [ "fizz" `, ""), ""},
 	},
 }, {
 	name: jsontest.Name("InvalidArray/MismatchingDelim"),

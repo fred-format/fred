@@ -33,6 +33,8 @@ import (
 //   - [Multiline] affects encoding only
 //   - [WithIndent] affects encoding only
 //   - [WithIndentPrefix] affects encoding only
+//   - [BareKeys] affects encoding only
+//   - [RejectAppends] affects decoding only
 //
 // Options that do not affect a particular operation are ignored.
 //
@@ -101,6 +103,7 @@ func EscapeForJS(v bool) Options {
 // in a FRED string are preserved to the output.
 // However, raw strings still respect [EscapeForHTML] and [EscapeForJS]
 // such that the relevant characters are escaped.
+// Strings between backticks are preserved too, unless they need escapes.
 // If [AllowInvalidUTF8] is enabled, bytes of invalid UTF-8
 // are preserved to the output.
 //
@@ -264,6 +267,39 @@ func WithIndentPrefix(prefix string) Options {
 		panic("fred: invalid character " + jsonwire.QuoteRune([]byte(s)) + " in indent prefix")
 	}
 	return jsonopts.IndentPrefix(prefix)
+}
+
+// BareKeys specifies that object names are written without quotes when they
+// are valid identifiers, as in {name:"value"}. The output is then not JSON.
+// The names in the metadata of a tag never have quotes when possible.
+//
+// This only affects encoding and is ignored when decoding.
+func BareKeys(v bool) Options {
+	if v {
+		return jsonflags.BareKeys | 1
+	} else {
+		return jsonflags.BareKeys | 0
+	}
+}
+
+// RejectAppends specifies that a '*' after a top-level array or object is an
+// error instead of the start of an append stream, as in
+//
+//	[1, 2]
+//	* 3
+//
+// By default, a [Decoder] only knows that a top-level array or object ends
+// after reading what follows it: another value or the end of the input.
+// Use this option to exchange values over a connection where the other side
+// waits for an answer before it sends more data.
+//
+// This only affects decoding and is ignored when encoding.
+func RejectAppends(v bool) Options {
+	if v {
+		return jsonflags.RejectAppends | 1
+	} else {
+		return jsonflags.RejectAppends | 0
+	}
 }
 
 /*

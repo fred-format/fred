@@ -17,7 +17,6 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/fred-format/fred/fred-go/internal/jsonflags"
 	"github.com/fred-format/fred/fred-go/internal/jsontest"
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
@@ -28,7 +27,8 @@ func equalTokens(xs, ys []Token) bool {
 		return false
 	}
 	for i := range xs {
-		if !(reflect.DeepEqual(xs[i], ys[i]) || xs[i].String() == ys[i].String()) {
+		if !(reflect.DeepEqual(xs[i], ys[i]) || xs[i].String() == ys[i].String()) &&
+			!(xs[i].Kind() == '#' && ys[i].Kind() == '#' && bytes.Equal(xs[i].Bytes(), ys[i].Bytes())) {
 			return false
 		}
 	}
@@ -189,10 +189,10 @@ var decoderErrorTestdata = []struct {
 	wantOffset int
 }{{
 	name: jsontest.Name("InvalidStart"),
-	in:   ` #`,
+	in:   ` ;`,
 	calls: []decoderMethodCall{
-		{0, zeroToken, newInvalidCharacterError("#", "at start of value").withPos(" ", ""), ""},
-		{0, zeroValue, newInvalidCharacterError("#", "at start of value").withPos(" ", ""), ""},
+		{0, zeroToken, newInvalidCharacterError(";", "at start of value").withPos(" ", ""), ""},
+		{0, zeroValue, newInvalidCharacterError(";", "at start of value").withPos(" ", ""), ""},
 	},
 }, {
 	name: jsontest.Name("StreamN0"),
@@ -212,14 +212,14 @@ var decoderErrorTestdata = []struct {
 	wantOffset: len(` null`),
 }, {
 	name: jsontest.Name("StreamN2"),
-	in:   ` nullnull `,
+	in:   ` null null `,
 	calls: []decoderMethodCall{
 		{'n', Null, nil, ""},
 		{'n', Null, nil, ""},
 		{0, zeroToken, io.EOF, ""},
 		{0, zeroValue, io.EOF, ""},
 	},
-	wantOffset: len(` nullnull`),
+	wantOffset: len(` null null`),
 }, {
 	name: jsontest.Name("StreamN2/ExtraComma"), // stream is whitespace delimited, not comma delimited
 	in:   ` null , null `,
@@ -231,46 +231,64 @@ var decoderErrorTestdata = []struct {
 	wantOffset: len(` null`),
 }, {
 	name: jsontest.Name("TruncatedNull"),
-	in:   `nul`,
+	in:   `nul`, // a tag
 	calls: []decoderMethodCall{
-		{'n', zeroToken, E(io.ErrUnexpectedEOF).withPos(`nul`, ""), ""},
-		{'n', zeroValue, E(io.ErrUnexpectedEOF).withPos(`nul`, ""), ""},
+		{'@', zeroValue, E(io.ErrUnexpectedEOF).withPos(`nul`, ""), ""},
+		{'@', Tag("nul"), nil, ""},
+		{0, zeroToken, E(io.ErrUnexpectedEOF).withPos(`nul`, ""), ""},
+		{0, zeroValue, E(io.ErrUnexpectedEOF).withPos(`nul`, ""), ""},
 	},
+	wantOffset: len(`nul`),
 }, {
 	name: jsontest.Name("InvalidNull"),
-	in:   `nulL`,
+	in:   `nulL`, // a tag
 	calls: []decoderMethodCall{
-		{'n', zeroToken, newInvalidCharacterError("L", `in literal null (expecting 'l')`).withPos(`nul`, ""), ""},
-		{'n', zeroValue, newInvalidCharacterError("L", `in literal null (expecting 'l')`).withPos(`nul`, ""), ""},
+		{'@', zeroValue, E(io.ErrUnexpectedEOF).withPos(`nulL`, ""), ""},
+		{'@', Tag("nulL"), nil, ""},
+		{0, zeroToken, E(io.ErrUnexpectedEOF).withPos(`nulL`, ""), ""},
+		{0, zeroValue, E(io.ErrUnexpectedEOF).withPos(`nulL`, ""), ""},
 	},
+	wantOffset: len(`nulL`),
 }, {
 	name: jsontest.Name("TruncatedFalse"),
-	in:   `fals`,
+	in:   `fals`, // a tag
 	calls: []decoderMethodCall{
-		{'f', zeroToken, E(io.ErrUnexpectedEOF).withPos(`fals`, ""), ""},
-		{'f', zeroValue, E(io.ErrUnexpectedEOF).withPos(`fals`, ""), ""},
+		{'@', zeroValue, E(io.ErrUnexpectedEOF).withPos(`fals`, ""), ""},
+		{'@', Tag("fals"), nil, ""},
+		{0, zeroToken, E(io.ErrUnexpectedEOF).withPos(`fals`, ""), ""},
+		{0, zeroValue, E(io.ErrUnexpectedEOF).withPos(`fals`, ""), ""},
 	},
+	wantOffset: len(`fals`),
 }, {
 	name: jsontest.Name("InvalidFalse"),
-	in:   `falsE`,
+	in:   `falsE`, // a tag
 	calls: []decoderMethodCall{
-		{'f', zeroToken, newInvalidCharacterError("E", `in literal false (expecting 'e')`).withPos(`fals`, ""), ""},
-		{'f', zeroValue, newInvalidCharacterError("E", `in literal false (expecting 'e')`).withPos(`fals`, ""), ""},
+		{'@', zeroValue, E(io.ErrUnexpectedEOF).withPos(`falsE`, ""), ""},
+		{'@', Tag("falsE"), nil, ""},
+		{0, zeroToken, E(io.ErrUnexpectedEOF).withPos(`falsE`, ""), ""},
+		{0, zeroValue, E(io.ErrUnexpectedEOF).withPos(`falsE`, ""), ""},
 	},
+	wantOffset: len(`falsE`),
 }, {
 	name: jsontest.Name("TruncatedTrue"),
-	in:   `tru`,
+	in:   `tru`, // a tag
 	calls: []decoderMethodCall{
-		{'t', zeroToken, E(io.ErrUnexpectedEOF).withPos(`tru`, ""), ""},
-		{'t', zeroValue, E(io.ErrUnexpectedEOF).withPos(`tru`, ""), ""},
+		{'@', zeroValue, E(io.ErrUnexpectedEOF).withPos(`tru`, ""), ""},
+		{'@', Tag("tru"), nil, ""},
+		{0, zeroToken, E(io.ErrUnexpectedEOF).withPos(`tru`, ""), ""},
+		{0, zeroValue, E(io.ErrUnexpectedEOF).withPos(`tru`, ""), ""},
 	},
+	wantOffset: len(`tru`),
 }, {
 	name: jsontest.Name("InvalidTrue"),
-	in:   `truE`,
+	in:   `truE`, // a tag
 	calls: []decoderMethodCall{
-		{'t', zeroToken, newInvalidCharacterError("E", `in literal true (expecting 'e')`).withPos(`tru`, ""), ""},
-		{'t', zeroValue, newInvalidCharacterError("E", `in literal true (expecting 'e')`).withPos(`tru`, ""), ""},
+		{'@', zeroValue, E(io.ErrUnexpectedEOF).withPos(`truE`, ""), ""},
+		{'@', Tag("truE"), nil, ""},
+		{0, zeroToken, E(io.ErrUnexpectedEOF).withPos(`truE`, ""), ""},
+		{0, zeroValue, E(io.ErrUnexpectedEOF).withPos(`truE`, ""), ""},
 	},
+	wantOffset: len(`truE`),
 }, {
 	name: jsontest.Name("TruncatedString"),
 	in:   `"start`,
@@ -313,8 +331,8 @@ var decoderErrorTestdata = []struct {
 	name: jsontest.Name("TruncatedNumber"),
 	in:   `0.`,
 	calls: []decoderMethodCall{
-		{'0', zeroToken, E(io.ErrUnexpectedEOF), ""},
-		{'0', zeroValue, E(io.ErrUnexpectedEOF), ""},
+		{'0', zeroToken, E(io.ErrUnexpectedEOF).withPos(`0.`, ""), ""},
+		{'0', zeroValue, E(io.ErrUnexpectedEOF).withPos(`0.`, ""), ""},
 	},
 }, {
 	name: jsontest.Name("InvalidNumber"),
@@ -413,17 +431,29 @@ var decoderErrorTestdata = []struct {
 	},
 	wantOffset: len(` { "fizz"`),
 }, {
-	name: jsontest.Name("InvalidObject/MissingComma"),
-	in:   ` { "fizz" : "buzz" "gazz" } `,
+	name: jsontest.Name("InvalidObject/MissingComma/GotSemicolon"),
+	in:   ` { "fizz" : "buzz" ; "gazz" } `,
 	calls: []decoderMethodCall{
-		{'{', zeroValue, newInvalidCharacterError("\"", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
+		{'{', zeroValue, newInvalidCharacterError(";", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
 		{'{', BeginObject, nil, ""},
 		{'"', String("fizz"), nil, ""},
 		{'"', String("buzz"), nil, ""},
-		{0, zeroToken, newInvalidCharacterError("\"", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
-		{0, zeroValue, newInvalidCharacterError("\"", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
+		{0, zeroToken, newInvalidCharacterError(";", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
+		{0, zeroValue, newInvalidCharacterError(";", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
 	},
 	wantOffset: len(` { "fizz" : "buzz"`),
+}, {
+	name: jsontest.Name("ValidObject/MissingComma"),
+	in:   ` { "fizz" : "buzz" "gazz" } `,
+	calls: []decoderMethodCall{
+		{'{', zeroValue, newInvalidCharacterError("}", "after object name (expecting ':')").withPos(` { "fizz" : "buzz" "gazz" `, "/gazz"), ""},
+		{'{', BeginObject, nil, ""},
+		{'"', String("fizz"), nil, ""},
+		{'"', String("buzz"), nil, ""},
+		{'"', String("gazz"), nil, ""},
+		{0, zeroToken, newInvalidCharacterError("}", "after object name (expecting ':')").withPos(` { "fizz" : "buzz" "gazz" `, "/gazz"), ""},
+	},
+	wantOffset: len(` { "fizz" : "buzz" "gazz"`),
 }, {
 	name: jsontest.Name("InvalidObject/MissingComma/GotColon"),
 	in:   ` { "fizz" : "buzz" : "gazz" } `,
@@ -444,8 +474,7 @@ var decoderErrorTestdata = []struct {
 		{'{', BeginObject, nil, ""},
 		{'"', String("fizz"), nil, ""},
 		{'"', String("buzz"), nil, ""},
-		{0, zeroToken, newInvalidCharacterError("#", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
-		{0, zeroValue, newInvalidCharacterError("#", "after object value (expecting ',' or '}')").withPos(` { "fizz" : "buzz" `, ""), ""},
+		{'#', zeroToken, newInvalidCharacterError(" ", `in bytes (expecting '"')`).withPos(` { "fizz" : "buzz" #`, ""), ""},
 	},
 	wantOffset: len(` { "fizz" : "buzz"`),
 }, {
@@ -460,46 +489,46 @@ var decoderErrorTestdata = []struct {
 	wantOffset: len(` {`),
 }, {
 	name: jsontest.Name("InvalidObject/ExtraComma/AfterValue"),
-	in:   ` { "fizz" : "buzz" , } `,
+	in:   ` { "fizz" : "buzz" , , } `, // one comma is valid
 	calls: []decoderMethodCall{
-		{'{', zeroValue, newInvalidCharacterError("}", `at start of string (expecting '"')`).withPos(` { "fizz" : "buzz" , `, ""), ""},
+		{'{', zeroValue, newInvalidCharacterError(",", `at start of string (expecting '"')`).withPos(` { "fizz" : "buzz" , `, ""), ""},
 		{'{', BeginObject, nil, ""},
 		{'"', String("fizz"), nil, ""},
 		{'"', String("buzz"), nil, ""},
-		{0, zeroToken, newInvalidCharacterError(",", `at start of value`).withPos(` { "fizz" : "buzz" `, ""), ""},
-		{0, zeroValue, newInvalidCharacterError(",", `at start of value`).withPos(` { "fizz" : "buzz" `, ""), ""},
+		{0, zeroToken, newInvalidCharacterError(",", `at start of value`).withPos(` { "fizz" : "buzz" , `, ""), ""},
+		{0, zeroValue, newInvalidCharacterError(",", `at start of value`).withPos(` { "fizz" : "buzz" , `, ""), ""},
 	},
 	wantOffset: len(` { "fizz" : "buzz"`),
 }, {
-	name: jsontest.Name("InvalidObject/InvalidName/GotNull"),
+	name: jsontest.Name("ValidObject/Name/GotNull"),
 	in:   ` { null : null } `,
 	calls: []decoderMethodCall{
-		{'{', zeroValue, newInvalidCharacterError("n", "at start of string (expecting '\"')").withPos(` { `, ""), ""},
 		{'{', BeginObject, nil, ""},
-		{'n', zeroToken, E(ErrNonStringName).withPos(` { `, ""), ""},
-		{'n', zeroValue, E(ErrNonStringName).withPos(` { `, ""), ""},
+		{'"', String("null"), nil, "/null"},
+		{'n', Null, nil, ""},
+		{'}', EndObject, nil, ""},
 	},
-	wantOffset: len(` {`),
+	wantOffset: len(` { null : null }`),
 }, {
-	name: jsontest.Name("InvalidObject/InvalidName/GotFalse"),
+	name: jsontest.Name("ValidObject/Name/GotFalse"),
 	in:   ` { false : false } `,
 	calls: []decoderMethodCall{
-		{'{', zeroValue, newInvalidCharacterError("f", "at start of string (expecting '\"')").withPos(` { `, ""), ""},
 		{'{', BeginObject, nil, ""},
-		{'f', zeroToken, E(ErrNonStringName).withPos(` { `, ""), ""},
-		{'f', zeroValue, E(ErrNonStringName).withPos(` { `, ""), ""},
+		{'"', String("false"), nil, "/false"},
+		{'f', False, nil, ""},
+		{'}', EndObject, nil, ""},
 	},
-	wantOffset: len(` {`),
+	wantOffset: len(` { false : false }`),
 }, {
-	name: jsontest.Name("InvalidObject/InvalidName/GotTrue"),
+	name: jsontest.Name("ValidObject/Name/GotTrue"),
 	in:   ` { true : true } `,
 	calls: []decoderMethodCall{
-		{'{', zeroValue, newInvalidCharacterError("t", "at start of string (expecting '\"')").withPos(` { `, ""), ""},
 		{'{', BeginObject, nil, ""},
-		{'t', zeroToken, E(ErrNonStringName).withPos(` { `, ""), ""},
-		{'t', zeroValue, E(ErrNonStringName).withPos(` { `, ""), ""},
+		{'"', String("true"), nil, "/true"},
+		{'t', True, nil, ""},
+		{'}', EndObject, nil, ""},
 	},
-	wantOffset: len(` {`),
+	wantOffset: len(` { true : true }`),
 }, {
 	name: jsontest.Name("InvalidObject/InvalidName/GotNumber"),
 	in:   ` { 0 : 0 } `,
@@ -623,13 +652,13 @@ var decoderErrorTestdata = []struct {
 	wantOffset: len(`[0`),
 }, {
 	name: jsontest.Name("InvalidArray/MissingComma"),
-	in:   ` [ "fizz" "buzz" ] `,
+	in:   ` [ "fizz" ; "buzz" ] `,
 	calls: []decoderMethodCall{
-		{'[', zeroValue, newInvalidCharacterError("\"", "after array element (expecting ',' or ']')").withPos(` [ "fizz" `, ""), ""},
+		{'[', zeroValue, newInvalidCharacterError(";", "after array element (expecting ',' or ']')").withPos(` [ "fizz" `, ""), ""},
 		{'[', BeginArray, nil, ""},
 		{'"', String("fizz"), nil, ""},
-		{0, zeroToken, newInvalidCharacterError("\"", "after array element (expecting ',' or ']')").withPos(` [ "fizz" `, ""), ""},
-		{0, zeroValue, newInvalidCharacterError("\"", "after array element (expecting ',' or ']')").withPos(` [ "fizz" `, ""), ""},
+		{0, zeroToken, newInvalidCharacterError(";", "after array element (expecting ',' or ']')").withPos(` [ "fizz" `, ""), ""},
+		{0, zeroValue, newInvalidCharacterError(";", "after array element (expecting ',' or ']')").withPos(` [ "fizz" `, ""), ""},
 	},
 	wantOffset: len(` [ "fizz"`),
 }, {
@@ -1117,8 +1146,8 @@ func TestBlockingDecoder(t *testing.T) {
 	defer r.Close()
 	defer w.Close()
 
-	enc := NewEncoder(w, jsonflags.OmitTopLevelNewline|1)
-	dec := NewDecoder(r)
+	enc := NewEncoder(w) // the newline tells the decoder that a literal is complete
+	dec := NewDecoder(r, RejectAppends(true))
 
 	errCh := make(chan error)
 
@@ -1210,17 +1239,17 @@ func TestPeekableDecoder(t *testing.T) {
 
 		WriteString{", "},
 		PeekKind{0},
-		WriteString{"fal"},
-		PeekKind{'f'},
-		ReadValue{0, E(io.ErrUnexpectedEOF).withPos("[ ] [  null , fal", "/1")},
-		WriteString{"se "},
-		ReadValue{'f', nil},
+		WriteString{`"a`},
+		PeekKind{'"'},
+		ReadValue{0, E(io.ErrUnexpectedEOF).withPos(`[ ] [  null , "a`, "/1")},
+		WriteString{`b" `},
+		ReadValue{'"', nil},
 
 		PeekKind{0},
 		WriteString{" , "},
 		PeekKind{0},
 		WriteString{` "" `},
-		ReadValue{0, E(io.ErrUnexpectedEOF).withPos("[ ] [  null , false  , ", "")}, // previous error from PeekKind is cached once
+		ReadValue{0, E(io.ErrUnexpectedEOF).withPos(`[ ] [  null , "ab"  , `, "")}, // previous error from PeekKind is cached once
 		ReadValue{'"', nil},
 
 		WriteString{" , 0"},

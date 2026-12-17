@@ -3,13 +3,14 @@
 // license that can be found in the LICENSE file.
 
 // Package fredtext implements syntactic processing of FRED
-// as specified in RFC 4627, RFC 7159, RFC 7493, RFC 8259, and RFC 8785.
-// FRED is a simple data interchange format that can represent
-// primitive data types such as booleans, strings, and numbers,
-// in addition to structured data types such as objects and arrays.
+// (Flexible REpresentation of Data), a data interchange format that
+// extends JSON (RFC 8259). Every JSON text is also FRED. The specification is at
+// https://github.com/fred-format/fred/blob/main/spec/fred.md.
 //
 // The [Encoder] and [Decoder] types are used to encode or decode
 // a stream of FRED tokens or values.
+//
+// The package is a fork of [encoding/json/jsontext], with the same API.
 //
 // # Tokens and Values
 //
@@ -17,22 +18,27 @@
 //
 //   - a FRED literal (i.e., null, true, or false)
 //   - a FRED string (e.g., "hello, world!")
-//   - a FRED number (e.g., 123.456)
+//   - a FRED number (e.g., 123.456, 0xff, or inf)
+//   - FRED bytes (e.g., #"aGVsbG8=")
+//   - a FRED date, time, or date-time (e.g., 1989-10-14)
 //   - a begin or end delimiter for a FRED object (i.e., '{' or '}')
 //   - a begin or end delimiter for a FRED array (i.e., '[' or ']')
+//   - the name of a tag, before the value that it modifies
+//   - a begin or end delimiter for the metadata of a tag (i.e., '(' or ')')
 //
-// A FRED token is represented by the [Token] type in Go. Technically,
-// there are two additional structural characters (i.e., ':' and ','),
-// but there is no [Token] representation for them since their presence
+// A FRED token is represented by the [Token] type in Go. There is no [Token]
+// for the other structural characters (i.e., ':', ',', '=', and the '*' of an
+// append stream) nor for comments, since their presence
 // can be inferred by the structure of the FRED grammar itself.
 // For example, there must always be an implicit colon between
 // the name and value of a FRED object member.
 //
 // A FRED value refers to a complete unit of FRED data:
 //
-//   - a FRED literal, string, or number
+//   - a FRED literal, string, number, bytes, or date
 //   - a FRED object (e.g., `{"name":"value"}`)
 //   - a FRED array (e.g., `[1,2,3]`)
+//   - a value with a tag (e.g., `Some(x=1) [2]` or `.None`)
 //
 // A FRED value is represented by the [Value] type in Go and is a []byte
 // containing the raw textual representation of the value. There is some overlap
@@ -44,6 +50,25 @@
 // whether the sequence of FRED tokens and/or values produces valid FRED.
 // [Options] may be passed to the [NewEncoder] or [NewDecoder] constructors
 // to configure the behavior of encoding and decoding.
+//
+// # Append Streams
+//
+// A top-level array or object may continue with items that start with a '*':
+//
+//	{"a": 1}
+//	* "b": 2
+//	* "a": 3
+//
+// A [Decoder] gives them as part of the array or object: the tokens
+// [EndArray] and [EndObject] come after the last item. A member that is
+// appended replaces an earlier one, so a decoder does not report it as a
+// duplicate name. An [Encoder] does: copying the tokens of such a stream needs
+// [AllowDuplicateNames]. [Encoder.WriteValue] and the methods of [Value] that
+// reformat it write a stream as one array or object, without the replaced
+// members.
+//
+// A consequence is that a [Decoder] reads past the end of a top-level array or
+// object before it returns. See [RejectAppends].
 //
 // # Terminology
 //
@@ -60,42 +85,14 @@
 // Similarly, one can decode a stream of FRED tokens without
 // needing to unmarshal them into a concrete Go value.
 //
-// This package uses FRED terminology when discussing FRED, which may differ
-// from related concepts in Go or elsewhere in computing literature.
+// # Strictness
 //
-//   - a FRED "object" refers to an unordered collection of name/value members.
-//   - a FRED "array" refers to an ordered sequence of elements.
-//   - a FRED "value" refers to either a literal (i.e., null, false, or true),
-//     string, number, object, or array.
+// FRED leaves the meaning of duplicate names in an object to each
+// implementation. By default, this package treats them and invalid UTF-8 as
+// errors, as RFC 7493 does for JSON. See [AllowDuplicateNames] and
+// [AllowInvalidUTF8]. An escaped surrogate without its pair is invalid UTF-8.
 //
-// See RFC 8259 for more information.
-//
-// # Specifications
-//
-// Relevant specifications include RFC 4627, RFC 7159, RFC 7493, RFC 8259,
-// and RFC 8785. Each RFC is generally a stricter subset of another RFC.
-// In increasing order of strictness:
-//
-//   - RFC 4627 and RFC 7159 do not require (but recommend) the use of UTF-8
-//     and also do not require (but recommend) that object names be unique.
-//   - RFC 8259 requires the use of UTF-8,
-//     but does not require (but recommends) that object names be unique.
-//   - RFC 7493 requires the use of UTF-8
-//     and also requires that object names be unique.
-//   - RFC 8785 defines a canonical representation. It requires the use of UTF-8
-//     and also requires that object names be unique and in a specific ordering.
-//     It specifies exactly how strings and numbers must be formatted.
-//
-// The primary difference between RFC 4627 and RFC 7159 is that the former
-// restricted top-level values to only FRED objects and arrays, while
-// RFC 7159 and subsequent RFCs permit top-level values to additionally be
-// FRED nulls, booleans, strings, or numbers.
-//
-// By default, this package operates on RFC 7493, but can be configured
-// to operate according to the other RFC specifications.
-// RFC 7493 is a stricter subset of RFC 8259 and fully compliant with it.
-// In particular, it makes specific choices about behavior that RFC 8259
-// leaves as undefined in order to ensure greater interoperability.
+// No option makes the decoder accept a text that is not FRED otherwise.
 //
 // # Security Considerations
 //
