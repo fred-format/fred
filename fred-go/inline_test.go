@@ -43,13 +43,16 @@ func TestInline(t *testing.T) {
 			"TrimSuffixString":     true,
 			"TrimSuffixWhitespace": true,
 		},
-		"./jsontext": {
+		"./fredtext": {
 			"encoderState.NeedFlush":                  true,
 			"Decoder.ReadToken":                       true, // thin wrapper over decoderState.ReadToken
-			"Decoder.ReadValue":                       true, // thin wrapper over decoderState.ReadValue
 			"Encoder.WriteToken":                      true, // thin wrapper over encoderState.WriteToken
 			"Encoder.WriteValue":                      true, // thin wrapper over encoderState.WriteValue
 			"decodeBuffer.needMore":                   true,
+			"decoderState.delimAt":                    true,
+			"decoderState.numberDelimAt":              true,
+			"decoderState.mayBeDate":                  true,
+			"stateMachine.Nesting":                    true,
 			"stateMachine.appendLiteral":              true,
 			"stateMachine.appendNumber":               true,
 			"stateMachine.appendString":               true,
@@ -57,10 +60,6 @@ func TestInline(t *testing.T) {
 			"stateMachine.reset":                      true,
 			"stateMachine.MayAppendDelim":             true,
 			"stateMachine.needDelim":                  true,
-			"stateMachine.popArray":                   true,
-			"stateMachine.popObject":                  true,
-			"stateMachine.pushArray":                  true,
-			"stateMachine.pushObject":                 true,
 			"stateEntry.Increment":                    true,
 			"stateEntry.decrement":                    true,
 			"stateEntry.isArray":                      true,

@@ -32,6 +32,8 @@ func FuzzCoder(f *testing.F) {
 		f.Add(int64(0), td.Data())
 	}
 
+	f.Add(int64(0), []byte(`A()0`))
+
 	f.Fuzz(func(t *testing.T, seed int64, b []byte) {
 		var tokVals []tokOrVal
 		rn := rand.NewSource(seed)
@@ -90,6 +92,10 @@ func FuzzCoder(f *testing.F) {
 			tok, err := dec.ReadToken()
 			if err != nil {
 				t.Fatalf("Decoder.ReadToken error: %v", err)
+			}
+			if n := len(got) - 1; tok.Kind() == KindEndMeta && got[n].Kind() == KindBeginMeta {
+				got = got[:n] // the Encoder omits empty metadata
+				continue
 			}
 			got = append(got, tok.Clone())
 		}
