@@ -85,11 +85,6 @@ type decoderState struct {
 	jsonopts.Struct
 
 	StringCache *[256]string // only used when unmarshaling; identical to json.stringCache
-
-	// HasPriorErr is set after the first non-fatal error when unmarshaling.
-	// We construct only the first error (which is the one which will be returned to the user)
-	// and use a zero-allocation placeholder for subsequent errors.
-	HasPriorErr bool
 }
 
 // decodeBuffer is a buffer split into 4 segments:
@@ -152,7 +147,6 @@ func (d *Decoder) Reset(r io.Reader, opts ...Options) {
 func (d *decoderState) reset(b []byte, r io.Reader, opts ...Options) {
 	d.state.reset()
 	d.decodeBuffer = decodeBuffer{buf: b, rd: r}
-	d.HasPriorErr = false
 	opts2 := jsonopts.Struct{} // avoid mutating d.Struct in case it is part of opts
 	opts2.Join(opts...)
 	d.Struct = opts2
@@ -441,30 +435,6 @@ func (d *decoderState) SkipValue() error {
 		}
 		return nil
 	}
-}
-
-// SkipValueRemainder skips the remainder of a value
-// after reading a '{' or '[' token.
-func (d *decoderState) SkipValueRemainder() error {
-	if d.Tokens.Depth()-1 > 0 && d.Tokens.Last.Length() == 0 {
-		for n := d.Tokens.Depth(); d.Tokens.Depth() >= n; {
-			if _, err := d.ReadToken(); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// SkipUntil skips all tokens until the state machine
-// is at or past the specified depth and length.
-func (d *decoderState) SkipUntil(depth int, length int64) error {
-	for d.Tokens.Depth() > depth || (d.Tokens.Depth() == depth && d.Tokens.Last.Length() < length) {
-		if _, err := d.ReadToken(); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // ReadToken reads the next [Token], advancing the read offset.
@@ -779,26 +749,6 @@ func (d *decoderState) ReadValue(flags *jsonwire.ValueFlags) (Value, error) {
 	d.prevEnd = pos
 	d.prevStart = pos - n
 	return d.buf[pos-n : pos : pos], nil
-}
-
-// CheckNextValue checks whether the next value is syntactically valid,
-// but does not advance the read offset.
-// If last, it verifies that the stream cleanly terminates with [io.EOF].
-func (d *decoderState) CheckNextValue(last bool) error {
-	d.PeekKind() // populates d.peekPos and d.peekErr
-	pos, err := d.peekPos, d.peekErr
-	d.peekPos, d.peekErr = 0, nil
-	if err != nil {
-		return err
-	}
-
-	var flags jsonwire.ValueFlags
-	if pos, err := d.consumeValue(&flags, pos, d.Tokens.Depth()); err != nil {
-		return wrapSyntacticError(d, err, pos, +1)
-	} else if last {
-		return d.checkEOF(pos)
-	}
-	return nil
 }
 
 // AtEOF reports whether the decoder is at EOF.

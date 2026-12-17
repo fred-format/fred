@@ -6,8 +6,6 @@ package json
 
 import (
 	"bytes"
-	"cmp"
-	"encoding"
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/hex"
@@ -60,9 +58,6 @@ type typedPointer struct {
 func visitPointer(m *seenPointers, v reflect.Value, mo *jsonopts.Struct) error {
 	p := typedPointer{v.Type(), v.UnsafePointer(), sliceLen(v)}
 	if _, ok := (*m)[p]; ok {
-		if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-			return &internal.ValueError{Val: v.Interface(), Err: internal.ErrCycle}
-		}
 		return internal.ErrCycle
 	}
 	if *m == nil {
@@ -128,10 +123,8 @@ func makeBoolArshaler(t reflect.Type) *arshaler {
 	var fncs arshaler
 	fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 		xe := export.Encoder(enc)
-		var stringify bool // always false except `string` tag with StringifyWithLegacySemantics
 		if mo.Flags.Has(jsonflags.TagFlags) {
-			stringify = mo.Flags.Get(jsonflags.StringTag) && mo.Flags.Get(jsonflags.StringifyWithLegacySemantics)
-			if mo.Flags.Get(jsonflags.StringTag) && !mo.Flags.Get(jsonflags.StringifyWithLegacySemantics|jsonflags.ReportErrorsWithLegacySemantics) {
+			if mo.Flags.Get(jsonflags.StringTag) {
 				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			}
 			if mo.Flags.Has(jsonflags.FormatTag) {
@@ -140,7 +133,7 @@ func makeBoolArshaler(t reflect.Type) *arshaler {
 		}
 
 		// Optimize for marshaling without preceding whitespace.
-		if optimizeCommon && !mo.Flags.Get(jsonflags.AnyWhitespace) && !stringify && !xe.Tokens.Last.NeedObjectName() {
+		if optimizeCommon && !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() {
 			xe.Buf = strconv.AppendBool(xe.Tokens.MayAppendDelim(xe.Buf, 't'), va.Bool())
 			xe.Tokens.Last.Increment()
 			if xe.NeedFlush() {
@@ -149,21 +142,12 @@ func makeBoolArshaler(t reflect.Type) *arshaler {
 			return nil
 		}
 
-		if stringify {
-			if va.Bool() {
-				return enc.WriteToken(jsontext.String("true"))
-			} else {
-				return enc.WriteToken(jsontext.String("false"))
-			}
-		}
 		return enc.WriteToken(jsontext.Bool(va.Bool()))
 	}
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
-		var stringify bool // always false except `string` tag with StringifyWithLegacySemantics
 		if uo.Flags.Has(jsonflags.TagFlags) {
-			stringify = uo.Flags.Get(jsonflags.StringTag) && uo.Flags.Get(jsonflags.StringifyWithLegacySemantics)
-			if uo.Flags.Get(jsonflags.StringTag) && !uo.Flags.Get(jsonflags.StringifyWithLegacySemantics|jsonflags.ReportErrorsWithLegacySemantics) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
+			if uo.Flags.Get(jsonflags.StringTag) {
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			}
 			if uo.Flags.Has(jsonflags.FormatTag) {
 				return newInvalidFormatError(dec, t)
@@ -176,35 +160,13 @@ func makeBoolArshaler(t reflect.Type) *arshaler {
 		k := tok.Kind()
 		switch k {
 		case 'n':
-			if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-				va.SetBool(false)
-			}
+			va.SetBool(false)
 			return nil
 		case 't', 'f':
-			if !stringify {
-				va.SetBool(tok.Bool())
-				return nil
-			}
-		case '"':
-			if stringify {
-				switch tok.String() {
-				case "true":
-					va.SetBool(true)
-				case "false":
-					va.SetBool(false)
-				default:
-					if uo.Flags.Get(jsonflags.StringifyWithLegacySemantics) && tok.String() == "null" {
-						if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-							va.SetBool(false)
-						}
-						return nil
-					}
-					return newUnmarshalErrorAfterWithValue(dec, t, strconv.ErrSyntax)
-				}
-				return nil
-			}
+			va.SetBool(tok.Bool())
+			return nil
 		}
-		return newUnmarshalErrorAfterWithSkipping(dec, t, nil)
+		return newUnmarshalErrorAfter(dec, t, nil)
 	}
 	return &fncs
 }
@@ -213,10 +175,8 @@ func makeStringArshaler(t reflect.Type) *arshaler {
 	var fncs arshaler
 	fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 		xe := export.Encoder(enc)
-		var stringify bool // always false except `string` tag with StringifyWithLegacySemantics
 		if mo.Flags.Has(jsonflags.TagFlags) {
-			stringify = mo.Flags.Get(jsonflags.StringTag) && mo.Flags.Get(jsonflags.StringifyWithLegacySemantics)
-			if mo.Flags.Get(jsonflags.StringTag) && !mo.Flags.Get(jsonflags.StringifyWithLegacySemantics|jsonflags.ReportErrorsWithLegacySemantics) {
+			if mo.Flags.Get(jsonflags.StringTag) {
 				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			}
 			if mo.Flags.Has(jsonflags.FormatTag) {
@@ -226,7 +186,7 @@ func makeStringArshaler(t reflect.Type) *arshaler {
 
 		// Optimize for marshaling without preceding whitespace.
 		s := va.String()
-		if optimizeCommon && !mo.Flags.Get(jsonflags.AnyWhitespace) && !stringify && !xe.Tokens.Last.NeedObjectName() {
+		if optimizeCommon && !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() {
 			b := xe.Buf
 			b = xe.Tokens.MayAppendDelim(b, '"')
 			b, err := jsonwire.AppendQuote(b, []byte(s), &mo.Flags)
@@ -242,26 +202,13 @@ func makeStringArshaler(t reflect.Type) *arshaler {
 			// so let the logic below construct the proper error.
 		}
 
-		if stringify {
-			b, err := jsonwire.AppendQuote(nil, []byte(s), &mo.Flags)
-			if err != nil {
-				return newMarshalErrorBefore(enc, t, &jsontext.SyntacticError{Err: err})
-			}
-			q, err := jsontext.AppendQuote(nil, b)
-			if err != nil {
-				panic("BUG: second AppendQuote should never fail: " + err.Error())
-			}
-			return enc.WriteValue(q)
-		}
 		return enc.WriteToken(jsontext.String(s))
 	}
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 		xd := export.Decoder(dec)
-		var stringify bool // always false except `string` tag with StringifyWithLegacySemantics
 		if uo.Flags.Has(jsonflags.TagFlags) {
-			stringify = uo.Flags.Get(jsonflags.StringTag) && uo.Flags.Get(jsonflags.StringifyWithLegacySemantics)
-			if uo.Flags.Get(jsonflags.StringTag) && !uo.Flags.Get(jsonflags.StringifyWithLegacySemantics|jsonflags.ReportErrorsWithLegacySemantics) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
+			if uo.Flags.Get(jsonflags.StringTag) {
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			}
 			if uo.Flags.Has(jsonflags.FormatTag) {
 				return newInvalidFormatError(dec, t)
@@ -275,24 +222,11 @@ func makeStringArshaler(t reflect.Type) *arshaler {
 		k := val.Kind()
 		switch k {
 		case 'n':
-			if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-				va.SetString("")
-			}
+			va.SetString("")
 			return nil
 		case '"':
 			val = jsonwire.UnquoteMayCopy(val, flags.IsVerbatim())
-			if stringify {
-				if string(val) == "null" {
-					if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-						va.SetString("")
-					}
-					return nil
-				}
-				val, err = jsontext.AppendUnquote(nil, val)
-				if err != nil {
-					return newUnmarshalErrorAfter(dec, t, err)
-				}
-			}
+
 			if xd.StringCache == nil {
 				xd.StringCache = new(stringCache)
 			}
@@ -328,20 +262,17 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 	// The v2 default is to treat a []namedByte as equivalent to []T
 	// since being able to convert []namedByte to []byte relies on
 	// dubious Go reflection behavior (see https://go.dev/issue/24746).
-	// For v1 emulation, we use jsonflags.FormatBytesWithLegacySemantics
-	// to forcibly treat []namedByte as a []byte.
 	marshalArray := fncs.marshal
 	isNamedByte := t.Elem().PkgPath() != ""
-	hasMarshaler := implementsAny(t.Elem(), allMarshalerTypes...)
 	fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
-		if !mo.Flags.Get(jsonflags.FormatBytesWithLegacySemantics) && isNamedByte {
+		if isNamedByte {
 			return marshalArray(enc, va, mo) // treat as []T or [N]T
 		}
 		xe := export.Encoder(enc)
 		appendEncode := appendEncodeBase64
-		if mo.Flags.Has(jsonflags.TagFlags | jsonflags.FormatByteArrayAsArray | jsonflags.FormatBytesWithLegacySemantics | jsonflags.FormatNilSliceAsNull) {
+		if mo.Flags.Has(jsonflags.TagFlags | jsonflags.FormatNilSliceAsNull) {
 			switch {
-			case mo.Flags.Get(jsonflags.StringTag) && !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics):
+			case mo.Flags.Get(jsonflags.StringTag):
 				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			case mo.Flags.Has(jsonflags.FormatTag):
 				switch mo.Format {
@@ -361,10 +292,7 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 				default:
 					return newInvalidFormatError(enc, t)
 				}
-			case mo.Flags.Get(jsonflags.FormatByteArrayAsArray) && va.Kind() == reflect.Array:
-				return marshalArray(enc, va, mo)
-			case mo.Flags.Get(jsonflags.FormatBytesWithLegacySemantics) && hasMarshaler:
-				return marshalArray(enc, va, mo)
+
 			}
 			if mo.Flags.Get(jsonflags.FormatNilSliceAsNull) && va.Kind() == reflect.Slice && va.IsNil() {
 				// TODO: Provide an "emitempty" format override?
@@ -377,15 +305,15 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 	}
 	unmarshalArray := fncs.unmarshal
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
-		if !uo.Flags.Get(jsonflags.FormatBytesWithLegacySemantics) && isNamedByte {
+		if isNamedByte {
 			return unmarshalArray(dec, va, uo) // treat as []T or [N]T
 		}
 		xd := export.Decoder(dec)
 		appendDecode, encodedLen := appendDecodeBase64, encodedLenBase64
-		if uo.Flags.Has(jsonflags.TagFlags | jsonflags.FormatByteArrayAsArray | jsonflags.FormatBytesWithLegacySemantics) {
+		if uo.Flags.Has(jsonflags.TagFlags) {
 			switch {
-			case uo.Flags.Get(jsonflags.StringTag) && !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics):
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
+			case uo.Flags.Get(jsonflags.StringTag):
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			case uo.Flags.Has(jsonflags.FormatTag):
 				switch uo.Format {
 				case "base64":
@@ -404,10 +332,7 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 				default:
 					return newInvalidFormatError(dec, t)
 				}
-			case uo.Flags.Get(jsonflags.FormatByteArrayAsArray) && va.Kind() == reflect.Array:
-				return unmarshalArray(dec, va, uo)
-			case uo.Flags.Get(jsonflags.FormatBytesWithLegacySemantics) && dec.PeekKind() == '[':
-				return unmarshalArray(dec, va, uo)
+
 			}
 		}
 		var flags jsonwire.ValueFlags
@@ -418,9 +343,7 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 		k := val.Kind()
 		switch k {
 		case 'n':
-			if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) || va.Kind() != reflect.Array {
-				va.SetZero()
-			}
+			va.SetZero()
 			return nil
 		case '"':
 			// NOTE: The v2 default is to strictly comply with RFC 4648.
@@ -435,7 +358,7 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 			if err != nil {
 				return newUnmarshalErrorAfter(dec, t, err)
 			}
-			if len(val) != encodedLen(len(b)) && !uo.Flags.Get(jsonflags.ParseBytesWithLooseRFC4648) {
+			if len(val) != encodedLen(len(b)) {
 				// TODO(https://go.dev/issue/53845): RFC 4648, section 3.3,
 				// specifies that non-alphabet characters must be rejected.
 				// Unfortunately, the "base32" and "base64" packages allow
@@ -448,7 +371,7 @@ func makeBytesArshaler(t reflect.Type, fncs *arshaler) *arshaler {
 			if va.Kind() == reflect.Array {
 				dst := va.Bytes()
 				clear(dst[copy(dst, b):]) // noop if len(b) >= len(dst)
-				if len(b) != len(dst) && !uo.Flags.Get(jsonflags.UnmarshalArrayFromAnyLength) {
+				if len(b) != len(dst) {
 					err := fmt.Errorf("decoded length of %d mismatches array length of %d", len(b), len(dst))
 					return newUnmarshalErrorAfter(dec, t, err)
 				}
@@ -504,32 +427,14 @@ func makeIntArshaler(t reflect.Type) *arshaler {
 		k := val.Kind()
 		switch k {
 		case 'n':
-			if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-				va.SetInt(0)
-			}
+			va.SetInt(0)
 			return nil
 		case '"':
 			if !stringify {
 				break
 			}
 			val = jsonwire.UnquoteMayCopy(val, flags.IsVerbatim())
-			if uo.Flags.Get(jsonflags.StringifyWithLegacySemantics) {
-				// For historical reasons, v1 parsed a quoted number
-				// according to the Go syntax and permitted a quoted null.
-				// See https://go.dev/issue/75619
-				n, err := strconv.ParseInt(string(val), 10, bits)
-				if err != nil {
-					if string(val) == "null" {
-						if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-							va.SetInt(0)
-						}
-						return nil
-					}
-					return newUnmarshalErrorAfterWithValue(dec, t, errors.Unwrap(err))
-				}
-				va.SetInt(n)
-				return nil
-			}
+
 			fallthrough
 		case '0':
 			if stringify && k == '0' {
@@ -603,32 +508,14 @@ func makeUintArshaler(t reflect.Type) *arshaler {
 		k := val.Kind()
 		switch k {
 		case 'n':
-			if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-				va.SetUint(0)
-			}
+			va.SetUint(0)
 			return nil
 		case '"':
 			if !stringify {
 				break
 			}
 			val = jsonwire.UnquoteMayCopy(val, flags.IsVerbatim())
-			if uo.Flags.Get(jsonflags.StringifyWithLegacySemantics) {
-				// For historical reasons, v1 parsed a quoted number
-				// according to the Go syntax and permitted a quoted null.
-				// See https://go.dev/issue/75619
-				n, err := strconv.ParseUint(string(val), 10, bits)
-				if err != nil {
-					if string(val) == "null" {
-						if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-							va.SetUint(0)
-						}
-						return nil
-					}
-					return newUnmarshalErrorAfterWithValue(dec, t, errors.Unwrap(err))
-				}
-				va.SetUint(n)
-				return nil
-			}
+
 			fallthrough
 		case '0':
 			if stringify && k == '0' {
@@ -673,9 +560,6 @@ func makeFloatArshaler(t reflect.Type) *arshaler {
 		if math.IsNaN(fv) || math.IsInf(fv, 0) {
 			if !allowNonFinite {
 				err := fmt.Errorf("unsupported value: %v", fv)
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					err = &internal.ValueError{Val: va.Interface(), Err: err}
-				}
 				return newMarshalErrorBefore(enc, t, err)
 			}
 			return enc.WriteToken(jsontext.Float(fv))
@@ -716,9 +600,7 @@ func makeFloatArshaler(t reflect.Type) *arshaler {
 		k := val.Kind()
 		switch k {
 		case 'n':
-			if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-				va.SetFloat(0)
-			}
+			va.SetFloat(0)
 			return nil
 		case '"':
 			val = jsonwire.UnquoteMayCopy(val, flags.IsVerbatim())
@@ -738,23 +620,7 @@ func makeFloatArshaler(t reflect.Type) *arshaler {
 			if !stringify {
 				break
 			}
-			if uo.Flags.Get(jsonflags.StringifyWithLegacySemantics) {
-				// For historical reasons, v1 parsed a quoted number
-				// according to the Go syntax and permitted a quoted null.
-				// See https://go.dev/issue/75619
-				n, err := strconv.ParseFloat(string(val), bits)
-				if err != nil {
-					if string(val) == "null" {
-						if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-							va.SetFloat(0)
-						}
-						return nil
-					}
-					return newUnmarshalErrorAfterWithValue(dec, t, errors.Unwrap(err))
-				}
-				va.SetFloat(n)
-				return nil
-			}
+
 			if n, err := jsonwire.ConsumeNumber(val); n != len(val) || err != nil {
 				return newUnmarshalErrorAfterWithValue(dec, t, strconv.ErrSyntax)
 			}
@@ -793,8 +659,6 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 		keyFncs = lookupArshaler(t.Key())
 		valFncs = lookupArshaler(t.Elem())
 	}
-	nillableLegacyKey := t.Key().Kind() == reflect.Pointer &&
-		implementsAny(t.Key(), textMarshalerType, textAppenderType)
 	fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 		// Check for cycles.
 		xe := export.Encoder(enc)
@@ -807,7 +671,7 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 
 		emitNull := mo.Flags.Get(jsonflags.FormatNilMapAsNull)
 		if mo.Flags.Has(jsonflags.TagFlags) {
-			if mo.Flags.Get(jsonflags.StringTag) && !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
+			if mo.Flags.Get(jsonflags.StringTag) {
 				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			}
 			if mo.Flags.Has(jsonflags.FormatTag) {
@@ -869,10 +733,6 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 					k.SetIterKey(iter)
 					err := marshalKey(enc, k, mo)
 					if err != nil {
-						if mo.Flags.Get(jsonflags.CallMethodsWithLegacySemantics) &&
-							errors.Is(err, jsontext.ErrNonStringName) && nillableLegacyKey && k.IsNil() {
-							err = enc.WriteToken(jsontext.String(""))
-						}
 						if err != nil {
 							if serr, ok := err.(*jsontext.SyntacticError); ok && serr.Err == jsontext.ErrNonStringName {
 								err = newMarshalErrorBefore(enc, k.Type(), err)
@@ -915,16 +775,12 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 				vals := reflect.MakeSlice(reflect.SliceOf(t.Elem()), n, n)
 				for i, iter := 0, va.Value.MapRange(); i < n && iter.Next(); i++ {
 					// Marshal the member name.
-					k := addressableValue{keys.Index(i), true} // indexed slice element is always addressable
+					k := addressableValue{keys.Index(i)} // indexed slice element is always addressable
 					k.SetIterKey(iter)
-					v := addressableValue{vals.Index(i), true} // indexed slice element is always addressable
+					v := addressableValue{vals.Index(i)} // indexed slice element is always addressable
 					v.SetIterValue(iter)
 					err := marshalKey(enc, k, mo)
 					if err != nil {
-						if mo.Flags.Get(jsonflags.CallMethodsWithLegacySemantics) &&
-							errors.Is(err, jsontext.ErrNonStringName) && nillableLegacyKey && k.IsNil() {
-							err = enc.WriteToken(jsontext.String(""))
-						}
 						if err != nil {
 							if serr, ok := err.(*jsontext.SyntacticError); ok && serr.Err == jsontext.ErrNonStringName {
 								err = newMarshalErrorBefore(enc, k.Type(), err)
@@ -959,8 +815,8 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 		xd := export.Decoder(dec)
 		if uo.Flags.Has(jsonflags.TagFlags) {
-			if uo.Flags.Get(jsonflags.StringTag) && !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
+			if uo.Flags.Get(jsonflags.StringTag) {
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			}
 			if uo.Flags.Has(jsonflags.FormatTag) {
 				switch uo.Format {
@@ -1016,31 +872,16 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 				seen = reflect.MakeMap(reflect.MapOf(k.Type(), emptyStructType))
 			}
 
-			var errUnmarshal error
 			for dec.PeekKind() != '}' {
 				// Unmarshal the map entry key.
 				k.SetZero()
 				err := unmarshalKey(dec, k, uo)
 				if err != nil {
-					if isFatalError(err, uo.Flags) {
-						return err
-					}
-					if err := dec.SkipValue(); err != nil {
-						return err
-					}
-					errUnmarshal = cmp.Or(errUnmarshal, err)
-					continue
+					return err
 				}
 				if k.Kind() == reflect.Interface && !k.IsNil() && !k.Elem().Type().Comparable() {
 					err := newUnmarshalErrorAfter(dec, t, fmt.Errorf("invalid incomparable key type %v", k.Elem().Type()))
-					if !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-						return err
-					}
-					if err2 := dec.SkipValue(); err2 != nil {
-						return err2
-					}
-					errUnmarshal = cmp.Or(errUnmarshal, err)
-					continue
+					return err
 				}
 
 				// Check if a pre-existing map entry value exists for this key.
@@ -1050,11 +891,7 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 						name := xd.PreviousTokenOrValue()
 						return newDuplicateNameError(dec.StackPointer(), nil, dec.InputOffset()-len64(name))
 					}
-					if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-						v.Set(v2)
-					} else {
-						v.SetZero()
-					}
+					v.Set(v2)
 				} else {
 					v.SetZero()
 				}
@@ -1066,18 +903,15 @@ func makeMapArshaler(t reflect.Type) *arshaler {
 					seen.SetMapIndex(k.Value, reflect.Zero(emptyStructType))
 				}
 				if err != nil {
-					if isFatalError(err, uo.Flags) {
-						return err
-					}
-					errUnmarshal = cmp.Or(errUnmarshal, err)
+					return err
 				}
 			}
 			if _, err := dec.ReadToken(); err != nil {
 				return err
 			}
-			return errUnmarshal
+			return nil
 		}
-		return newUnmarshalErrorAfterWithSkipping(dec, t, nil)
+		return newUnmarshalErrorAfter(dec, t, nil)
 	}
 	return &fncs
 }
@@ -1123,7 +957,7 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 	fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 		xe := export.Encoder(enc)
 		if mo.Flags.Has(jsonflags.TagFlags) {
-			if mo.Flags.Get(jsonflags.StringTag) && !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
+			if mo.Flags.Get(jsonflags.StringTag) {
 				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			}
 			if mo.Flags.Has(jsonflags.FormatTag) {
@@ -1131,7 +965,7 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 			}
 		}
 		once.Do(init)
-		if errInit != nil && !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
+		if errInit != nil {
 			return newMarshalErrorBefore(enc, errInit.GoType, errInit.Err)
 		} else if fields.errUnsupportedFormat != nil && !mo.Flags.Get(jsonflags.FormatTagSupported) {
 			return newMarshalErrorBefore(enc, fields.errUnsupportedFormat.GoType, fields.errUnsupportedFormat.Err)
@@ -1145,7 +979,7 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 		xe.Tokens.Last.DisableNamespace() // we manually ensure unique names below
 		for i := range fields.flattened {
 			f := &fields.flattened[i]
-			v := addressableValue{va.Field(f.index0), va.forcedAddr} // addressable if struct value is addressable
+			v := addressableValue{va.Field(f.index0)} // addressable if struct value is addressable
 			if len(f.index) > 0 {
 				v = v.fieldByIndex(f.index, false)
 				if !v.IsValid() {
@@ -1160,11 +994,6 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 				continue
 			}
 
-			// Check for the legacy definition of omitempty.
-			if f.omitempty && mo.Flags.Get(jsonflags.OmitEmptyWithLegacySemantics) && isLegacyEmpty(v) {
-				continue
-			}
-
 			marshal := f.fncs.marshal
 			nonDefault := f.fncs.nonDefault
 			if mo.Marshalers != nil {
@@ -1176,7 +1005,7 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 			// OmitEmpty skips the field if the marshaled JSON value is empty,
 			// which we can know up front if there are no custom marshalers,
 			// otherwise we must marshal the value and unwrite it if empty.
-			if f.omitempty && !mo.Flags.Get(jsonflags.OmitEmptyWithLegacySemantics) &&
+			if f.omitempty &&
 				!nonDefault && f.isEmpty != nil && f.isEmpty(v) {
 				continue // fast path for omitempty
 			}
@@ -1237,7 +1066,7 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 			}
 
 			// Try unwriting the member if empty (slow path for omitempty).
-			if f.omitempty && !mo.Flags.Get(jsonflags.OmitEmptyWithLegacySemantics) {
+			if f.omitempty {
 				var prevName *string
 				if prevIdx >= 0 {
 					prevName = &fields.flattened[prevIdx].name
@@ -1289,8 +1118,8 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 		xd := export.Decoder(dec)
 		if uo.Flags.Has(jsonflags.TagFlags) {
-			if uo.Flags.Get(jsonflags.StringTag) && !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
+			if uo.Flags.Get(jsonflags.StringTag) {
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			}
 			if uo.Flags.Has(jsonflags.FormatTag) {
 				return newInvalidFormatError(dec, t)
@@ -1303,13 +1132,11 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 		k := tok.Kind()
 		switch k {
 		case 'n':
-			if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-				va.SetZero()
-			}
+			va.SetZero()
 			return nil
 		case '{':
 			once.Do(init)
-			if errInit != nil && !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
+			if errInit != nil {
 				return newUnmarshalErrorAfter(dec, errInit.GoType, errInit.Err)
 			} else if fields.errUnsupportedFormat != nil && !uo.Flags.Get(jsonflags.FormatTagSupported) {
 				return newUnmarshalErrorAfter(dec, fields.errUnsupportedFormat.GoType, fields.errUnsupportedFormat.Err)
@@ -1317,7 +1144,6 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 
 			var seenIdxs uintSet
 			xd.Tokens.Last.DisableNamespace()
-			var errUnmarshal error
 			for dec.PeekKind() != '}' {
 				// Process the object member name.
 				var flags jsonwire.ValueFlags
@@ -1337,16 +1163,13 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 							numMatch++
 						}
 					}
-					if numMatch > 1 && !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
+					if numMatch > 1 {
 						return newUnmarshalErrorAfter(dec, t, errAmbiguousName)
 					}
 					if f == nil {
 						if uo.Flags.Get(jsonflags.RejectUnknownMembers) && fields.embeddedFallback == nil {
 							err := newUnmarshalErrorAfter(dec, t, ErrUnknownName)
-							if !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-								return err
-							}
-							errUnmarshal = cmp.Or(errUnmarshal, err)
+							return err
 						}
 						if !uo.Flags.Get(jsonflags.AllowDuplicateNames) && !xd.Namespaces.Last().InsertUnquoted(name) {
 							// TODO: Unread the object name.
@@ -1361,10 +1184,7 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 						} else {
 							// Unmarshal into a value capable of storing arbitrary object members.
 							if err := unmarshalEmbeddedFallbackNext(dec, va, uo, fields.embeddedFallback, val, name); err != nil {
-								if isFatalError(err, uo.Flags) {
-									return err
-								}
-								errUnmarshal = cmp.Or(errUnmarshal, err)
+								return err
 							}
 						}
 						continue
@@ -1388,36 +1208,27 @@ func makeStructArshaler(t reflect.Type) *arshaler {
 					uo.Flags.Set(jsonflags.FormatTag | 1)
 					uo.Format = f.format
 				}
-				v := addressableValue{va.Field(f.index0), va.forcedAddr} // addressable if struct value is addressable
+				v := addressableValue{va.Field(f.index0)} // addressable if struct value is addressable
 				if len(f.index) > 0 {
 					v = v.fieldByIndex(f.index, true)
 					if !v.IsValid() {
 						err := newUnmarshalErrorBefore(dec, t, errNilField)
-						if !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-							return err
-						}
-						errUnmarshal = cmp.Or(errUnmarshal, err)
-						unmarshal = func(dec *jsontext.Decoder, _ addressableValue, _ *jsonopts.Struct) error {
-							return dec.SkipValue()
-						}
+						return err
 					}
 				}
 				err = unmarshal(dec, v, uo)
 				uo.Flags = flagsOriginal
 				uo.Format = ""
 				if err != nil {
-					if isFatalError(err, uo.Flags) {
-						return err
-					}
-					errUnmarshal = cmp.Or(errUnmarshal, err)
+					return err
 				}
 			}
 			if _, err := dec.ReadToken(); err != nil {
 				return err
 			}
-			return errUnmarshal
+			return nil
 		}
-		return newUnmarshalErrorAfterWithSkipping(dec, t, nil)
+		return newUnmarshalErrorAfter(dec, t, nil)
 	}
 	return &fncs
 }
@@ -1428,7 +1239,7 @@ func (va addressableValue) fieldByIndex(index []int, mayAlloc bool) addressableV
 		if !va.IsValid() {
 			return va
 		}
-		va = addressableValue{va.Field(i), va.forcedAddr} // addressable if struct value is addressable
+		va = addressableValue{va.Field(i)} // addressable if struct value is addressable
 	}
 	return va
 }
@@ -1441,29 +1252,9 @@ func (va addressableValue) indirect(mayAlloc bool) addressableValue {
 			}
 			va.Set(reflect.New(va.Type().Elem()))
 		}
-		va = addressableValue{va.Elem(), false} // dereferenced pointer is always addressable
+		va = addressableValue{va.Elem()} // dereferenced pointer is always addressable
 	}
 	return va
-}
-
-// isLegacyEmpty reports whether a value is empty according to the v1 definition.
-func isLegacyEmpty(v addressableValue) bool {
-	// Equivalent to encoding/json.isEmptyValue@v1.21.0.
-	switch v.Kind() {
-	case reflect.Bool:
-		return v.Bool() == false
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return v.Int() == 0
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return v.Uint() == 0
-	case reflect.Float32, reflect.Float64:
-		return v.Float() == 0
-	case reflect.String, reflect.Map, reflect.Slice, reflect.Array:
-		return v.Len() == 0
-	case reflect.Pointer, reflect.Interface:
-		return v.IsNil()
-	}
-	return false
 }
 
 func makeSliceArshaler(t reflect.Type) *arshaler {
@@ -1487,7 +1278,7 @@ func makeSliceArshaler(t reflect.Type) *arshaler {
 
 		emitNull := mo.Flags.Get(jsonflags.FormatNilSliceAsNull)
 		if mo.Flags.Has(jsonflags.TagFlags) {
-			if mo.Flags.Get(jsonflags.StringTag) && !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
+			if mo.Flags.Get(jsonflags.StringTag) {
 				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			}
 			if mo.Flags.Has(jsonflags.FormatTag) {
@@ -1528,7 +1319,7 @@ func makeSliceArshaler(t reflect.Type) *arshaler {
 			marshal, _ = mo.Marshalers.(*Marshalers).lookup(marshal, t.Elem())
 		}
 		for i := range n {
-			v := addressableValue{va.Index(i), false} // indexed slice element is always addressable
+			v := addressableValue{va.Index(i)} // indexed slice element is always addressable
 			if err := marshal(enc, v, mo); err != nil {
 				return err
 			}
@@ -1541,8 +1332,8 @@ func makeSliceArshaler(t reflect.Type) *arshaler {
 	emptySlice := reflect.MakeSlice(t, 0, 0)
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 		if uo.Flags.Has(jsonflags.TagFlags) {
-			if uo.Flags.Get(jsonflags.StringTag) && !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
+			if uo.Flags.Get(jsonflags.StringTag) {
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			}
 			if uo.Flags.Has(jsonflags.FormatTag) {
 				switch uo.Format {
@@ -1574,7 +1365,6 @@ func makeSliceArshaler(t reflect.Type) *arshaler {
 				va.SetLen(cap)
 			}
 			var i int
-			var errUnmarshal error
 			for dec.PeekKind() != ']' {
 				if i == cap {
 					va.Value.Grow(1)
@@ -1582,17 +1372,14 @@ func makeSliceArshaler(t reflect.Type) *arshaler {
 					va.SetLen(cap)
 					mustZero = false // reflect.Value.Grow ensures new capacity is zero-initialized
 				}
-				v := addressableValue{va.Index(i), false} // indexed slice element is always addressable
+				v := addressableValue{va.Index(i)} // indexed slice element is always addressable
 				i++
-				if mustZero && !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
+				if mustZero {
 					v.SetZero()
 				}
 				if err := unmarshal(dec, v, uo); err != nil {
-					if isFatalError(err, uo.Flags) {
-						va.SetLen(i)
-						return err
-					}
-					errUnmarshal = cmp.Or(errUnmarshal, err)
+					va.SetLen(i)
+					return err
 				}
 			}
 			if i == 0 {
@@ -1603,9 +1390,9 @@ func makeSliceArshaler(t reflect.Type) *arshaler {
 			if _, err := dec.ReadToken(); err != nil {
 				return err
 			}
-			return errUnmarshal
+			return nil
 		}
-		return newUnmarshalErrorAfterWithSkipping(dec, t, nil)
+		return newUnmarshalErrorAfter(dec, t, nil)
 	}
 	return &fncs
 }
@@ -1625,7 +1412,7 @@ func makeArrayArshaler(t reflect.Type) *arshaler {
 	n := t.Len()
 	fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 		if mo.Flags.Has(jsonflags.TagFlags) {
-			if mo.Flags.Get(jsonflags.StringTag) && !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
+			if mo.Flags.Get(jsonflags.StringTag) {
 				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			}
 			if mo.Flags.Has(jsonflags.FormatTag) {
@@ -1641,7 +1428,7 @@ func makeArrayArshaler(t reflect.Type) *arshaler {
 			marshal, _ = mo.Marshalers.(*Marshalers).lookup(marshal, t.Elem())
 		}
 		for i := range n {
-			v := addressableValue{va.Index(i), va.forcedAddr} // indexed array element is addressable if array is addressable
+			v := addressableValue{va.Index(i)} // indexed array element is addressable if array is addressable
 			if err := marshal(enc, v, mo); err != nil {
 				return err
 			}
@@ -1653,8 +1440,8 @@ func makeArrayArshaler(t reflect.Type) *arshaler {
 	}
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 		if uo.Flags.Has(jsonflags.TagFlags) {
-			if uo.Flags.Get(jsonflags.StringTag) && !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
+			if uo.Flags.Get(jsonflags.StringTag) {
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			}
 			if uo.Flags.Has(jsonflags.FormatTag) {
 				return newInvalidFormatError(dec, t)
@@ -1667,9 +1454,7 @@ func makeArrayArshaler(t reflect.Type) *arshaler {
 		k := tok.Kind()
 		switch k {
 		case 'n':
-			if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-				va.SetZero()
-			}
+			va.SetZero()
 			return nil
 		case '[':
 			once.Do(init)
@@ -1678,11 +1463,6 @@ func makeArrayArshaler(t reflect.Type) *arshaler {
 				unmarshal, _ = uo.Unmarshalers.(*Unmarshalers).lookup(unmarshal, t.Elem())
 			}
 			var i int
-			var errUnmarshal error
-			// Save the error state at the start of decoding, so we can distinguish
-			// between an error which occurred before this point and one which happens
-			// while decoding an array element.
-			hadPriorErr := export.Decoder(dec).HasPriorErr
 			for dec.PeekKind() != ']' {
 				if i >= n {
 					if err := dec.SkipValue(); err != nil {
@@ -1691,15 +1471,10 @@ func makeArrayArshaler(t reflect.Type) *arshaler {
 					err = errArrayOverflow
 					continue
 				}
-				v := addressableValue{va.Index(i), va.forcedAddr} // indexed array element is addressable if array is addressable
-				if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-					v.SetZero()
-				}
+				v := addressableValue{va.Index(i)} // indexed array element is addressable if array is addressable
+				v.SetZero()
 				if err := unmarshal(dec, v, uo); err != nil {
-					if isFatalError(err, uo.Flags) {
-						return err
-					}
-					errUnmarshal = cmp.Or(errUnmarshal, err)
+					return err
 				}
 				i++
 			}
@@ -1710,19 +1485,12 @@ func makeArrayArshaler(t reflect.Type) *arshaler {
 			if _, err := dec.ReadToken(); err != nil {
 				return err
 			}
-			if err != nil && !uo.Flags.Get(jsonflags.UnmarshalArrayFromAnyLength) {
-				// This is an underflow or overflow error, which supersedes
-				// any error from unmarshaling an array element.
-				//
-				// Restore the error state from the start of decoding the array.
-				// If !hadPriorErr, we will return an under/overflow error.
-				// If hadPriorErr, we will return a sentinel.
-				export.Decoder(dec).HasPriorErr = hadPriorErr
+			if err != nil {
 				return newUnmarshalErrorAfter(dec, t, err)
 			}
-			return errUnmarshal
+			return nil
 		}
-		return newUnmarshalErrorAfterWithSkipping(dec, t, nil)
+		return newUnmarshalErrorAfter(dec, t, nil)
 	}
 	return &fncs
 }
@@ -1747,12 +1515,7 @@ func makePointerArshaler(t reflect.Type) *arshaler {
 		}
 
 		// NOTE: Struct.Format is forwarded to underlying marshal.
-		if mo.Flags.Get(jsonflags.StringTag) && mo.Flags.Get(jsonflags.StringifyWithLegacySemantics) && t.Elem().Kind() == reflect.Pointer {
-			if !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
-			}
-			mo.Flags.Clear(jsonflags.StringTag) // the `string` tag option does not apply to nested pointers
-		}
+
 		if va.IsNil() {
 			return enc.WriteToken(jsontext.Null)
 		}
@@ -1761,7 +1524,7 @@ func makePointerArshaler(t reflect.Type) *arshaler {
 		if mo.Marshalers != nil {
 			marshal, _ = mo.Marshalers.(*Marshalers).lookup(marshal, t.Elem())
 		}
-		v := addressableValue{va.Elem(), false} // dereferenced pointer is always addressable
+		v := addressableValue{va.Elem()} // dereferenced pointer is always addressable
 		return marshal(enc, v, mo)
 	}
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
@@ -1773,12 +1536,7 @@ func makePointerArshaler(t reflect.Type) *arshaler {
 			va.SetZero()
 			return nil
 		}
-		if uo.Flags.Get(jsonflags.StringTag) && uo.Flags.Get(jsonflags.StringifyWithLegacySemantics) && t.Elem().Kind() == reflect.Pointer {
-			if !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
-			}
-			uo.Flags.Clear(jsonflags.StringTag) // the `string` tag option does not apply to nested pointers
-		}
+
 		once.Do(init)
 		unmarshal := valFncs.unmarshal
 		if uo.Unmarshalers != nil {
@@ -1787,21 +1545,11 @@ func makePointerArshaler(t reflect.Type) *arshaler {
 		if va.IsNil() {
 			va.Set(reflect.New(t.Elem()))
 		}
-		v := addressableValue{va.Elem(), false} // dereferenced pointer is always addressable
+		v := addressableValue{va.Elem()} // dereferenced pointer is always addressable
 		if err := unmarshal(dec, v, uo); err != nil {
 			return err
 		}
-		if uo.Flags.Get(jsonflags.StringTag) && uo.Flags.Get(jsonflags.StringifyWithLegacySemantics) {
-			// A JSON null quoted within a JSON string should take effect
-			// within the pointer value, rather than the indirect value.
-			//
-			// TODO: This does not correctly handle escaped nulls
-			// (e.g., "\u006e\u0075\u006c\u006c"), but is good enough
-			// for such an esoteric use case of the `string` option.
-			if string(export.Decoder(dec).PreviousTokenOrValue()) == `"null"` {
-				va.SetZero()
-			}
-		}
+
 		return nil
 	}
 	return &fncs
@@ -1813,22 +1561,10 @@ func makeInterfaceArshaler(t reflect.Type) *arshaler {
 	// store them back into the interface afterwards.
 
 	var fncs arshaler
-	var whichMarshaler reflect.Type
-	for _, iface := range allMarshalerTypes {
-		if t.Implements(iface) {
-			whichMarshaler = t
-			break
-		}
-	}
 	fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 		if mo.Flags.Has(jsonflags.TagFlags) {
 			if mo.Flags.Get(jsonflags.StringTag) {
-				if !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return newMarshalErrorBefore(enc, t, errInvalidStringTag)
-				}
-				if mo.Flags.Get(jsonflags.StringifyWithLegacySemantics) {
-					mo.Flags.Clear(jsonflags.StringTag) // the `string` tag option does not apply to interface types
-				}
+				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			}
 			if mo.Flags.Has(jsonflags.FormatTag) {
 				return newInvalidFormatError(enc, t)
@@ -1836,24 +1572,6 @@ func makeInterfaceArshaler(t reflect.Type) *arshaler {
 		}
 		if va.IsNil() {
 			return enc.WriteToken(jsontext.Null)
-		} else if mo.Flags.Get(jsonflags.CallMethodsWithLegacySemantics) && whichMarshaler != nil {
-			// The marshaler for a pointer never calls the method on a nil receiver.
-			// Wrap the nil pointer within a struct type so that marshal
-			// instead appears on a value receiver and may be called.
-			if va.Elem().Kind() == reflect.Pointer && va.Elem().IsNil() {
-				v2 := newAddressableValue(whichMarshaler)
-				switch whichMarshaler {
-				case jsonMarshalerToType:
-					v2.Set(reflect.ValueOf(struct{ MarshalerTo }{va.Elem().Interface().(MarshalerTo)}))
-				case jsonMarshalerType:
-					v2.Set(reflect.ValueOf(struct{ Marshaler }{va.Elem().Interface().(Marshaler)}))
-				case textAppenderType:
-					v2.Set(reflect.ValueOf(struct{ encoding.TextAppender }{va.Elem().Interface().(encoding.TextAppender)}))
-				case textMarshalerType:
-					v2.Set(reflect.ValueOf(struct{ encoding.TextMarshaler }{va.Elem().Interface().(encoding.TextMarshaler)}))
-				}
-				va = v2
-			}
 		}
 		v := newAddressableValue(va.Elem().Type())
 		v.Set(va.Elem())
@@ -1872,36 +1590,13 @@ func makeInterfaceArshaler(t reflect.Type) *arshaler {
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 		if uo.Flags.Has(jsonflags.TagFlags) {
 			if uo.Flags.Get(jsonflags.StringTag) {
-				if !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
-				}
-				if uo.Flags.Get(jsonflags.StringifyWithLegacySemantics) {
-					uo.Flags.Clear(jsonflags.StringTag) // the `string` tag option does not apply to interface types
-				}
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			}
 			if uo.Flags.Has(jsonflags.FormatTag) {
 				return newInvalidFormatError(dec, t)
 			}
 		}
-		if uo.Flags.Get(jsonflags.MergeWithLegacySemantics) && !va.IsNil() {
-			// Legacy merge behavior is difficult to explain.
-			// In general, it only merges for non-nil pointer kinds.
-			// As a special case, unmarshaling a JSON null into a pointer
-			// sets a concrete nil pointer of the underlying type
-			// (rather than setting the interface value itself to nil).
-			e := va.Elem()
-			if e.Kind() == reflect.Pointer && !e.IsNil() {
-				if dec.PeekKind() == 'n' && e.Elem().Kind() == reflect.Pointer {
-					if _, err := dec.ReadToken(); err != nil {
-						return err
-					}
-					va.Elem().Elem().SetZero()
-					return nil
-				}
-			} else {
-				va.SetZero()
-			}
-		}
+
 		if dec.PeekKind() == 'n' {
 			if _, err := dec.ReadToken(); err != nil {
 				return err
@@ -1930,7 +1625,7 @@ func makeInterfaceArshaler(t reflect.Type) *arshaler {
 
 			k := dec.PeekKind()
 			if !isAnyType(t) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, internal.ErrNilInterface)
+				return newUnmarshalErrorBefore(dec, t, internal.ErrNilInterface)
 			}
 			switch k {
 			case 'f', 't':
@@ -1938,11 +1633,7 @@ func makeInterfaceArshaler(t reflect.Type) *arshaler {
 			case '"':
 				v = newAddressableValue(stringType)
 			case '0':
-				if uo.Flags.Get(jsonflags.UnmarshalAnyWithRawNumber) {
-					v = addressableValue{reflect.ValueOf(internal.NewRawNumber()).Elem(), true}
-				} else {
-					v = newAddressableValue(float64Type)
-				}
+				v = newAddressableValue(float64Type)
 			case '{':
 				v = newAddressableValue(mapStringAnyType)
 			case '[':
@@ -1988,19 +1679,7 @@ func makeInvalidArshaler(t reflect.Type) *arshaler {
 		return newMarshalErrorBefore(enc, t, nil)
 	}
 	fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
-		// Under legacy error semantics, unmarshal continues on even with errors.
-		// Thus, always consume the value first.
-		// As a special-case, null is permitted for unsupported types.
-		if uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-			switch val, err := dec.ReadValue(); {
-			case err != nil:
-				return err
-			case val.Kind() == 'n':
-				return nil
-			default:
-				return newUnmarshalErrorAfter(dec, t, nil)
-			}
-		}
+
 		return newUnmarshalErrorBefore(dec, t, nil)
 	}
 	return &fncs

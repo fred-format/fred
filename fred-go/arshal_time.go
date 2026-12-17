@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/fred-format/fred/fred-go/fredtext"
-	"github.com/fred-format/fred/fred-go/internal"
 	"github.com/fred-format/fred/fred-go/internal/jsonflags"
 	"github.com/fred-format/fred/fred-go/internal/jsonopts"
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
@@ -40,7 +39,6 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 	switch t {
 	case timeDurationType:
 		fncs.nonDefault = true
-		marshalNano := fncs.marshal
 		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
 			xe := export.Encoder(enc)
 			var m durationArshaler
@@ -48,8 +46,6 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 				if !m.initFormat(mo.Format) {
 					return newInvalidFormatError(enc, t)
 				}
-			} else if mo.Flags.Get(jsonflags.FormatDurationAsNano) {
-				return marshalNano(enc, va, mo)
 			} else {
 				// TODO(https://go.dev/issue/71631): Decide on default duration representation.
 				var workaround string
@@ -58,7 +54,7 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 				}
 				return newMarshalErrorBefore(enc, t, errors.New("no default representation"+workaround))
 			}
-			if mo.Flags.Get(jsonflags.StringTag) && !m.isNumeric() && !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
+			if mo.Flags.Get(jsonflags.StringTag) && !m.isNumeric() {
 				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			}
 
@@ -72,7 +68,6 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			}
 			return nil
 		}
-		unmarshalNano := fncs.unmarshal
 		fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
 			xd := export.Decoder(dec)
 			var u durationArshaler
@@ -80,18 +75,16 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 				if !u.initFormat(uo.Format) {
 					return newInvalidFormatError(dec, t)
 				}
-			} else if uo.Flags.Get(jsonflags.FormatDurationAsNano) {
-				return unmarshalNano(dec, va, uo)
 			} else {
 				// TODO(https://go.dev/issue/71631): Decide on default duration representation.
 				var workaround string
 				if uo.Flags.Get(jsonflags.FormatTagSupported) {
 					workaround = "; specify an explicit format"
 				}
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errors.New("no default representation"+workaround))
+				return newUnmarshalErrorBefore(dec, t, errors.New("no default representation"+workaround))
 			}
-			if uo.Flags.Get(jsonflags.StringTag) && !u.isNumeric() && !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
+			if uo.Flags.Get(jsonflags.StringTag) && !u.isNumeric() {
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			}
 
 			stringify := !u.isNumeric() || xd.Tokens.Last.NeedObjectName() || uo.Flags.Get(jsonflags.StringifyNumbers|jsonflags.StringTag)
@@ -103,9 +96,7 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			}
 			switch k := val.Kind(); k {
 			case 'n':
-				if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-					*td = time.Duration(0)
-				}
+				*td = time.Duration(0)
 				return nil
 			case '"':
 				if !stringify {
@@ -139,16 +130,13 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 					return newInvalidFormatError(enc, t)
 				}
 			}
-			if mo.Flags.Get(jsonflags.StringTag) && !m.isNumeric() && !mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
+			if mo.Flags.Get(jsonflags.StringTag) && !m.isNumeric() {
 				return newMarshalErrorBefore(enc, t, errInvalidStringTag)
 			}
 
 			m.tt, _ = reflect.TypeAssert[time.Time](va.Value)
 			k := stringOrNumberKind(!m.isNumeric() || xe.Tokens.Last.NeedObjectName() || mo.Flags.Get(jsonflags.StringifyNumbers|jsonflags.StringTag))
 			if err := xe.AppendRaw(k, !m.hasCustomFormat(), m.appendMarshal); err != nil {
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalJSON") // unlike unmarshal, always wrapped
-				}
 				if !isSyntacticError(err) && !export.IsIOError(err) {
 					err = newMarshalErrorBefore(enc, t, err)
 				}
@@ -163,11 +151,9 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 				if !u.initFormat(uo.Format) {
 					return newInvalidFormatError(dec, t)
 				}
-			} else if uo.Flags.Get(jsonflags.ParseTimeWithLooseRFC3339) {
-				u.looseRFC3339 = true
 			}
-			if uo.Flags.Get(jsonflags.StringTag) && !u.isNumeric() && !uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-				return newUnmarshalErrorBeforeWithSkipping(dec, t, errInvalidStringTag)
+			if uo.Flags.Get(jsonflags.StringTag) && !u.isNumeric() {
+				return newUnmarshalErrorBefore(dec, t, errInvalidStringTag)
 			}
 
 			stringify := !u.isNumeric() || xd.Tokens.Last.NeedObjectName() || uo.Flags.Get(jsonflags.StringifyNumbers|jsonflags.StringTag)
@@ -179,9 +165,7 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			}
 			switch k := val.Kind(); k {
 			case 'n':
-				if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-					*tt = time.Time{}
-				}
+				*tt = time.Time{}
 				return nil
 			case '"':
 				if !stringify {
@@ -189,9 +173,6 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 				}
 				val = jsonwire.UnquoteMayCopy(val, flags.IsVerbatim())
 				if err := u.unmarshal(val); err != nil {
-					if uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-						return err // unlike marshal, never wrapped
-					}
 					return newUnmarshalErrorAfter(dec, t, err)
 				}
 				*tt = u.tt
@@ -201,9 +182,6 @@ func makeTimeArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 					break
 				}
 				if err := u.unmarshal(val); err != nil {
-					if uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-						return err // unlike marshal, never wrapped
-					}
 					return newUnmarshalErrorAfter(dec, t, err)
 				}
 				*tt = u.tt
@@ -283,8 +261,6 @@ type timeArshaler struct {
 	//   - math.MaxUint uses time.Time.Format to encode the timestamp
 	base   uint64
 	format string // time format passed to time.Parse
-
-	looseRFC3339 bool
 }
 
 func (a *timeArshaler) initFormat(format string) bool {
@@ -405,8 +381,6 @@ func (a *timeArshaler) unmarshal(b []byte) (err error) {
 			return &time.ParseError{Layout: layout, Value: value, LayoutElem: layoutElem, ValueElem: valueElem, Message: message}
 		}
 		switch {
-		case a.looseRFC3339:
-			return nil
 		case b[len("2006-01-02T")+1] == ':': // hour must be two digits
 			return newParseError(time.RFC3339, string(b), "15", string(b[len("2006-01-02T"):][:1]), "")
 		case b[len("2006-01-02T15:04:05")] == ',': // sub-second separator must be a period

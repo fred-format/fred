@@ -5,7 +5,6 @@
 package json
 
 import (
-	"cmp"
 	"errors"
 	"math"
 	"reflect"
@@ -13,7 +12,6 @@ import (
 	"strconv"
 
 	"github.com/fred-format/fred/fred-go/fredtext"
-	"github.com/fred-format/fred/fred-go/internal"
 	"github.com/fred-format/fred/fred-go/internal/jsonflags"
 	"github.com/fred-format/fred/fred-go/internal/jsonopts"
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
@@ -86,9 +84,7 @@ func unmarshalValueAny(dec *jsontext.Decoder, uo *jsonopts.Struct) (any, error) 
 			}
 			return makeString(xd.StringCache, val), nil
 		case '0':
-			if uo.Flags.Get(jsonflags.UnmarshalAnyWithRawNumber) {
-				return internal.RawNumberOf(val), nil
-			}
+
 			fv, err := strconv.ParseFloat(string(val), 64)
 			if err != nil {
 				return 0.0, newUnmarshalErrorAfterWithValue(dec, float64Type, errors.Unwrap(err))
@@ -185,7 +181,6 @@ func unmarshalObjectAny(dec *jsontext.Decoder, uo *jsonopts.Struct) (map[string]
 	if !uo.Flags.Get(jsonflags.AllowInvalidUTF8) {
 		export.Decoder(dec).Tokens.Last.DisableNamespace()
 	}
-	var errUnmarshal error
 	for dec.PeekKind() != '}' {
 		tok, err := dec.ReadToken()
 		if err != nil {
@@ -204,16 +199,13 @@ func unmarshalObjectAny(dec *jsontext.Decoder, uo *jsonopts.Struct) (map[string]
 		val, err := unmarshalValueAny(dec, uo)
 		obj[name] = val
 		if err != nil {
-			if isFatalError(err, uo.Flags) {
-				return obj, err
-			}
-			errUnmarshal = cmp.Or(errUnmarshal, err)
+			return obj, err
 		}
 	}
 	if _, err := dec.ReadToken(); err != nil {
 		return obj, err
 	}
-	return obj, errUnmarshal
+	return obj, nil
 }
 
 // marshalArrayAny marshals a Go []any as a JSON array
@@ -269,19 +261,15 @@ func unmarshalArrayAny(dec *jsontext.Decoder, uo *jsonopts.Struct) ([]any, error
 		panic("BUG: invalid kind: " + tok.Kind().String())
 	}
 	arr := []any{}
-	var errUnmarshal error
 	for dec.PeekKind() != ']' {
 		val, err := unmarshalValueAny(dec, uo)
 		arr = append(arr, val)
 		if err != nil {
-			if isFatalError(err, uo.Flags) {
-				return arr, err
-			}
-			errUnmarshal = cmp.Or(errUnmarshal, err)
+			return arr, err
 		}
 	}
 	if _, err := dec.ReadToken(); err != nil {
 		return arr, err
 	}
-	return arr, errUnmarshal
+	return arr, nil
 }

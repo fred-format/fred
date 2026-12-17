@@ -47,33 +47,24 @@ func TestJoin(t *testing.T) {
 			CoderValues: CoderValues{Indent: "\t"},
 		},
 	}, {
-		in: &DefaultOptionsV1,
+		in: &DefaultOptions,
 		want: func() *Struct {
-			v1 := DefaultOptionsV1
-			v1.Flags.Set(jsonflags.Indent | 1)
-			v1.Flags.Set(jsonflags.Multiline | 0)
-			v1.Indent = "\t"
-			return &v1
-		}(), // v1 fully replaces before (except for whitespace related flags)
-	}, {
-		in: &DefaultOptionsV2,
-		want: func() *Struct {
-			v2 := DefaultOptionsV2
-			v2.Flags.Set(jsonflags.Indent | 1)
-			v2.Flags.Set(jsonflags.Multiline | 0)
-			v2.Indent = "\t"
-			return &v2
-		}(), // v2 fully replaces before (except for whitespace related flags)
+			opts := DefaultOptions
+			opts.Flags.Set(jsonflags.Indent | 1)
+			opts.Flags.Set(jsonflags.Multiline | 0)
+			opts.Indent = "\t"
+			return &opts
+		}(), // opts fully replaces before (except for whitespace related flags)
 	}, {
 		in: jsontext.WithIndentPrefix("    "),
 		want: func() *Struct {
-			v2 := DefaultOptionsV2
-			v2.Flags.Set(jsonflags.Indent | 1)
-			v2.Flags.Set(jsonflags.IndentPrefix | 1)
-			v2.Flags.Set(jsonflags.Multiline | 1)
-			v2.Indent = "\t"
-			v2.IndentPrefix = "    "
-			return &v2
+			opts := DefaultOptions
+			opts.Flags.Set(jsonflags.Indent | 1)
+			opts.Flags.Set(jsonflags.IndentPrefix | 1)
+			opts.Flags.Set(jsonflags.Multiline | 1)
+			opts.Indent = "\t"
+			opts.IndentPrefix = "    "
+			return &opts
 		}(),
 	}, {
 		in: &Struct{
@@ -84,37 +75,37 @@ func TestJoin(t *testing.T) {
 			CoderValues: CoderValues{Indent: "  ", IndentPrefix: "  "},
 		},
 		want: func() *Struct {
-			v2 := DefaultOptionsV2
-			v2.Flags.Set(jsonflags.Indent | 1)
-			v2.Flags.Set(jsonflags.IndentPrefix | 1)
-			v2.Flags.Set(jsonflags.Multiline | 1)
-			v2.Indent = "  "
-			v2.IndentPrefix = "  "
-			return &v2
+			opts := DefaultOptions
+			opts.Flags.Set(jsonflags.Indent | 1)
+			opts.Flags.Set(jsonflags.IndentPrefix | 1)
+			opts.Flags.Set(jsonflags.Multiline | 1)
+			opts.Indent = "  "
+			opts.IndentPrefix = "  "
+			return &opts
 		}(),
 	}, {
 		in: ExperimentalSupportFormatTag(true),
 		want: func() *Struct {
-			v2 := DefaultOptionsV2
-			v2.Flags.Set(jsonflags.Indent | 1)
-			v2.Flags.Set(jsonflags.IndentPrefix | 1)
-			v2.Flags.Set(jsonflags.Multiline | 1)
-			v2.Flags.Set(jsonflags.FormatTagSupported | 1)
-			v2.Indent = "  "
-			v2.IndentPrefix = "  "
-			return &v2
+			opts := DefaultOptions
+			opts.Flags.Set(jsonflags.Indent | 1)
+			opts.Flags.Set(jsonflags.IndentPrefix | 1)
+			opts.Flags.Set(jsonflags.Multiline | 1)
+			opts.Flags.Set(jsonflags.FormatTagSupported | 1)
+			opts.Indent = "  "
+			opts.IndentPrefix = "  "
+			return &opts
 		}(),
 	}, {
 		in: &Struct{Flags: jsonflags.Flags{Presence: uint64(jsonflags.FormatTagSupported)}},
 		want: func() *Struct {
-			v2 := DefaultOptionsV2
-			v2.Flags.Set(jsonflags.Indent | 1)
-			v2.Flags.Set(jsonflags.IndentPrefix | 1)
-			v2.Flags.Set(jsonflags.Multiline | 1)
-			v2.Flags.Set(jsonflags.FormatTagSupported | 0)
-			v2.Indent = "  "
-			v2.IndentPrefix = "  "
-			return &v2
+			opts := DefaultOptions
+			opts.Flags.Set(jsonflags.Indent | 1)
+			opts.Flags.Set(jsonflags.IndentPrefix | 1)
+			opts.Flags.Set(jsonflags.Multiline | 1)
+			opts.Flags.Set(jsonflags.FormatTagSupported | 0)
+			opts.Indent = "  "
+			opts.IndentPrefix = "  "
+			return &opts
 		}(),
 	}}
 	got := new(Struct)
@@ -177,13 +168,13 @@ func TestGet(t *testing.T) {
 	if v, ok := json.GetOption(opts, json.WithUnmarshalers); v != nil || ok {
 		t.Errorf(`GetOption(..., WithUnmarshalers) = (%v, %v), want (nil, false)`, v, ok)
 	}
-	if v, ok := json.GetOption(json.DefaultOptionsV2(), json.WithMarshalers); v != nil || ok {
+	if v, ok := json.GetOption(json.DefaultOptions(), json.WithMarshalers); v != nil || ok {
 		t.Errorf(`GetOption(..., WithMarshalers) = (%v, %v), want (nil, false)`, v, ok)
 	}
 	if v, ok := json.GetOption(opts, ExperimentalSupportFormatTag); !v || !ok {
 		t.Errorf(`GetOption(..., ExperimentalSupportFormatTag) = (%v, %v), want (true, true)`, v, ok)
 	}
-	if v, ok := json.GetOption(json.DefaultOptionsV2(), ExperimentalSupportFormatTag); v || ok {
+	if v, ok := json.GetOption(json.DefaultOptions(), ExperimentalSupportFormatTag); v || ok {
 		t.Errorf(`GetOption(..., ExperimentalSupportFormatTag) = (%v, %v), want (false, false)`, v, ok)
 	}
 }
@@ -196,7 +187,7 @@ var sink struct {
 
 func BenchmarkGetBool(b *testing.B) {
 	b.ReportAllocs()
-	opts := json.DefaultOptionsV2()
+	opts := json.DefaultOptions()
 	for range b.N {
 		sink.Bool, sink.Bool = json.GetOption(opts, jsontext.AllowDuplicateNames)
 	}
@@ -204,7 +195,7 @@ func BenchmarkGetBool(b *testing.B) {
 
 func BenchmarkGetIndent(b *testing.B) {
 	b.ReportAllocs()
-	opts := json.DefaultOptionsV2()
+	opts := json.DefaultOptions()
 	for range b.N {
 		sink.String, sink.Bool = json.GetOption(opts, jsontext.WithIndent)
 	}
@@ -212,7 +203,7 @@ func BenchmarkGetIndent(b *testing.B) {
 
 func BenchmarkGetMarshalers(b *testing.B) {
 	b.ReportAllocs()
-	opts := json.JoinOptions(json.DefaultOptionsV2(), json.WithMarshalers(nil))
+	opts := json.JoinOptions(json.DefaultOptions(), json.WithMarshalers(nil))
 	for range b.N {
 		sink.Marshalers, sink.Bool = json.GetOption(opts, json.WithMarshalers)
 	}

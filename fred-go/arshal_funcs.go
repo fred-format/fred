@@ -12,7 +12,6 @@ import (
 	"sync"
 
 	"github.com/fred-format/fred/fred-go/fredtext"
-	"github.com/fred-format/fred/fred-go/internal"
 	"github.com/fred-format/fred/fred-go/internal/jsonflags"
 	"github.com/fred-format/fred/fred-go/internal/jsonopts"
 )
@@ -173,16 +172,11 @@ func MarshalFunc[T any](fn func(T) ([]byte, error)) *Marshalers {
 			val, err := fn(v)
 			if err != nil {
 				err = wrapErrUnsupported(err, "marshal function of type func(T) ([]byte, error)")
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalFunc") // unlike unmarshal, always wrapped
-				}
+
 				err = newMarshalErrorBefore(enc, t, err)
 				return collapseSemanticErrors(err)
 			}
 			if err := enc.WriteValue(val); err != nil {
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalFunc") // unlike unmarshal, always wrapped
-				}
 				if isSyntacticError(err) {
 					err = newMarshalErrorBefore(enc, t, err)
 				}
@@ -227,9 +221,7 @@ func MarshalToFunc[T any](fn func(*jsontext.Encoder, T) error) *Marshalers {
 					}
 					err = errUnsupportedMutation
 				}
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalToFunc") // unlike unmarshal, always wrapped
-				}
+
 				if !export.IsIOError(err) {
 					err = newSemanticErrorWithPosition(enc, t, prevDepth, prevLength, err)
 				}
@@ -264,9 +256,7 @@ func UnmarshalFunc[T any](fn func([]byte, T) error) *Unmarshalers {
 			err = fn(val, v)
 			if err != nil {
 				err = wrapErrUnsupported(err, "unmarshal function of type func([]byte, T) error")
-				if uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return err // unlike marshal, never wrapped
-				}
+
 				err = newUnmarshalErrorAfter(dec, t, err)
 				return collapseSemanticErrors(err)
 			}
@@ -311,12 +301,7 @@ func UnmarshalFromFunc[T any](fn func(*jsontext.Decoder, T) error) *Unmarshalers
 					}
 					err = errUnsupportedMutation
 				}
-				if uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					if err2 := xd.SkipUntil(prevDepth, prevLength+1); err2 != nil {
-						return err2
-					}
-					return err // unlike marshal, never wrapped
-				}
+
 				if !isSyntacticError(err) && !export.IsIOError(err) {
 					err = newSemanticErrorWithPosition(dec, t, prevDepth, prevLength, err)
 				}

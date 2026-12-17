@@ -150,9 +150,7 @@ var export = jsontext.Internal.Export(&internal.AllowInternalUse)
 //     formatted in RFC 3339 with nanosecond precision.
 //
 //   - A Go [time.Duration] currently has no default representation and
-//     results in a [SemanticError], unless the [encoding/json.FormatDurationAsNano]
-//     option is specified, in which case it is encoded as a JSON number
-//     without fractions or exponents, representing the duration in nanoseconds.
+//     results in a [SemanticError].
 //
 //   - All other Go types (e.g., complex numbers, channels, and functions)
 //     have no default representation and result in a [SemanticError].
@@ -164,9 +162,7 @@ func Marshal(in any, opts ...Options) (out []byte, err error) {
 	xe := export.Encoder(enc)
 	xe.Flags.Set(jsonflags.OmitTopLevelNewline | 1)
 	err = marshalEncode(enc, in, &xe.Struct)
-	if err != nil && xe.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		return nil, internal.TransformMarshalError(in, err)
-	}
+
 	return bytes.Clone(xe.Buf), err
 }
 
@@ -180,9 +176,7 @@ func MarshalWrite(out io.Writer, in any, opts ...Options) (err error) {
 	xe := export.Encoder(enc)
 	xe.Flags.Set(jsonflags.OmitTopLevelNewline | 1)
 	err = marshalEncode(enc, in, &xe.Struct)
-	if err != nil && xe.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		return internal.TransformMarshalError(in, err)
-	}
+
 	return err
 }
 
@@ -216,9 +210,7 @@ func MarshalEncode(out *jsontext.Encoder, in any, opts ...Options) (err error) {
 		}
 	}
 	err = marshalEncode(out, in, &xe.Struct)
-	if err != nil && xe.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		return internal.TransformMarshalError(in, err)
-	}
+
 	return err
 }
 
@@ -229,13 +221,12 @@ func marshalEncode(out *jsontext.Encoder, in any, mo *jsonopts.Struct) (err erro
 	}
 	// Shallow copy non-pointer values to obtain an addressable value.
 	// It is beneficial to performance to always pass pointers to avoid this.
-	forceAddr := v.Kind() != reflect.Pointer
-	if forceAddr {
+	if v.Kind() != reflect.Pointer {
 		v2 := reflect.New(v.Type())
 		v2.Elem().Set(v)
 		v = v2
 	}
-	va := addressableValue{v.Elem(), forceAddr} // dereferenced pointer is always addressable
+	va := addressableValue{v.Elem()} // dereferenced pointer is always addressable
 	t := va.Type()
 
 	// Lookup and call the marshal function for this type.
@@ -369,9 +360,7 @@ func marshalEncode(out *jsontext.Encoder, in any, mo *jsonopts.Struct) (err erro
 //     formatted in RFC 3339 with nanosecond precision.
 //
 //   - A Go [time.Duration] currently has no default representation and
-//     results in a [SemanticError], unless the [encoding/json.FormatDurationAsNano]
-//     option is specified, in which case it is decoded as a JSON number
-//     without fractions or exponents, representing the duration in nanoseconds.
+//     results in a [SemanticError].
 //
 //   - All other Go types (e.g., complex numbers, channels, and functions)
 //     have no default representation and result in a [SemanticError].
@@ -386,9 +375,7 @@ func Unmarshal(in []byte, out any, opts ...Options) (err error) {
 	defer export.PutBufferedDecoder(dec)
 	xd := export.Decoder(dec)
 	err = unmarshalDecode(dec, out, &xd.Struct, true)
-	if err != nil && xd.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		return internal.TransformUnmarshalError(out, err)
-	}
+
 	return err
 }
 
@@ -403,9 +390,7 @@ func UnmarshalRead(in io.Reader, out any, opts ...Options) (err error) {
 	defer export.PutStreamingDecoder(dec)
 	xd := export.Decoder(dec)
 	err = unmarshalDecode(dec, out, &xd.Struct, true)
-	if err != nil && xd.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		return internal.TransformUnmarshalError(out, err)
-	}
+
 	return err
 }
 
@@ -422,13 +407,6 @@ func UnmarshalRead(in io.Reader, out any, opts ...Options) (err error) {
 func UnmarshalDecode(in *jsontext.Decoder, out any, opts ...Options) (err error) {
 	xd := export.Decoder(in)
 
-	// Save and restore error state across recursive uses of the Decoder.
-	hadPriorErr := xd.HasPriorErr
-	defer func() {
-		xd.HasPriorErr = hadPriorErr
-	}()
-	xd.HasPriorErr = false
-
 	if len(opts) > 0 {
 		optsOriginal := xd.Struct
 		defer func() { xd.Struct = optsOriginal }()
@@ -443,9 +421,7 @@ func UnmarshalDecode(in *jsontext.Decoder, out any, opts ...Options) (err error)
 		}
 	}
 	err = unmarshalDecode(in, out, &xd.Struct, false)
-	if err != nil && xd.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		return internal.TransformUnmarshalError(out, err)
-	}
+
 	return err
 }
 
@@ -454,20 +430,8 @@ func unmarshalDecode(in *jsontext.Decoder, out any, uo *jsonopts.Struct, last bo
 	if v.Kind() != reflect.Pointer || v.IsNil() {
 		return &SemanticError{action: "unmarshal", GoType: reflect.TypeOf(out), Err: internal.ErrNonNilReference}
 	}
-	va := addressableValue{v.Elem(), false} // dereferenced pointer is always addressable
+	va := addressableValue{v.Elem()} // dereferenced pointer is always addressable
 	t := va.Type()
-
-	// In legacy semantics, the entirety of the next JSON value
-	// was validated before attempting to unmarshal it.
-	if uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		if err := export.Decoder(in).CheckNextValue(last); err != nil {
-			if err == io.EOF && last {
-				offset := in.InputOffset() + int64(len(in.UnreadBuffer()))
-				return &jsontext.SyntacticError{ByteOffset: offset, Err: io.ErrUnexpectedEOF}
-			}
-			return err
-		}
-	}
 
 	// Lookup and call the unmarshal function for this type.
 	unmarshal := lookupArshaler(t).unmarshal
@@ -498,16 +462,11 @@ func unmarshalDecode(in *jsontext.Decoder, out any, uo *jsonopts.Struct, last bo
 // construction site to ensure that this property is upheld.
 type addressableValue struct {
 	reflect.Value
-
-	// forcedAddr reports whether this value is addressable
-	// only through the use of [newAddressableValue].
-	// This is only used for [jsonflags.CallMethodsWithLegacySemantics].
-	forcedAddr bool
 }
 
 // newAddressableValue constructs a new addressable value of type t.
 func newAddressableValue(t reflect.Type) addressableValue {
-	return addressableValue{reflect.New(t).Elem(), true}
+	return addressableValue{reflect.New(t).Elem()}
 }
 
 // TODO: Remove *jsonopts.Struct argument from [marshaler] and [unmarshaler].

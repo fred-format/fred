@@ -779,16 +779,6 @@ func TestMarshal(t *testing.T) {
 		in:   []bool{false, true},
 		want: `[false,true]`,
 	}, {
-		name: jsontest.Name("Bools/StringifiedBool/False"),
-		opts: []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		in:   false,
-		want: `"false"`,
-	}, {
-		name: jsontest.Name("Bools/StringifiedBool/True"),
-		opts: []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		in:   true,
-		want: `"true"`,
-	}, {
 		name: jsontest.Name("Bools/IgnoreInvalidFormat"),
 		opts: []Options{invalidFormatOption},
 		in:   true,
@@ -801,11 +791,6 @@ func TestMarshal(t *testing.T) {
 		name: jsontest.Name("Strings/Named"),
 		in:   []namedString{"", "hello", "世界"},
 		want: `["","hello","世界"]`,
-	}, {
-		name: jsontest.Name("Strings/StringifiedString"),
-		opts: []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		in:   "hello",
-		want: `"\"hello\""`,
 	}, {
 		name: jsontest.Name("Strings/IgnoreInvalidFormat"),
 		opts: []Options{invalidFormatOption},
@@ -1164,11 +1149,6 @@ func TestMarshal(t *testing.T) {
 		in:   structNoCase{AaA: "AaA", AAa: "AAa", Aaa: "Aaa", AAA: "AAA", AA_A: "AA_A"},
 		want: `{"Aaa":"Aaa","AA_A":"AA_A","AaA":"AaA","AAa":"AAa","AAA":"AAA"}`,
 	}, {
-		name: jsontest.Name("Structs/NoCase/MatchCaseInsensitiveNames+MatchCaseSensitiveDelimiter"),
-		opts: []Options{MatchCaseInsensitiveNames(true), jsonflags.MatchCaseSensitiveDelimiter | 1},
-		in:   structNoCase{AaA: "AaA", AAa: "AAa", Aaa: "Aaa", AAA: "AAA", AA_A: "AA_A"},
-		want: `{"Aaa":"Aaa","AA_A":"AA_A","AaA":"AaA","AAa":"AAa","AAA":"AAA"}`,
-	}, {
 		name: jsontest.Name("Structs/Normal"),
 		opts: []Options{jsontext.Multiline(true)},
 		in: structAll{
@@ -1349,149 +1329,42 @@ func TestMarshal(t *testing.T) {
 	"PointerFloat": "3.14159"
 }`,
 	}, {
-		name: jsontest.Name("Structs/LegacyStringified"),
-		opts: []Options{jsontext.Multiline(true), jsonflags.StringifyWithLegacySemantics | 1},
-		in: structStringifiedLegacy{
-			Bool:          true,
-			String:        "hello",
-			Int:           -64,
-			Uint:          +64,
-			Float:         3.14159,
-			PointerBool:   new(true),
-			PointerString: new("hello"),
-			PointerInt:    new(int64(-64)),
-			PointerUint:   new(uint64(+64)),
-			PointerFloat:  new(float64(3.14159)),
-		},
-		want: `{
-	"Bool": "true",
-	"String": "\"hello\"",
-	"Int": "-64",
-	"Uint": "64",
-	"Float": "3.14159",
-	"PointerBool": "true",
-	"PointerString": "\"hello\"",
-	"PointerInt": "-64",
-	"PointerUint": "64",
-	"PointerFloat": "3.14159"
-}`,
-	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Bool"),
 		in:      structStringifiedBool{},
 		want:    `{"Bool"`,
 		wantErr: EM(errInvalidStringTag).withPos(`{"Bool":`, "/Bool").withType(0, boolType),
-	}, {
-		name: jsontest.Name("Structs/Stringified/Ignored/Bool"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedBool{},
-		want: `{"Bool":false}`,
 	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/String"),
 		in:      structStringifiedString{},
 		want:    `{"String"`,
 		wantErr: EM(errInvalidStringTag).withPos(`{"String":`, "/String").withType(0, stringType),
 	}, {
-		name: jsontest.Name("Structs/Stringified/Ignored/String"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedString{},
-		want: `{"String":""}`,
-	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Bytes"),
 		in:      structStringifiedBytes{},
 		want:    `{"Bytes"`,
 		wantErr: EM(errInvalidStringTag).withPos(`{"Bytes":`, "/Bytes").withType(0, bytesType),
-	}, {
-		name: jsontest.Name("Structs/Stringified/Ignored/Bytes"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedBytes{},
-		want: `{"Bytes":""}`,
 	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Map"),
 		in:      structStringifiedMap{},
 		want:    `{"Map"`,
 		wantErr: EM(errInvalidStringTag).withPos(`{"Map":`, "/Map").withType(0, reflect.TypeFor[map[string]string]()),
 	}, {
-		name: jsontest.Name("Structs/Stringified/Ignored/Map"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedMap{},
-		want: `{"Map":{}}`,
-	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Slice"),
 		in:      structStringifiedSlice{},
 		want:    `{"Slice"`,
 		wantErr: EM(errInvalidStringTag).withPos(`{"Slice":`, "/Slice").withType(0, reflect.TypeFor[[]string]()),
-	}, {
-		name: jsontest.Name("Structs/Stringified/Ignored/Slice"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedSlice{},
-		want: `{"Slice":[]}`,
 	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Array"),
 		in:      structStringifiedArray{},
 		want:    `{"Array"`,
 		wantErr: EM(errInvalidStringTag).withPos(`{"Array":`, "/Array").withType(0, reflect.TypeFor[[1]string]()),
 	}, {
-		name: jsontest.Name("Structs/Stringified/Ignored/Array"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedArray{},
-		want: `{"Array":[""]}`,
-	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Struct"),
 		in:      structStringifiedStruct{},
 		want:    `{"Struct"`,
 		wantErr: EM(errInvalidStringTag).withPos(`{"Struct":`, "/Struct").withType(0, reflect.TypeFor[structAll]()),
 	}, {
-		name: jsontest.Name("Structs/Stringified/Ignored/Struct"),
-		opts: []Options{jsontext.Multiline(true), jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedStruct{},
-		want: `{
-	"Struct": {
-		"Bool": false,
-		"String": "",
-		"Bytes": "",
-		"Int": 0,
-		"Uint": 0,
-		"Float": 0,
-		"Map": {},
-		"StructScalars": {
-			"Bool": false,
-			"String": "",
-			"Bytes": "",
-			"Int": 0,
-			"Uint": 0,
-			"Float": 0
-		},
-		"StructMaps": {
-			"MapBool": {},
-			"MapString": {},
-			"MapBytes": {},
-			"MapInt": {},
-			"MapUint": {},
-			"MapFloat": {}
-		},
-		"StructSlices": {
-			"SliceBool": [],
-			"SliceString": [],
-			"SliceBytes": [],
-			"SliceInt": [],
-			"SliceUint": [],
-			"SliceFloat": []
-		},
-		"Slice": [],
-		"Array": [
-			""
-		],
-		"Pointer": null,
-		"Interface": null
-	}
-}`,
-	}, {
 		name: jsontest.Name("Structs/Stringified/Invalid/Pointer"),
-		in:   structStringifiedPointer{},
-		want: `{"Pointer":null}`,
-	}, {
-		name: jsontest.Name("Structs/Stringified/Ignored/Pointer"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
 		in:   structStringifiedPointer{},
 		want: `{"Pointer":null}`,
 	}, {
@@ -1503,179 +1376,6 @@ func TestMarshal(t *testing.T) {
 		in:      structStringifiedInterface{Interface: 1000},
 		want:    `{"Interface"`,
 		wantErr: EM(errInvalidStringTag).withPos(`{"Interface":`, "/Interface").withType(0, anyType),
-	}, {
-		name: jsontest.Name("Structs/Stringified/Ignored/Interface"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedInterface{Interface: 1000},
-		want: `{"Interface":"1000"}`,
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Bytes"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		want:    `{"Bytes"`,
-		wantErr: EM(errInvalidStringTag).withPos(`{"Bytes":`, "/Bytes").withType(0, bytesType),
-		in:      structStringifiedBytes{},
-	}, {
-		name: jsontest.Name("Structs/LegacyStringified/Ignored/Bytes"),
-		opts: []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedBytes{},
-		want: `{"Bytes":""}`,
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Map"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		in:      structStringifiedMap{},
-		want:    `{"Map"`,
-		wantErr: EM(errInvalidStringTag).withPos(`{"Map":`, "/Map").withType(0, reflect.TypeFor[map[string]string]()),
-	}, {
-		name: jsontest.Name("Structs/LegacyStringified/Ignored/Map"),
-		opts: []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedMap{},
-		want: `{"Map":{}}`,
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Slice"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		in:      structStringifiedSlice{},
-		want:    `{"Slice"`,
-		wantErr: EM(errInvalidStringTag).withPos(`{"Slice":`, "/Slice").withType(0, reflect.TypeFor[[]string]()),
-	}, {
-		name: jsontest.Name("Structs/LegacyStringified/Ignored/Slice"),
-		opts: []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedSlice{},
-		want: `{"Slice":[]}`,
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Array"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		in:      structStringifiedArray{},
-		want:    `{"Array"`,
-		wantErr: EM(errInvalidStringTag).withPos(`{"Array":`, "/Array").withType(0, reflect.TypeFor[[1]string]()),
-	}, {
-		name: jsontest.Name("Structs/LegacyStringified/Ignored/Array"),
-		opts: []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedArray{},
-		want: `{"Array":[""]}`,
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Struct"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		in:      structStringifiedStruct{},
-		want:    `{"Struct"`,
-		wantErr: EM(errInvalidStringTag).withPos(`{"Struct":`, "/Struct").withType(0, reflect.TypeFor[structAll]()),
-	}, {
-		name: jsontest.Name("Structs/LegacyStringified/Ignored/Struct"),
-		opts: []Options{jsontext.Multiline(true), jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedStruct{},
-		want: `{
-	"Struct": {
-		"Bool": false,
-		"String": "",
-		"Bytes": "",
-		"Int": 0,
-		"Uint": 0,
-		"Float": 0,
-		"Map": {},
-		"StructScalars": {
-			"Bool": false,
-			"String": "",
-			"Bytes": "",
-			"Int": 0,
-			"Uint": 0,
-			"Float": 0
-		},
-		"StructMaps": {
-			"MapBool": {},
-			"MapString": {},
-			"MapBytes": {},
-			"MapInt": {},
-			"MapUint": {},
-			"MapFloat": {}
-		},
-		"StructSlices": {
-			"SliceBool": [],
-			"SliceString": [],
-			"SliceBytes": [],
-			"SliceInt": [],
-			"SliceUint": [],
-			"SliceFloat": []
-		},
-		"Slice": [],
-		"Array": [
-			""
-		],
-		"Pointer": null,
-		"Interface": null
-	}
-}`,
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Pointer"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		in:      structStringifiedPointer{Pointer: new(structAll)},
-		want:    `{"Pointer"`,
-		wantErr: EM(errInvalidStringTag).withPos(`{"Pointer":`, "/Pointer").withType(0, reflect.TypeFor[structAll]()),
-	}, {
-		name: jsontest.Name("Structs/LegacyStringified/Ignored/Pointer"),
-		opts: []Options{jsontext.Multiline(true), jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedPointer{Pointer: new(structAll)},
-		want: `{
-	"Pointer": {
-		"Bool": false,
-		"String": "",
-		"Bytes": "",
-		"Int": 0,
-		"Uint": 0,
-		"Float": 0,
-		"Map": {},
-		"StructScalars": {
-			"Bool": false,
-			"String": "",
-			"Bytes": "",
-			"Int": 0,
-			"Uint": 0,
-			"Float": 0
-		},
-		"StructMaps": {
-			"MapBool": {},
-			"MapString": {},
-			"MapBytes": {},
-			"MapInt": {},
-			"MapUint": {},
-			"MapFloat": {}
-		},
-		"StructSlices": {
-			"SliceBool": [],
-			"SliceString": [],
-			"SliceBytes": [],
-			"SliceInt": [],
-			"SliceUint": [],
-			"SliceFloat": []
-		},
-		"Slice": [],
-		"Array": [
-			""
-		],
-		"Pointer": null,
-		"Interface": null
-	}
-}`,
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/PointerPointerInt"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		in:      structStringifiedPointerPointerInt{Pointer: new(new(5))},
-		want:    `{"Pointer"`,
-		wantErr: EM(errInvalidStringTag).withPos(`{"Pointer":`, "/Pointer").withType(0, reflect.TypeFor[**int]()),
-	}, {
-		name: jsontest.Name("Structs/LegacyStringified/Ignored/PointerPointerInt"),
-		opts: []Options{jsonflags.StringifyWithLegacySemantics | jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedPointerPointerInt{Pointer: new(new(5))},
-		want: `{"Pointer":5}`,
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Interface"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		in:      structStringifiedInterface{},
-		want:    `{"Interface"`,
-		wantErr: EM(errInvalidStringTag).withPos(`{"Interface":`, "/Interface").withType(0, anyType),
-	}, {
-		name: jsontest.Name("Structs/LegacyStringified/Ignored/Interface"),
-		opts: []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structStringifiedInterface{Interface: 1000},
-		want: `{"Interface":1000}`,
 	}, {
 		name: jsontest.Name("Structs/OmitZero/Zero"),
 		in:   structOmitZeroAll{},
@@ -2005,99 +1705,6 @@ func TestMarshal(t *testing.T) {
 	]
 }`,
 	}, {
-		name: jsontest.Name("Structs/OmitEmpty/Legacy/Zero"),
-		opts: []Options{jsonflags.OmitEmptyWithLegacySemantics | 1},
-		in:   structOmitEmptyAll{},
-		want: `{}`,
-	}, {
-		name: jsontest.Name("Structs/OmitEmpty/Legacy/NonEmpty"),
-		opts: []Options{jsontext.Multiline(true), jsonflags.OmitEmptyWithLegacySemantics | 1},
-		in: structOmitEmptyAll{
-			Bool:                  true,
-			PointerBool:           addr(true),
-			String:                string("value"),
-			StringEmpty:           stringMarshalEmpty("value"),
-			StringNonEmpty:        stringMarshalNonEmpty("value"),
-			PointerString:         addr(string("value")),
-			PointerStringEmpty:    addr(stringMarshalEmpty("value")),
-			PointerStringNonEmpty: addr(stringMarshalNonEmpty("value")),
-			Bytes:                 []byte("value"),
-			BytesEmpty:            bytesMarshalEmpty([]byte("value")),
-			BytesNonEmpty:         bytesMarshalNonEmpty([]byte("value")),
-			PointerBytes:          addr([]byte("value")),
-			PointerBytesEmpty:     addr(bytesMarshalEmpty([]byte("value"))),
-			PointerBytesNonEmpty:  addr(bytesMarshalNonEmpty([]byte("value"))),
-			Float:                 math.Copysign(0, -1),
-			PointerFloat:          addr(math.Copysign(0, -1)),
-			Map:                   map[string]string{"": ""},
-			MapEmpty:              mapMarshalEmpty{"key": "value"},
-			MapNonEmpty:           mapMarshalNonEmpty{"key": "value"},
-			PointerMap:            addr(map[string]string{"": ""}),
-			PointerMapEmpty:       addr(mapMarshalEmpty{"key": "value"}),
-			PointerMapNonEmpty:    addr(mapMarshalNonEmpty{"key": "value"}),
-			Slice:                 []string{""},
-			SliceEmpty:            sliceMarshalEmpty{"value"},
-			SliceNonEmpty:         sliceMarshalNonEmpty{"value"},
-			PointerSlice:          addr([]string{""}),
-			PointerSliceEmpty:     addr(sliceMarshalEmpty{"value"}),
-			PointerSliceNonEmpty:  addr(sliceMarshalNonEmpty{"value"}),
-			Pointer:               &structOmitZeroEmptyAll{Float: math.Copysign(0, -1)},
-			Interface:             []string{""},
-		},
-		want: `{
-	"Bool": true,
-	"PointerBool": true,
-	"String": "value",
-	"StringEmpty": "",
-	"StringNonEmpty": "value",
-	"PointerString": "value",
-	"PointerStringEmpty": "",
-	"PointerStringNonEmpty": "value",
-	"Bytes": "dmFsdWU=",
-	"BytesEmpty": [],
-	"BytesNonEmpty": [
-		"value"
-	],
-	"PointerBytes": "dmFsdWU=",
-	"PointerBytesEmpty": [],
-	"PointerBytesNonEmpty": [
-		"value"
-	],
-	"PointerFloat": -0,
-	"Map": {
-		"": ""
-	},
-	"MapEmpty": {},
-	"MapNonEmpty": {
-		"key": "value"
-	},
-	"PointerMap": {
-		"": ""
-	},
-	"PointerMapEmpty": {},
-	"PointerMapNonEmpty": {
-		"key": "value"
-	},
-	"Slice": [
-		""
-	],
-	"SliceEmpty": [],
-	"SliceNonEmpty": [
-		"value"
-	],
-	"PointerSlice": [
-		""
-	],
-	"PointerSliceEmpty": [],
-	"PointerSliceNonEmpty": [
-		"value"
-	],
-	"Pointer": {},
-	"Interface": [
-		""
-	]
-}`,
-	}, {
 		name: jsontest.Name("Structs/OmitEmpty/NonEmptyString"),
 		in: struct {
 			X string `json:",omitempty"`
@@ -2230,37 +1837,6 @@ func TestMarshal(t *testing.T) {
 		4
 	],
 	"Default": "AQIDBA=="
-}`,
-	}, {
-		name: jsontest.Name("Structs/Format/ArrayBytes/Legacy"),
-		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), jsontext.Multiline(true), jsonflags.FormatByteArrayAsArray | jsonflags.FormatBytesWithLegacySemantics | 1},
-		in: structFormatArrayBytes{
-			Base16:    [4]byte{1, 2, 3, 4},
-			Base32:    [4]byte{1, 2, 3, 4},
-			Base32Hex: [4]byte{1, 2, 3, 4},
-			Base64:    [4]byte{1, 2, 3, 4},
-			Base64URL: [4]byte{1, 2, 3, 4},
-			Array:     [4]byte{1, 2, 3, 4},
-			Default:   [4]byte{1, 2, 3, 4},
-		},
-		want: `{
-	"Base16": "01020304",
-	"Base32": "AEBAGBA=",
-	"Base32Hex": "0410610=",
-	"Base64": "AQIDBA==",
-	"Base64URL": "AQIDBA==",
-	"Array": [
-		1,
-		2,
-		3,
-		4
-	],
-	"Default": [
-		1,
-		2,
-		3,
-		4
-	]
 }`,
 	}, {
 		name: jsontest.Name("Structs/Format/Bytes/Array"),
@@ -2930,31 +2506,6 @@ func TestMarshal(t *testing.T) {
 		want:    `{"AaA":"x"`,
 		wantErr: newDuplicateNameError("", []byte(`"aa_a"`), len64(`{"AaA":"x"`)),
 	}, {
-		name: jsontest.Name("Structs/DuplicateName/MatchCaseSensitiveDelimiter"),
-		opts: []Options{jsonflags.MatchCaseSensitiveDelimiter | 1},
-		in: structNoCaseEmbedTextValue{
-			AaA: "x",
-			X:   jsontext.Value(`{"aa_a": ""}`),
-		},
-		want: `{"AaA":"x","aa_a":""}`,
-	}, {
-		name: jsontest.Name("Structs/DuplicateName/MatchCaseInsensitiveNames+MatchCaseSensitiveDelimiter"),
-		opts: []Options{MatchCaseInsensitiveNames(true), jsonflags.MatchCaseSensitiveDelimiter | 1},
-		in: structNoCaseEmbedTextValue{
-			AaA: "x",
-			X:   jsontext.Value(`{"aa_a": ""}`),
-		},
-		want: `{"AaA":"x","aa_a":""}`,
-	}, {
-		name: jsontest.Name("Structs/DuplicateName/MatchCaseInsensitiveNames+MatchCaseSensitiveDelimiter"),
-		opts: []Options{MatchCaseInsensitiveNames(true), jsonflags.MatchCaseSensitiveDelimiter | 1},
-		in: structNoCaseEmbedTextValue{
-			AA_b: "x",
-			X:    jsontext.Value(`{"aa_b": ""}`),
-		},
-		want:    `{"AA_b":"x"`,
-		wantErr: newDuplicateNameError("", []byte(`"aa_b"`), len64(`{"AA_b":"x"`)),
-	}, {
 		name: jsontest.Name("Structs/DuplicateName/NoCaseEmbedMapStringAny/ExactDifferent"),
 		in: structNoCaseEmbedMapStringAny{
 			X: jsonObject{"Aaa": "", "AaA": "", "AAa": "", "AAA": ""},
@@ -3013,11 +2564,6 @@ func TestMarshal(t *testing.T) {
 		want:    ``,
 		wantErr: EM(errors.New("embedded Go struct field NamedString of non-struct type must be explicitly given a JSON name")).withType(0, T[structExportedEmbedded]()),
 	}, {
-		name: jsontest.Name("Structs/Valid/ExportedEmbedded"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structExportedEmbedded{"hello"},
-		want: `{"NamedString":"hello"}`,
-	}, {
 		name: jsontest.Name("Structs/Valid/ExportedEmbeddedTag"),
 		in:   structExportedEmbeddedTag{"hello"},
 		want: `{"name":"hello"}`,
@@ -3027,24 +2573,9 @@ func TestMarshal(t *testing.T) {
 		want:    ``,
 		wantErr: EM(errors.New("embedded Go struct field namedString of non-struct type must be explicitly given a JSON name")).withType(0, T[structUnexportedEmbedded]()),
 	}, {
-		name: jsontest.Name("Structs/Valid/UnexportedEmbedded"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structUnexportedEmbedded{},
-		want: `{}`,
-	}, {
 		name:    jsontest.Name("Structs/Invalid/UnexportedEmbeddedTag"),
 		in:      structUnexportedEmbeddedTag{},
 		wantErr: EM(errors.New("Go struct field namedString is not exported")).withType(0, T[structUnexportedEmbeddedTag]()),
-	}, {
-		name: jsontest.Name("Structs/Valid/UnexportedEmbeddedTag"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structUnexportedEmbeddedTag{},
-		want: `{}`,
-	}, {
-		name: jsontest.Name("Structs/Invalid/UnexportedEmbeddedMethodTag"),
-		opts: []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		in:   structUnexportedEmbeddedMethodTag{},
-		want: `{}`,
 	}, {
 		name: jsontest.Name("Structs/UnexportedEmbeddedStruct/Zero"),
 		in:   structUnexportedEmbeddedStruct{},
@@ -4483,25 +4014,6 @@ func TestMarshal(t *testing.T) {
 	"D11": "PT12H34M56.078090012S"
 }`,
 	}, {
-		/* TODO(https://go.dev/issue/71631): Re-enable this test case.
-		name: jsontest.Name("Duration/Format/Legacy"),
-		opts: []Options{jsonflags.FormatDurationAsNano | 1},
-		in: structDurationFormat{
-			D1: 12*time.Hour + 34*time.Minute + 56*time.Second + 78*time.Millisecond + 90*time.Microsecond + 12*time.Nanosecond,
-			D2: 12*time.Hour + 34*time.Minute + 56*time.Second + 78*time.Millisecond + 90*time.Microsecond + 12*time.Nanosecond,
-		},
-		want: `{"D1":45296078090012,"D2":"12h34m56.078090012s","D3":0,"D4":"0","D5":0,"D6":"0","D7":0,"D8":"0","D9":0,"D10":"0","D11":"PT0S"}`,
-		}, { */
-		/* TODO(https://go.dev/issue/71631): Re-enable this test case.
-		name: jsontest.Name("Duration/MapKey"),
-		in:   map[time.Duration]string{time.Second: ""},
-		want: `{"1s":""}`,
-		}, { */
-		name: jsontest.Name("Duration/MapKey/Legacy"),
-		opts: []Options{jsonflags.FormatDurationAsNano | 1},
-		in:   map[time.Duration]string{time.Second: ""},
-		want: `{"1000000000":""}`,
-	}, {
 		name: jsontest.Name("Time/Zero"),
 		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true)},
 		in: struct {
@@ -4732,32 +4244,6 @@ func TestUnmarshal(t *testing.T) {
 		want:    addr(true),
 		wantErr: EU(nil).withType('"', boolType),
 	}, {
-		name:  jsontest.Name("Bools/StringifiedBool/True"),
-		opts:  []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf: `"true"`,
-		inVal: addr(false),
-		want:  addr(true),
-	}, {
-		name:  jsontest.Name("Bools/StringifiedBool/False"),
-		opts:  []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf: `"false"`,
-		inVal: addr(true),
-		want:  addr(false),
-	}, {
-		name:    jsontest.Name("Bools/StringifiedBool/InvalidWhitespace"),
-		opts:    []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `"false "`,
-		inVal:   addr(true),
-		want:    addr(true),
-		wantErr: EU(strconv.ErrSyntax).withVal(`"false "`).withType('"', boolType),
-	}, {
-		name:    jsontest.Name("Bools/StringifiedBool/InvalidBool"),
-		opts:    []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `false`,
-		inVal:   addr(true),
-		want:    addr(true),
-		wantErr: EU(nil).withType('f', boolType),
-	}, {
 		name:    jsontest.Name("Bools/Invalid/Number"),
 		inBuf:   `0`,
 		inVal:   addr(true),
@@ -4837,26 +4323,6 @@ func TestUnmarshal(t *testing.T) {
 		inBuf: `"hello"`,
 		inVal: addr("goodbye"),
 		want:  addr("hello"),
-	}, {
-		name:  jsontest.Name("Strings/StringifiedString"),
-		opts:  []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf: `"\"foo\""`,
-		inVal: new(string),
-		want:  addr("foo"),
-	}, {
-		name:    jsontest.Name("Strings/StringifiedString/InvalidWhitespace"),
-		opts:    []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `"\"foo\" "`,
-		inVal:   new(string),
-		want:    new(string),
-		wantErr: EU(newInvalidCharacterError(" ", "after string value", 0, "")).withType('"', stringType),
-	}, {
-		name:    jsontest.Name("Strings/StringifiedString/InvalidString"),
-		opts:    []Options{jsonflags.StringTag | jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `""`,
-		inVal:   new(string),
-		want:    new(string),
-		wantErr: EU(&jsontext.SyntacticError{Err: io.ErrUnexpectedEOF}).withType('"', stringType),
 	}, {
 		name:  jsontest.Name("Bytes/Null"),
 		inBuf: `null`,
@@ -4974,23 +4440,11 @@ func TestUnmarshal(t *testing.T) {
 		want:    addr([2]byte{1, 0}),
 		wantErr: EU(errors.New("decoded length of 1 mismatches array length of 2")).withType('"', T[[2]byte]()),
 	}, {
-		name:  jsontest.Name("Bytes/ByteArray2/Underflow/Allowed"),
-		opts:  []Options{jsonflags.UnmarshalArrayFromAnyLength | 1},
-		inBuf: `"AQ=="`,
-		inVal: new([2]byte),
-		want:  addr([2]byte{1, 0}),
-	}, {
 		name:    jsontest.Name("Bytes/ByteArray2/Overflow"),
 		inBuf:   `"AQID"`,
 		inVal:   new([2]byte),
 		want:    addr([2]byte{1, 2}),
 		wantErr: EU(errors.New("decoded length of 3 mismatches array length of 2")).withType('"', T[[2]byte]()),
-	}, {
-		name:  jsontest.Name("Bytes/ByteArray2/Overflow/Allowed"),
-		opts:  []Options{jsonflags.UnmarshalArrayFromAnyLength | 1},
-		inBuf: `"AQID"`,
-		inVal: new([2]byte),
-		want:  addr([2]byte{1, 2}),
 	}, {
 		name:  jsontest.Name("Bytes/ByteArray3/Valid"),
 		inBuf: `"AQID"`,
@@ -5718,13 +5172,6 @@ func TestUnmarshal(t *testing.T) {
 		want:    addr(map[int]int{0: 1}),
 		wantErr: newDuplicateNameError("", []byte(`"-0"`), len64(`{"0":1,`)),
 	}, {
-		name:    jsontest.Name("Maps/DuplicateName/Int/MergeWithLegacySemantics"),
-		opts:    []Options{jsonflags.MergeWithLegacySemantics | 1},
-		inBuf:   `{"0":1,"-0":-1}`,
-		inVal:   new(map[int]int),
-		want:    addr(map[int]int{0: 1}),
-		wantErr: newDuplicateNameError("", []byte(`"-0"`), len64(`{"0":1,`)),
-	}, {
 		name:  jsontest.Name("Maps/DuplicateName/Int/AllowDuplicateNames"),
 		opts:  []Options{jsontext.AllowDuplicateNames(true)},
 		inBuf: `{"0":1,"-0":-1}`,
@@ -6072,23 +5519,11 @@ func TestUnmarshal(t *testing.T) {
 		want:    new(structStringifiedBool),
 		wantErr: EU(errInvalidStringTag).withPos(`{"Bool": `, "/Bool").withType(0, T[bool]()),
 	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/Bool"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Bool": true}`,
-		inVal: new(structStringifiedBool),
-		want:  new(structStringifiedBool{Bool: true}),
-	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/String"),
 		inBuf:   `{"String": "\"hello\""}`,
 		inVal:   new(structStringifiedString),
 		want:    new(structStringifiedString),
 		wantErr: EU(errInvalidStringTag).withPos(`{"String": `, "/String").withType(0, T[string]()),
-	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/String"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"String": "\"hello\""}`,
-		inVal: new(structStringifiedString),
-		want:  new(structStringifiedString{String: `"hello"`}),
 	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Bytes"),
 		inBuf:   `{"Bytes": "AQID"}`,
@@ -6096,23 +5531,11 @@ func TestUnmarshal(t *testing.T) {
 		want:    new(structStringifiedBytes),
 		wantErr: EU(errInvalidStringTag).withPos(`{"Bytes": `, "/Bytes").withType(0, T[[]byte]()),
 	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/Bytes"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Bytes": "AQID"}`,
-		inVal: new(structStringifiedBytes),
-		want:  new(structStringifiedBytes{Bytes: []byte{1, 2, 3}}),
-	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Map"),
 		inBuf:   `{"Map": {"Key": "Value"}}`,
 		inVal:   new(structStringifiedMap),
 		want:    new(structStringifiedMap),
 		wantErr: EU(errInvalidStringTag).withPos(`{"Map": `, "/Map").withType(0, T[map[string]string]()),
-	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/Map"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Map": {"Key": "Value"}}`,
-		inVal: new(structStringifiedMap),
-		want:  new(structStringifiedMap{Map: map[string]string{"Key": "Value"}}),
 	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Slice"),
 		inBuf:   `{"Slice": ["hello"]}`,
@@ -6120,23 +5543,11 @@ func TestUnmarshal(t *testing.T) {
 		want:    new(structStringifiedSlice),
 		wantErr: EU(errInvalidStringTag).withPos(`{"Slice": `, "/Slice").withType(0, T[[]string]()),
 	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/Slice"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Slice": ["hello"]}`,
-		inVal: new(structStringifiedSlice),
-		want:  new(structStringifiedSlice{Slice: []string{"hello"}}),
-	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Array"),
 		inBuf:   `{"Array": ["hello"]}`,
 		inVal:   new(structStringifiedArray),
 		want:    new(structStringifiedArray),
 		wantErr: EU(errInvalidStringTag).withPos(`{"Array": `, "/Array").withType(0, T[[1]string]()),
-	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/Array"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Array": ["hello"]}`,
-		inVal: new(structStringifiedArray),
-		want:  new(structStringifiedArray{Array: [1]string{"hello"}}),
 	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Struct"),
 		inBuf:   `{"Struct": {"Bool": true}}`,
@@ -6144,23 +5555,11 @@ func TestUnmarshal(t *testing.T) {
 		want:    new(structStringifiedStruct),
 		wantErr: EU(errInvalidStringTag).withPos(`{"Struct": `, "/Struct").withType(0, T[structAll]()),
 	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/Struct"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Struct": {"Bool": true}}`,
-		inVal: new(structStringifiedStruct),
-		want:  new(structStringifiedStruct{Struct: structAll{Bool: true}}),
-	}, {
 		name:    jsontest.Name("Structs/Stringified/Invalid/Pointer"),
 		inBuf:   `{"Pointer": {"Bool": true}}`,
 		inVal:   new(structStringifiedPointer),
 		want:    new(structStringifiedPointer{Pointer: new(structAll)}),
 		wantErr: EU(errInvalidStringTag).withPos(`{"Pointer": `, "/Pointer").withType(0, T[structAll]()),
-	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/Pointer"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Pointer": {"Bool": true}}`,
-		inVal: new(structStringifiedPointer),
-		want:  new(structStringifiedPointer{Pointer: new(structAll{Bool: true})}),
 	}, {
 		name:  jsontest.Name("Structs/Stringified/PointerPointerInt"),
 		inBuf: `{"Pointer": "5"}`,
@@ -6172,164 +5571,6 @@ func TestUnmarshal(t *testing.T) {
 		inVal:   new(structStringifiedInterface),
 		want:    new(structStringifiedInterface),
 		wantErr: EU(errInvalidStringTag).withPos(`{"Interface": `, "/Interface").withType(0, T[any]()),
-	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/Interface"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Interface": null}`,
-		inVal: new(structStringifiedInterface),
-		want:  new(structStringifiedInterface),
-	}, {
-		name: jsontest.Name("Structs/LegacyStringified"),
-		opts: []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf: `{
-	"Bool": "true",
-	"String": "\"hello\"",
-	"Int": "-64",
-	"Uint": "64",
-	"Float": "3.14159",
-	"PointerBool": "true",
-	"PointerString": "\"hello\"",
-	"PointerInt": "-64",
-	"PointerUint": "64",
-	"PointerFloat": "3.14159"
-}`,
-		inVal: new(structStringifiedLegacy),
-		want: addr(structStringifiedLegacy{
-			Bool:          true,
-			String:        "hello",
-			Int:           -64,
-			Uint:          +64,
-			Float:         3.14159,
-			PointerBool:   new(true),
-			PointerString: new("hello"),
-			PointerInt:    new(int64(-64)),
-			PointerUint:   new(uint64(+64)),
-			PointerFloat:  new(float64(3.14159)),
-		}),
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/EmptyIntString"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Int":""}`,
-		inVal:   new(structStringifiedLegacy),
-		want:    new(structStringifiedLegacy),
-		wantErr: EU(strconv.ErrSyntax).withVal(`""`).withPos(`{"Int":`, "/Int").withType('"', T[int64]()),
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Bool"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Bool": true}`,
-		inVal:   new(structStringifiedLegacy),
-		wantErr: EU(nil).withPos(`{"Bool": `, "/Bool").withType('t', T[bool]()),
-	}, {
-		name:  jsontest.Name("Structs/LegacyStringified/Invalid/String"),
-		opts:  []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf: `{"String": "string"}`,
-		inVal: new(structStringifiedLegacy),
-		wantErr: EU(newInvalidCharacterError("s", "at start of string (expecting '\"')", 0, "")).
-			withPos(`{"String": `, "/String").withType('"', T[string]()),
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Bytes"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Bytes": "AQID"}`,
-		inVal:   new(structStringifiedBytes),
-		want:    new(structStringifiedBytes),
-		wantErr: EU(errInvalidStringTag).withPos(`{"Bytes": `, "/Bytes").withType(0, T[[]byte]()),
-	}, {
-		name:  jsontest.Name("Structs/LegacyStringified/Ignored/Bytes"),
-		opts:  []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Bytes": "AQID"}`,
-		inVal: new(structStringifiedBytes),
-		want:  new(structStringifiedBytes{Bytes: []byte{1, 2, 3}}),
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Map"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Map": {"Key": "Value"}}`,
-		inVal:   new(structStringifiedMap),
-		want:    new(structStringifiedMap),
-		wantErr: EU(errInvalidStringTag).withPos(`{"Map": `, "/Map").withType(0, T[map[string]string]()),
-	}, {
-		name:  jsontest.Name("Structs/LegacyStringified/Ignored/Map"),
-		opts:  []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Map": {"Key": "Value"}}`,
-		inVal: new(structStringifiedMap),
-		want:  new(structStringifiedMap{Map: map[string]string{"Key": "Value"}}),
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Slice"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Slice": ["hello"]}`,
-		inVal:   new(structStringifiedSlice),
-		want:    new(structStringifiedSlice),
-		wantErr: EU(errInvalidStringTag).withPos(`{"Slice": `, "/Slice").withType(0, T[[]string]()),
-	}, {
-		name:  jsontest.Name("Structs/LegacyStringified/Ignored/Slice"),
-		opts:  []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Slice": ["hello"]}`,
-		inVal: new(structStringifiedSlice),
-		want:  new(structStringifiedSlice{Slice: []string{"hello"}}),
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Array"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Array": ["hello"]}`,
-		inVal:   new(structStringifiedArray),
-		want:    new(structStringifiedArray),
-		wantErr: EU(errInvalidStringTag).withPos(`{"Array": `, "/Array").withType(0, T[[1]string]()),
-	}, {
-		name:  jsontest.Name("Structs/LegacyStringified/Ignored/Array"),
-		opts:  []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Array": ["hello"]}`,
-		inVal: new(structStringifiedArray),
-		want:  new(structStringifiedArray{Array: [1]string{"hello"}}),
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Struct"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Struct": {"Bool": true}}`,
-		inVal:   new(structStringifiedStruct),
-		want:    new(structStringifiedStruct),
-		wantErr: EU(errInvalidStringTag).withPos(`{"Struct": `, "/Struct").withType(0, T[structAll]()),
-	}, {
-		name:  jsontest.Name("Structs/LegacyStringified/Ignored/Struct"),
-		opts:  []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Struct": {"Bool": true}}`,
-		inVal: new(structStringifiedStruct),
-		want:  new(structStringifiedStruct{Struct: structAll{Bool: true}}),
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Pointer"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Pointer": {"Bool": true}}`,
-		inVal:   new(structStringifiedPointer),
-		want:    new(structStringifiedPointer{Pointer: new(structAll)}),
-		wantErr: EU(errInvalidStringTag).withPos(`{"Pointer": `, "/Pointer").withType(0, T[structAll]()),
-	}, {
-		name:  jsontest.Name("Structs/LegacyStringified/Ignored/Pointer"),
-		opts:  []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Pointer": {"Bool": true}}`,
-		inVal: new(structStringifiedPointer),
-		want:  new(structStringifiedPointer{Pointer: new(structAll{Bool: true})}),
-	}, {
-		name:    jsontest.Name("Structs/Stringified/Invalid/PointerPointerInt"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Pointer": 5}`,
-		inVal:   new(structStringifiedPointerPointerInt),
-		want:    new(structStringifiedPointerPointerInt{}),
-		wantErr: EU(errInvalidStringTag).withPos(`{"Pointer": `, "/Pointer").withType(0, T[**int]()),
-	}, {
-		name:  jsontest.Name("Structs/Stringified/Ignored/PointerPointerInt"),
-		opts:  []Options{jsonflags.StringifyWithLegacySemantics | jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Pointer": 5}`,
-		inVal: new(structStringifiedPointerPointerInt),
-		want:  new(structStringifiedPointerPointerInt{Pointer: new(new(5))}),
-	}, {
-		name:    jsontest.Name("Structs/LegacyStringified/Invalid/Interface"),
-		opts:    []Options{jsonflags.StringifyWithLegacySemantics | 1},
-		inBuf:   `{"Interface": null}`,
-		inVal:   new(structStringifiedInterface),
-		want:    new(structStringifiedInterface),
-		wantErr: EU(errInvalidStringTag).withPos(`{"Interface": `, "/Interface").withType(0, T[any]()),
-	}, {
-		name:  jsontest.Name("Structs/LegacyStringified/Ignored/Interface"),
-		opts:  []Options{jsonflags.StringifyWithLegacySemantics | 1, jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"Interface": null}`,
-		inVal: new(structStringifiedInterface),
-		want:  new(structStringifiedInterface),
 	}, {
 		name:    jsontest.Name("Structs/Format/Bytes/Unsupported"),
 		inBuf:   `{}`,
@@ -6366,28 +5607,6 @@ func TestUnmarshal(t *testing.T) {
 	"Base64URL": "AQIDBA==",
 	"Array": [1, 2, 3, 4],
 	"Default": "AQIDBA=="
-}`,
-		inVal: new(structFormatArrayBytes),
-		want: addr(structFormatArrayBytes{
-			Base16:    [4]byte{1, 2, 3, 4},
-			Base32:    [4]byte{1, 2, 3, 4},
-			Base32Hex: [4]byte{1, 2, 3, 4},
-			Base64:    [4]byte{1, 2, 3, 4},
-			Base64URL: [4]byte{1, 2, 3, 4},
-			Array:     [4]byte{1, 2, 3, 4},
-			Default:   [4]byte{1, 2, 3, 4},
-		}),
-	}, {
-		name: jsontest.Name("Structs/Format/ArrayBytes/Legacy"),
-		opts: []Options{jsonopts.ExperimentalSupportFormatTag(true), jsonflags.FormatBytesWithLegacySemantics | 1},
-		inBuf: `{
-	"Base16": "01020304",
-	"Base32": "AEBAGBA=",
-	"Base32Hex": "0410610=",
-	"Base64": "AQIDBA==",
-	"Base64URL": "AQIDBA==",
-	"Array": [1, 2, 3, 4],
-	"Default": [1, 2, 3, 4]
 }`,
 		inVal: new(structFormatArrayBytes),
 		want: addr(structFormatArrayBytes{
@@ -6580,12 +5799,6 @@ func TestUnmarshal(t *testing.T) {
 		inBuf:   `{"Base64": "aa=\r="}`,
 		inVal:   new(structFormatBytes),
 		wantErr: EU(errors.New("illegal character '\\r' at offset 3")).withPos(`{"Base64": `, "/Base64").withType('"', T[[]byte]()),
-	}, {
-		name:  jsontest.Name("Structs/Format/Bytes/Base64/NonAlphabet/Ignored"),
-		opts:  []Options{jsonopts.ExperimentalSupportFormatTag(true), jsonflags.ParseBytesWithLooseRFC4648 | 1},
-		inBuf: `{"Base64": "aa=\r\n="}`,
-		inVal: new(structFormatBytes),
-		want:  &structFormatBytes{Base64: []byte{105}},
 	}, {
 		name:    jsontest.Name("Structs/Format/Bytes/Invalid/Base64/NonAlphabet/Space"),
 		opts:    []Options{jsonopts.ExperimentalSupportFormatTag(true)},
@@ -7230,35 +6443,11 @@ func TestUnmarshal(t *testing.T) {
 		inVal: new(structNoCase),
 		want:  addr(structNoCase{AaA: "AaA", AAa: "AAa", Aaa: "Aaa", AAA: "AAA", AA_A: "AA_A"}),
 	}, {
-		name:  jsontest.Name("Structs/NoCase/CaseInsensitiveDefault/Ambiguous"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"aa_a":"aa_a"}`,
-		inVal: new(structNoCase),
-		want:  addr(structNoCase{AaA: "aa_a"}),
-	}, {
 		name:    jsontest.Name("Structs/NoCase/CaseInsensitiveDefault/Ambiguous"),
 		inBuf:   `{"aa_a":"aa_a"}`,
 		inVal:   new(structNoCase),
 		want:    addr(structNoCase{}),
 		wantErr: EU(errAmbiguousName).withPos(`{`, "/aa_a").withType('"', T[structNoCase]()),
-	}, {
-		name:  jsontest.Name("Structs/NoCase/MatchCaseSensitiveDelimiter"),
-		opts:  []Options{jsonflags.MatchCaseSensitiveDelimiter | 1},
-		inBuf: `{"aa_a":"aa_a"}`,
-		inVal: new(structNoCase),
-		want:  addr(structNoCase{}),
-	}, {
-		name:  jsontest.Name("Structs/NoCase/MatchCaseInsensitiveNames+MatchCaseSensitiveDelimiter"),
-		opts:  []Options{MatchCaseInsensitiveNames(true), jsonflags.MatchCaseSensitiveDelimiter | 1},
-		inBuf: `{"aa_a":"aa_a"}`,
-		inVal: new(structNoCase),
-		want:  addr(structNoCase{AA_A: "aa_a"}),
-	}, {
-		name:  jsontest.Name("Structs/NoCase/Merge/AllowDuplicateNames"),
-		opts:  []Options{jsontext.AllowDuplicateNames(true), jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"AaA":"AaA","aaa":"aaa","aAa":"aAa"}`,
-		inVal: new(structNoCase),
-		want:  addr(structNoCase{AaA: "aAa"}),
 	}, {
 		name:    jsontest.Name("Structs/NoCase/Merge/AllowDuplicateNames/Ambiguous"),
 		opts:    []Options{jsontext.AllowDuplicateNames(true)},
@@ -7369,12 +6558,6 @@ func TestUnmarshal(t *testing.T) {
 		inVal:   addr(structExportedEmbedded{}),
 		want:    addr(structExportedEmbedded{}),
 		wantErr: EU(errors.New("embedded Go struct field NamedString of non-struct type must be explicitly given a JSON name")).withType('{', T[structExportedEmbedded]()),
-	}, {
-		name:  jsontest.Name("Structs/Valid/ExportedEmbedded"),
-		opts:  []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf: `{"NamedString":"hello"}`,
-		inVal: addr(structExportedEmbedded{}),
-		want:  addr(structExportedEmbedded{"hello"}),
 	}, {
 		name:  jsontest.Name("Structs/Valid/ExportedEmbeddedTag"),
 		inBuf: `{"name":"hello"}`,
@@ -7571,23 +6754,11 @@ func TestUnmarshal(t *testing.T) {
 		want:    addr(struct{ F [1]string }{}),
 		wantErr: EU(errArrayUnderflow).withPos(`{"F":[   `, "/F").withType(']', T[[1]string]()),
 	}, {
-		name:  jsontest.Name("Arrays/Invalid/Underflow/UnmarshalArrayFromAnyLength"),
-		opts:  []Options{jsonflags.UnmarshalArrayFromAnyLength | 1},
-		inBuf: `[-1,-2]`,
-		inVal: addr([4]int{1, 2, 3, 4}),
-		want:  addr([4]int{-1, -2, 0, 0}),
-	}, {
 		name:    jsontest.Name("Arrays/Invalid/Overflow"),
 		inBuf:   `["1","2"]`,
 		inVal:   new([1]string),
 		want:    addr([1]string{"1"}),
 		wantErr: EU(errArrayOverflow).withPos(`["1","2"`, "").withType(']', T[[1]string]()),
-	}, {
-		name:  jsontest.Name("Arrays/Invalid/Overflow/UnmarshalArrayFromAnyLength"),
-		opts:  []Options{jsonflags.UnmarshalArrayFromAnyLength | 1},
-		inBuf: `[-1,-2,-3,-4,-5,-6]`,
-		inVal: addr([4]int{1, 2, 3, 4}),
-		want:  addr([4]int{-1, -2, -3, -4}),
 	}, {
 		name:    jsontest.Name("Arrays/Invalid/Bool"),
 		inBuf:   `true`,
@@ -9089,28 +8260,6 @@ func TestUnmarshal(t *testing.T) {
 		wantErr: EU(errInvalidFormatFlag).withPos(`{"D":`, "/D").withType(0, timeDurationType),
 	}, {
 		/* TODO(https://go.dev/issue/71631): Re-enable this test case.
-		name:  jsontest.Name("Duration/Format/Legacy"),
-		opts:  []Options{jsonflags.FormatDurationAsNano | 1},
-		inBuf: `{"D1":45296078090012,"D2":"12h34m56.078090012s"}`,
-		inVal: new(structDurationFormat),
-		want: addr(structDurationFormat{
-			D1: 12*time.Hour + 34*time.Minute + 56*time.Second + 78*time.Millisecond + 90*time.Microsecond + 12*time.Nanosecond,
-			D2: 12*time.Hour + 34*time.Minute + 56*time.Second + 78*time.Millisecond + 90*time.Microsecond + 12*time.Nanosecond,
-		}),
-		}, { */
-		/* TODO(https://go.dev/issue/71631): Re-enable this test case.
-		name:  jsontest.Name("Duration/MapKey"),
-		inBuf: `{"1s":""}`,
-		inVal: new(map[time.Duration]string),
-		want:  addr(map[time.Duration]string{time.Second: ""}),
-		}, { */
-		name:  jsontest.Name("Duration/MapKey/Legacy"),
-		opts:  []Options{jsonflags.FormatDurationAsNano | 1},
-		inBuf: `{"1000000000":""}`,
-		inVal: new(map[time.Duration]string),
-		want:  addr(map[time.Duration]string{time.Second: ""}),
-	}, {
-		/* TODO(https://go.dev/issue/71631): Re-enable this test case.
 		name:  jsontest.Name("Duration/IgnoreInvalidFormat"),
 		opts:  []Options{invalidFormatOption},
 		inBuf: `"1s"`,
@@ -9337,34 +8486,16 @@ func TestUnmarshal(t *testing.T) {
 		inVal:   new(any),
 		wantErr: EU(strconv.ErrRange).withVal(`1e999`).withPos(`{"a":`, "/a").withType('0', T[float64]()),
 	}, {
-		name:    jsontest.Name("Errors/Legacy/Object/NoDuplicateNames"),
-		opts:    []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf:   `{"a":1e999,"b":1e998}`,
-		inVal:   new(any),
-		wantErr: internal.TransformUnmarshalError(new(any), EU(strconv.ErrRange).withVal(`1e999`).withPos(`{"a":1e999`, "/a").withType('0', T[float64]())),
-	}, {
 		name:    jsontest.Name("Errors/New/Object/AllowDuplicateNames"),
 		opts:    []Options{jsonflags.AllowDuplicateNames | 1},
 		inBuf:   `{"a":1e999,"b":1e998}`,
 		inVal:   new(any),
 		wantErr: EU(strconv.ErrRange).withVal(`1e999`).withPos(`{"a":`, "/a").withType('0', T[float64]()),
 	}, {
-		name:    jsontest.Name("Errors/Legacy/Object/AllowDuplicateNames"),
-		opts:    []Options{jsonflags.ReportErrorsWithLegacySemantics | 1, jsonflags.AllowDuplicateNames | 1},
-		inBuf:   `{"a":1e999,"b":1e998}`,
-		inVal:   new(any),
-		wantErr: internal.TransformUnmarshalError(new(any), EU(strconv.ErrRange).withVal(`1e999`).withPos(`{"a":1e999`, "/a").withType('0', T[float64]())),
-	}, {
 		name:    jsontest.Name("Errors/New/Array/Overflow"),
 		inBuf:   `["a",1,"b"]`,
 		inVal:   new([2]string),
 		wantErr: EU(nil).withPos(`["a",`, "/1").withType('0', T[string]()),
-	}, {
-		name:    jsontest.Name("Errors/Legacy/Array/Overflow"),
-		opts:    []Options{jsonflags.ReportErrorsWithLegacySemantics | 1},
-		inBuf:   `["a",1,"b"]`,
-		inVal:   new([2]string),
-		wantErr: internal.TransformUnmarshalError(new([2]string), EU(errArrayOverflow).withPos(`["a",1,"b"]`, "").withType('[', T[[2]string]())),
 	}}
 
 	for _, tt := range tests {
@@ -9826,7 +8957,7 @@ func BenchmarkUnmarshalDecodeOptions(b *testing.B) {
 	}
 	b.Run("None", makeBench())
 	b.Run("Same", makeBench(&export.Decoder(dec).Struct))
-	b.Run("New", makeBench(DefaultOptionsV2()))
+	b.Run("New", makeBench(DefaultOptions()))
 }
 
 func TestMarshalEncodeOptions(t *testing.T) {
@@ -9983,5 +9114,5 @@ func BenchmarkMarshalEncodeOptions(b *testing.B) {
 	}
 	b.Run("None", makeBench())
 	b.Run("Same", makeBench(&export.Encoder(enc).Struct))
-	b.Run("New", makeBench(DefaultOptionsV2()))
+	b.Run("New", makeBench(DefaultOptions()))
 }

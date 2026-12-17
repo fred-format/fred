@@ -47,19 +47,11 @@ type ArshalValues struct {
 	Format string // valid if jsonflags.FormatTag is set
 }
 
-// DefaultOptionsV2 is the set of all options that define default v2 behavior.
-var DefaultOptionsV2 = Struct{
+// DefaultOptions is the set of all options that define the default behavior.
+var DefaultOptions = Struct{
 	Flags: jsonflags.Flags{
-		Presence: uint64(jsonflags.DefaultV1Flags),
-		Values:   uint64(0), // all flags in DefaultV1Flags are false
-	},
-}
-
-// DefaultOptionsV1 is the set of all options that define default v1 behavior.
-var DefaultOptionsV1 = Struct{
-	Flags: jsonflags.Flags{
-		Presence: uint64(jsonflags.DefaultV1Flags),
-		Values:   uint64(jsonflags.DefaultV1Flags), // all flags in DefaultV1Flags are true
+		Presence: uint64(jsonflags.DefaultFlags),
+		Values:   uint64(0), // all flags in DefaultFlags are false
 	},
 }
 

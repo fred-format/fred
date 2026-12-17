@@ -94,11 +94,10 @@ func GetOption[T any](opts Options, setter func(T) Options) (T, bool) {
 	return jsonopts.GetOption(opts, setter)
 }
 
-// DefaultOptionsV2 is the full set of all options that define v2 semantics.
-// It is equivalent to the set of options in [encoding/json.DefaultOptionsV1]
-// all being set to false. All other options are not present.
-func DefaultOptionsV2() Options {
-	return &jsonopts.DefaultOptionsV2
+// DefaultOptions is the set of the options that differ from the v1 package
+// of encoding/json, all set to false. All other options are not present.
+func DefaultOptions() Options {
+	return &jsonopts.DefaultOptions
 }
 
 // StringifyNumbers specifies that types that would normally be

@@ -21,16 +21,13 @@ func (Bools) JSONOptions(internal.NotForPublicUse) {}
 
 const (
 	// AllFlags is the set of all flags.
-	AllFlags = AllCoderFlags | AllArshalV2Flags | AllArshalV1Flags
+	AllFlags = AllCoderFlags | AllArshalFlags
 
 	// AllCoderFlags is the set of all encoder/decoder flags.
 	AllCoderFlags = (maxCoderFlag - 1) - initFlag
 
-	// AllArshalV2Flags is the set of all v2 marshal/unmarshal flags.
-	AllArshalV2Flags = (maxArshalV2Flag - 1) - (maxCoderFlag - 1)
-
-	// AllArshalV1Flags is the set of all v1 marshal/unmarshal flags.
-	AllArshalV1Flags = (maxArshalV1Flag - 1) - (maxArshalV2Flag - 1)
+	// AllArshalFlags is the set of all marshal/unmarshal flags.
+	AllArshalFlags = (maxArshalFlag - 1) - (maxCoderFlag - 1)
 
 	// NonBooleanFlags is the set of non-boolean flags,
 	// where the value is some other concrete Go type.
@@ -44,9 +41,9 @@ const (
 		Unmarshalers |
 		FormatTag
 
-	// DefaultV1Flags is the set of boolean flags that default to true under
-	// v1 semantics. None of the non-boolean flags differ between v1 and v2.
-	DefaultV1Flags = 0 |
+	// DefaultFlags is the set of boolean flags that the default options
+	// set to false, instead of leaving them unspecified.
+	DefaultFlags = 0 |
 		AllowDuplicateNames |
 		AllowInvalidUTF8 |
 		EscapeForHTML |
@@ -55,19 +52,7 @@ const (
 		Deterministic |
 		FormatNilMapAsNull |
 		FormatNilSliceAsNull |
-		MatchCaseInsensitiveNames |
-		CallMethodsWithLegacySemantics |
-		FormatByteArrayAsArray |
-		FormatBytesWithLegacySemantics |
-		FormatDurationAsNano |
-		MatchCaseSensitiveDelimiter |
-		MergeWithLegacySemantics |
-		OmitEmptyWithLegacySemantics |
-		ParseBytesWithLooseRFC4648 |
-		ParseTimeWithLooseRFC3339 |
-		ReportErrorsWithLegacySemantics |
-		StringifyWithLegacySemantics |
-		UnmarshalArrayFromAnyLength
+		MatchCaseInsensitiveNames
 
 	// AnyWhitespace reports whether the encoded output might have any whitespace.
 	AnyWhitespace = Multiline | SpaceAfterColon | SpaceAfterComma
@@ -115,7 +100,7 @@ const (
 	maxCoderFlag
 )
 
-// Marshal and Unmarshal flags (for v2).
+// Marshal and Unmarshal flags.
 const (
 	_ Bools = (maxCoderFlag >> 1) << iota
 
@@ -132,35 +117,14 @@ const (
 	FormatTag                 // marshal or unmarshal; non-boolean flag
 	FormatTagSupported        // marshal or unmarshal
 
-	maxArshalV2Flag
-)
-
-// Marshal and Unmarshal flags (for v1).
-const (
-	_ Bools = (maxArshalV2Flag >> 1) << iota
-
-	CallMethodsWithLegacySemantics  // marshal or unmarshal
-	FormatByteArrayAsArray          // marshal or unmarshal
-	FormatBytesWithLegacySemantics  // marshal or unmarshal
-	FormatDurationAsNano            // marshal or unmarshal
-	MatchCaseSensitiveDelimiter     // marshal or unmarshal
-	MergeWithLegacySemantics        // unmarshal
-	OmitEmptyWithLegacySemantics    // marshal
-	ParseBytesWithLooseRFC4648      // unmarshal
-	ParseTimeWithLooseRFC3339       // unmarshal
-	ReportErrorsWithLegacySemantics // marshal or unmarshal
-	StringifyWithLegacySemantics    // marshal or unmarshal
-	UnmarshalAnyWithRawNumber       // unmarshal; for internal use by jsonv1.Decoder.UseNumber
-	UnmarshalArrayFromAnyLength     // unmarshal
-
-	maxArshalV1Flag
+	maxArshalFlag
 )
 
 // bitsUsed is the number of bits used in the 64-bit boolean flags
-const bitsUsed = 43
+const bitsUsed = 30
 
-// Static compile check that bitsUsed and maxArshalV1Flag are in sync.
-const _ = uint64((1<<bitsUsed)-maxArshalV1Flag) + uint64(maxArshalV1Flag-(1<<bitsUsed))
+// Static compile check that bitsUsed and maxArshalFlag are in sync.
+const _ = uint64((1<<bitsUsed)-maxArshalFlag) + uint64(maxArshalFlag-(1<<bitsUsed))
 
 // Flags is a set of boolean flags.
 // If the presence bit is zero, then the value bit must also be zero.

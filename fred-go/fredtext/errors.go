@@ -9,7 +9,6 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/fred-format/fred/fred-go/internal/jsonflags"
 	"github.com/fred-format/fred/fred-go/internal/jsonopts"
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
@@ -97,21 +96,7 @@ func wrapSyntacticError(state interface {
 		}
 		err = jsonwire.NewInvalidCharacterError(d.buf[pos:], where)
 	}
-	if state.options().Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) && err != io.ErrUnexpectedEOF {
-		// The v1 error offset more consistently reported
-		// the number of bytes read that lead to the error.
-		// This implies that the offset is after the invalid text.
-		if werr, ok := err.(*jsonwire.InvalidTextError); ok && werr != nil {
-			offset += int64(len(werr.What))
-		} else {
-			// This implies a structural error (e.g., parsing a JSON number
-			// when the grammar is expecting a JSON string for the object name).
-			// In such a case, simply increment by one, since the first byte
-			// is usually sufficient to indicate that the incoming token
-			// cannot possibly be correct.
-			offset++
-		}
-	}
+
 	return &SyntacticError{ByteOffset: offset, JSONPointer: Pointer(ptr), Err: err}
 }
 

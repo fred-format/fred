@@ -11,7 +11,6 @@ import (
 	"reflect"
 
 	"github.com/fred-format/fred/fred-go/fredtext"
-	"github.com/fred-format/fred/fred-go/internal"
 	"github.com/fred-format/fred/fred-go/internal/jsonflags"
 	"github.com/fred-format/fred/fred-go/internal/jsonopts"
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
@@ -171,25 +170,16 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		return fncs
 	}
 
-	if needAddr, ok := implements(t, textMarshalerType); ok {
+	if _, ok := implements(t, textMarshalerType); ok {
 		fncs.nonDefault = true
-		prevMarshal := fncs.marshal
 		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
-			if mo.Flags.Get(jsonflags.CallMethodsWithLegacySemantics) &&
-				((needAddr && va.forcedAddr) ||
-					(export.Encoder(enc).Tokens.Last.NeedObjectName()) && t.Kind() == reflect.String) {
-				// Do not call MarshalText on unaddressable values and map keys of string kind.
-				return prevMarshal(enc, va, mo)
-			}
 			marshaler, _ := reflect.TypeAssert[encoding.TextMarshaler](va.Addr())
 			if err := export.Encoder(enc).AppendRaw('"', false, func(b []byte) ([]byte, error) {
 				b2, err := marshaler.MarshalText()
 				return append(b, b2...), err
 			}); err != nil {
 				err = wrapErrUnsupported(err, "MarshalText method")
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalText") // unlike unmarshal, always wrapped
-				}
+
 				if !isSemanticError(err) && !export.IsIOError(err) {
 					err = newMarshalErrorBefore(enc, t, err)
 				}
@@ -199,22 +189,13 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		}
 	}
 
-	if needAddr, ok := implements(t, textAppenderType); ok {
+	if _, ok := implements(t, textAppenderType); ok {
 		fncs.nonDefault = true
-		prevMarshal := fncs.marshal
 		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) (err error) {
-			if mo.Flags.Get(jsonflags.CallMethodsWithLegacySemantics) &&
-				((needAddr && va.forcedAddr) ||
-					(export.Encoder(enc).Tokens.Last.NeedObjectName()) && t.Kind() == reflect.String) {
-				// Do not call AppendText on unaddressable values and map keys of string kind.
-				return prevMarshal(enc, va, mo)
-			}
 			appender, _ := reflect.TypeAssert[encoding.TextAppender](va.Addr())
 			if err := export.Encoder(enc).AppendRaw('"', false, appender.AppendText); err != nil {
 				err = wrapErrUnsupported(err, "AppendText method")
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return internal.NewMarshalerError(va.Addr().Interface(), err, "AppendText") // unlike unmarshal, always wrapped
-				}
+
 				if !isSemanticError(err) && !export.IsIOError(err) {
 					err = newMarshalErrorBefore(enc, t, err)
 				}
@@ -224,29 +205,18 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		}
 	}
 
-	if needAddr, ok := implements(t, jsonMarshalerType); ok {
+	if _, ok := implements(t, jsonMarshalerType); ok {
 		fncs.nonDefault = true
-		prevMarshal := fncs.marshal
 		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
-			if mo.Flags.Get(jsonflags.CallMethodsWithLegacySemantics) &&
-				((needAddr && va.forcedAddr) || export.Encoder(enc).Tokens.Last.NeedObjectName()) {
-				// Do not call MarshalJSON on unaddressable values and map keys.
-				return prevMarshal(enc, va, mo)
-			}
 			marshaler, _ := reflect.TypeAssert[Marshaler](va.Addr())
 			val, err := marshaler.MarshalJSON()
 			if err != nil {
 				err = wrapErrUnsupported(err, "MarshalJSON method")
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalJSON") // unlike unmarshal, always wrapped
-				}
+
 				err = newMarshalErrorBefore(enc, t, err)
 				return collapseSemanticErrors(err)
 			}
 			if err := enc.WriteValue(val); err != nil {
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalJSON") // unlike unmarshal, always wrapped
-				}
 				if isSyntacticError(err) {
 					err = newMarshalErrorBefore(enc, t, err)
 				}
@@ -256,15 +226,10 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		}
 	}
 
-	if needAddr, ok := implements(t, jsonMarshalerToType); ok {
+	if _, ok := implements(t, jsonMarshalerToType); ok {
 		fncs.nonDefault = true
 		prevMarshal := fncs.marshal
 		fncs.marshal = func(enc *jsontext.Encoder, va addressableValue, mo *jsonopts.Struct) error {
-			if mo.Flags.Get(jsonflags.CallMethodsWithLegacySemantics) &&
-				((needAddr && va.forcedAddr) || export.Encoder(enc).Tokens.Last.NeedObjectName()) {
-				// Do not call MarshalJSONTo on unaddressable values and map keys.
-				return prevMarshal(enc, va, mo)
-			}
 			xe := export.Encoder(enc)
 			prevDepth, prevLength := xe.Tokens.DepthLength()
 			xe.Flags.Set(jsonflags.WithinArshalCall | 1)
@@ -282,9 +247,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 					}
 					err = errUnsupportedMutation
 				}
-				if mo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return internal.NewMarshalerError(va.Addr().Interface(), err, "MarshalJSONTo") // unlike unmarshal, always wrapped
-				}
+
 				if !export.IsIOError(err) {
 					err = newSemanticErrorWithPosition(enc, t, prevDepth, prevLength, err)
 				}
@@ -304,9 +267,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 				return err // must be a syntactic or I/O error
 			}
 			if val.Kind() == 'n' {
-				if !uo.Flags.Get(jsonflags.MergeWithLegacySemantics) {
-					va.SetZero()
-				}
+				va.SetZero()
 				return nil
 			}
 			if val.Kind() != '"' {
@@ -316,9 +277,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			unmarshaler, _ := reflect.TypeAssert[encoding.TextUnmarshaler](va.Addr())
 			if err := unmarshaler.UnmarshalText(s); err != nil {
 				err = wrapErrUnsupported(err, "UnmarshalText method")
-				if uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return err // unlike marshal, never wrapped
-				}
+
 				if !isSemanticError(err) && !isSyntacticError(err) && !export.IsIOError(err) {
 					err = newUnmarshalErrorAfter(dec, t, err)
 				}
@@ -330,13 +289,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 
 	if _, ok := implements(t, jsonUnmarshalerType); ok {
 		fncs.nonDefault = true
-		prevUnmarshal := fncs.unmarshal
 		fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
-			if uo.Flags.Get(jsonflags.CallMethodsWithLegacySemantics) &&
-				export.Decoder(dec).Tokens.Last.NeedObjectName() {
-				// Do not call UnmarshalJSON on map keys.
-				return prevUnmarshal(dec, va, uo)
-			}
 			val, err := dec.ReadValue()
 			if err != nil {
 				return err // must be a syntactic or I/O error
@@ -344,9 +297,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 			unmarshaler, _ := reflect.TypeAssert[Unmarshaler](va.Addr())
 			if err := unmarshaler.UnmarshalJSON(val); err != nil {
 				err = wrapErrUnsupported(err, "UnmarshalJSON method")
-				if uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					return err // unlike marshal, never wrapped
-				}
+
 				err = newUnmarshalErrorAfter(dec, t, err)
 				return collapseSemanticErrors(err)
 			}
@@ -358,11 +309,6 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 		fncs.nonDefault = true
 		prevUnmarshal := fncs.unmarshal
 		fncs.unmarshal = func(dec *jsontext.Decoder, va addressableValue, uo *jsonopts.Struct) error {
-			if uo.Flags.Get(jsonflags.CallMethodsWithLegacySemantics) &&
-				export.Decoder(dec).Tokens.Last.NeedObjectName() {
-				// Do not call UnmarshalJSONFrom on map keys.
-				return prevUnmarshal(dec, va, uo)
-			}
 			xd := export.Decoder(dec)
 			prevDepth, prevLength := xd.Tokens.DepthLength()
 			if prevDepth == 1 && xd.AtEOF() {
@@ -383,12 +329,7 @@ func makeMethodArshaler(fncs *arshaler, t reflect.Type) *arshaler {
 					}
 					err = errUnsupportedMutation
 				}
-				if uo.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-					if err2 := xd.SkipUntil(prevDepth, prevLength+1); err2 != nil {
-						return err2
-					}
-					return err // unlike marshal, never wrapped
-				}
+
 				if !isSyntacticError(err) && !export.IsIOError(err) {
 					err = newSemanticErrorWithPosition(dec, t, prevDepth, prevLength, err)
 				}

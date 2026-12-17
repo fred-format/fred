@@ -15,7 +15,6 @@ import (
 	"sync"
 
 	"github.com/fred-format/fred/fred-go/fredtext"
-	"github.com/fred-format/fred/fred-go/internal/jsonflags"
 	"github.com/fred-format/fred/fred-go/internal/jsonopts"
 	"github.com/fred-format/fred/fred-go/internal/jsonwire"
 )
@@ -51,15 +50,6 @@ func isSemanticError(err error) bool {
 func isSyntacticError(err error) bool {
 	_, ok := err.(*jsontext.SyntacticError)
 	return ok
-}
-
-// isFatalError reports whether this error must terminate arshaling.
-// All errors are considered fatal unless operating under
-// [jsonflags.ReportErrorsWithLegacySemantics] in which case only
-// syntactic errors and I/O errors are considered fatal.
-func isFatalError(err error, flags jsonflags.Flags) bool {
-	return !flags.Get(jsonflags.ReportErrorsWithLegacySemantics) ||
-		isSyntacticError(err) || export.IsIOError(err)
 }
 
 // SemanticError describes an error determining the meaning
@@ -104,17 +94,13 @@ type coder interface {
 // newInvalidFormatError constructs a SemanticError because
 // the current type t cannot handle the provided options format.
 // This function must be called before producing or consuming the next value.
-//
-// If [jsonflags.ReportErrorsWithLegacySemantics] is specified,
-// then this automatically skips the next value when unmarshaling
-// to ensure that the value is fully consumed.
 func newInvalidFormatError(c coder, t reflect.Type) error {
 	err := fmt.Errorf("invalid format flag %q", c.Options().(*jsonopts.Struct).Format)
 	switch c := c.(type) {
 	case *jsontext.Encoder:
 		err = newMarshalErrorBefore(c, t, err)
 	case *jsontext.Decoder:
-		err = newUnmarshalErrorBeforeWithSkipping(c, t, err)
+		err = newUnmarshalErrorBefore(c, t, err)
 	}
 	return err
 }
@@ -127,80 +113,24 @@ func newMarshalErrorBefore(e *jsontext.Encoder, t reflect.Type, err error) error
 		JSONPointer: jsontext.Pointer(export.Encoder(e).AppendStackPointer(nil, +1))}
 }
 
-// errLegacyIgnoredError is a placeholder used for errors past the first encountered
-// during decoding. When [jsonflags.ReportErrorsWithLegacySemantics] is specified,
-// decoding proceeds after recoverable errors, and the first error encountered is returned.
-// Rather than creating and discarding errors (including expensive JSONPointers) that
-// will be thrown away, we use this placeholder for everything after the first error.
-//
-// This error should never be user-visible.
-var errLegacyIgnoredError = errors.New("json: error ignored due to prior error (BUG)")
-
-// maybeNewUnmarshalError returns f() if this is the first error for this decode,
-// or errLegacyIgnoredError otherwise.
-func maybeNewUnmarshalError(d *jsontext.Decoder, f func() error) error {
-	xd := export.Decoder(d)
-	if !xd.Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		return f()
-	}
-	if !xd.HasPriorErr {
-		xd.HasPriorErr = true
-		return f()
-	}
-	return errLegacyIgnoredError
-}
-
 // newUnmarshalErrorBefore wraps err in a SemanticError assuming that d
 // is positioned right before the next token or value, which causes an error.
 // It does not record the next JSON kind as this error is used to indicate
 // the receiving Go value is invalid to unmarshal into (and not a JSON error).
-// However, if [jsonflags.ReportErrorsWithLegacySemantics] is specified,
-// then it does record the next JSON kind for historical reporting reasons.
 func newUnmarshalErrorBefore(d *jsontext.Decoder, t reflect.Type, err error) error {
-	return maybeNewUnmarshalError(d, func() error {
-		var k jsontext.Kind
-		if export.Decoder(d).Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-			k = d.PeekKind()
-		}
-		return &SemanticError{action: "unmarshal", GoType: t, Err: toUnexpectedEOF(err),
-			ByteOffset:  d.InputOffset() + int64(export.Decoder(d).CountNextDelimWhitespace()),
-			JSONPointer: jsontext.Pointer(export.Decoder(d).AppendStackPointer(nil, +1)),
-			JSONKind:    k}
-	})
-}
-
-// newUnmarshalErrorBeforeWithSkipping is like [newUnmarshalErrorBefore],
-// but automatically skips the next value if
-// [jsonflags.ReportErrorsWithLegacySemantics] is specified.
-func newUnmarshalErrorBeforeWithSkipping(d *jsontext.Decoder, t reflect.Type, err error) error {
-	err = newUnmarshalErrorBefore(d, t, err)
-	if export.Decoder(d).Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		if err2 := export.Decoder(d).SkipValue(); err2 != nil {
-			return err2
-		}
-	}
-	return err
+	return &SemanticError{action: "unmarshal", GoType: t, Err: toUnexpectedEOF(err),
+		ByteOffset:  d.InputOffset() + int64(export.Decoder(d).CountNextDelimWhitespace()),
+		JSONPointer: jsontext.Pointer(export.Decoder(d).AppendStackPointer(nil, +1))}
 }
 
 // newUnmarshalErrorAfter wraps err in a SemanticError assuming that d
 // is positioned right after the previous token or value, which caused an error.
 func newUnmarshalErrorAfter(d *jsontext.Decoder, t reflect.Type, err error) error {
-	return maybeNewUnmarshalError(d, func() error {
-		tokOrVal := export.Decoder(d).PreviousTokenOrValue()
-		byteOffset := d.InputOffset() - int64(len(tokOrVal))
-		if export.Decoder(d).Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-			// NOTE: In v1, the offset pointed to the end of the bad token or value.
-			if k := jsontext.Value(tokOrVal).Kind(); k == '[' || k == '{' {
-				byteOffset++ // add just the '[' or '{'
-			} else {
-				byteOffset += int64(len(tokOrVal))
-			}
-		}
-		return &SemanticError{action: "unmarshal", GoType: t, Err: toUnexpectedEOF(err),
-			ByteOffset:  byteOffset,
-			JSONPointer: jsontext.Pointer(export.Decoder(d).AppendStackPointer(nil, -1)),
-			JSONKind:    jsontext.Value(tokOrVal).Kind()}
-	})
+	tokOrVal := export.Decoder(d).PreviousTokenOrValue()
+	return &SemanticError{action: "unmarshal", GoType: t, Err: toUnexpectedEOF(err),
+		ByteOffset:  d.InputOffset() - int64(len(tokOrVal)),
+		JSONPointer: jsontext.Pointer(export.Decoder(d).AppendStackPointer(nil, -1)),
+		JSONKind:    jsontext.Value(tokOrVal).Kind()}
 }
 
 // newUnmarshalErrorAfterWithValue wraps err in a SemanticError assuming that d
@@ -210,19 +140,6 @@ func newUnmarshalErrorAfterWithValue(d *jsontext.Decoder, t reflect.Type, err er
 	err = newUnmarshalErrorAfter(d, t, err)
 	if serr, ok := err.(*SemanticError); ok && (serr.JSONKind == '"' || serr.JSONKind == '0') {
 		serr.JSONValue = jsontext.Value(export.Decoder(d).PreviousTokenOrValue()).Clone()
-	}
-	return err
-}
-
-// newUnmarshalErrorAfterWithSkipping is like [newUnmarshalErrorAfter],
-// but automatically skips the remainder of the current value if
-// [jsonflags.ReportErrorsWithLegacySemantics] is specified.
-func newUnmarshalErrorAfterWithSkipping(d *jsontext.Decoder, t reflect.Type, err error) error {
-	err = newUnmarshalErrorAfter(d, t, err)
-	if export.Decoder(d).Flags.Get(jsonflags.ReportErrorsWithLegacySemantics) {
-		if err2 := export.Decoder(d).SkipValueRemainder(); err2 != nil {
-			return err2
-		}
 	}
 	return err
 }
@@ -314,7 +231,7 @@ func newSemanticErrorWithPosition(c coder, t reflect.Type, prevDepth int, prevLe
 //	}
 //
 // This is used to annotate errors returned by user-provided
-// v1 MarshalJSON or UnmarshalJSON methods with precise position information
+// MarshalJSON or UnmarshalJSON methods with precise position information
 // if they themselves happened to return a SemanticError.
 // Since MarshalJSON and UnmarshalJSON are not operating on the root JSON value,
 // their positioning must be relative to the nested JSON value

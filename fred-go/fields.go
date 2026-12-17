@@ -369,17 +369,9 @@ func indirectType(t reflect.Type) reflect.Type {
 // or the MatchCaseInsensitiveNames call option is specified
 // (and the `case:strict` tag option is not specified).
 // Functionally, the `case:ignore` and `case:strict` tag options take precedence.
-//
-// The v1 definition of case-insensitivity operated under strings.EqualFold
-// and would strictly compare dashes and underscores,
-// while the v2 definition would ignore the presence of dashes and underscores.
-// Thus, if the MatchCaseSensitiveDelimiter call option is specified,
-// the match is further restricted to using strings.EqualFold.
 func (f *structField) matchFoldedName(name []byte, flags *jsonflags.Flags) bool {
 	if f.casing == caseIgnore || (flags.Get(jsonflags.MatchCaseInsensitiveNames) && f.casing != caseStrict) {
-		if !flags.Get(jsonflags.MatchCaseSensitiveDelimiter) || strings.EqualFold(string(name), f.name) {
-			return true
-		}
+		return true
 	}
 	return false
 }
