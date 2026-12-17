@@ -8346,13 +8346,7 @@ char *fred_write_number(const fred_val *val, char *buf) {
             if (buf) *buf = '\0';
             return buf;
         }
-        case FRED_TYPE_NUM | FRED_SUBTYPE_BIGINT: {
-            usize len = unsafe_fred_get_len(val);
-            memcpy(buf, val->uni.str, len);
-            buf[len] = '\0';
-            return buf + len;
-        }
-        default: return NULL;
+        default: return NULL; /* BIGINT could be longer than the buffer */
     }
 }
 

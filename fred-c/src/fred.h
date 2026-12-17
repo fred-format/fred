@@ -1742,7 +1742,6 @@ fred_api_inline char *fred_mut_val_write(const fred_mut_val *val,
     If `buf` is NULL, returns NULL.
     For integer values, the buffer must be at least 21 bytes.
     For floating-point values, the buffer must be at least 40 bytes.
-    For BIGINT values, the buffer needs `fred_get_len(val) + 1` bytes.
  @return On success, returns a pointer to the character after the last
     written character. On failure, returns NULL.
  @note
@@ -1750,7 +1749,9 @@ fred_api_inline char *fred_mut_val_write(const fred_mut_val *val,
         (when `FRED_DISABLE_FAST_FP_CONV` is not defined).
     - This function will fail and return NULL only in the following cases:
         1) `val` or `buf` is NULL;
-        2) `val` is not a number type.
+        2) `val` is not a number type;
+        3) `val` is a BIGINT: it has no maximum length, and
+           `fred_get_bigint()` returns its text.
  */
 fred_api char *fred_write_number(const fred_val *val, char *buf);
 

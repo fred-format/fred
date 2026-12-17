@@ -299,7 +299,9 @@ static void test_bigint(void) {
         const char *text = cases[i].text ? cases[i].text : cases[i].str;
         fred_doc *doc = read_ok(cases[i].str);
         fred_val *val = fred_doc_get_root(doc);
+        char buf[40];
         yy_assert(fred_is_bigint(val) && fred_is_num(val));
+        yy_assert(!fred_write_number(val, buf)); /* no maximum length */
         yy_assert(!fred_is_int(val) && !fred_is_real(val));
         yy_assert(!strcmp(fred_get_bigint(val), text));
         yy_assert(fred_get_len(val) == strlen(text));
@@ -581,6 +583,14 @@ static void test_write(void) {
                 "    \"c\": y z {},\n"
                 "    \"d\": .e\n"
                 "}\n");
+
+    /* comments in every place, in the parser of each layout */
+    check_write("{//\na//\n://\n1//\n,//\nb://\n[//\n1//\n2//\n]//\n"
+                "c:t//\n//\n(//\nm//\n=//\n1//\n)//\n3//\n}//", 0,
+                "{\"a\":1,\"b\":[1,2],\"c\":t(\"m\"=1)3}");
+    check_write("{\n  //\na//\n://\n1//\n,//\nb://\n[\n  //\n1//\n2//\n]"
+                "//\nc:2026-12-17//\n}//", 0,
+                "{\"a\":1,\"b\":[1,2],\"c\":2026-12-17}");
 
     /* tags at the root */
     check_write(".a", FRED_WRITE_PRETTY, ".a");
