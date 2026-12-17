@@ -51,6 +51,7 @@ cost for plain JSON in a fast parser (at most 2% on the benchmark corpus).
   `import fred`), a port of the standard `json` module with the same API.
 - `fred-js/`: FRED for JavaScript and TypeScript, a fork of json5 with the
   API of `JSON`.
+- `fred-java/`: FRED for Java, a data format module of Jackson 3.
 - `fred-rs/`: the fast parser, a fork of simd-json that adds one feature at a
   time and measures the cost of each (`fred-rs/bench/`).
 - `test-suite/`: the suites every implementation runs. `json/` holds the
@@ -65,6 +66,7 @@ How to run each project is in `AGENTS.md`.
 Apache-2.0 or MIT, at your option (`LICENSE-APACHE`, `LICENSE-MIT`). Code
 that comes from other projects keeps their notices: `fred-py/` derives from
 CPython's `json` (PSF-2.0), `fred-js/` from json5 (MIT, the license of the
+whole package), `fred-java/` from Jackson (Apache-2.0, the license of the
 whole package), `fred-rs/` from simd-json (Apache-2.0 or MIT), and
 `test-suite/json/` from JSONTestSuite (MIT) and simd-json.
 
