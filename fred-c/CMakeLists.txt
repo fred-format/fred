@@ -24,6 +24,8 @@ endif()
 # Build options for tests
 option(FRED_BUILD_TESTS "Build all tests" OFF)
 option(FRED_BUILD_FUZZER "Build fuzzer" OFF)
+set(FRED_YYJSON_DIR "" CACHE PATH
+    "Directory with the yyjson.c and yyjson.h of yyjson 0.13.0, builds the benchmark")
 option(FRED_ENABLE_COVERAGE "Enable code coverage for tests" OFF)
 option(FRED_ENABLE_VALGRIND "Enable valgrind memory checker for tests" OFF)
 option(FRED_ENABLE_FASTMATH "Enable fast-math for tests" OFF)
@@ -463,5 +465,19 @@ if (FRED_BUILD_FUZZER)
         target_link_options(fuzzer PRIVATE -fsanitize=fuzzer,address,undefined)
     else()
         message(WARNING "LibFuzzer requires LLVM Clang as compiler")
+    endif()
+endif()
+
+
+
+# ------------------------------------------------------------------------------
+# Benchmark against yyjson
+if (FRED_YYJSON_DIR)
+    add_executable(bench bench/bench.c "${FRED_YYJSON_DIR}/yyjson.c"
+        test/util/yy_test_utils.c)
+    target_include_directories(bench PRIVATE "${FRED_YYJSON_DIR}" test/util)
+    target_link_libraries(bench PRIVATE fred)
+    if (NOT WIN32)
+        target_link_libraries(bench PRIVATE m)
     endif()
 endif()
