@@ -38,6 +38,11 @@ Each implementation is its own project; run its commands from its folder.
   `FRED_CONFORM=$PWD/build/conform uv run --project ../fred-ref --with
   hypothesis pytest test/differential.py` compares it with `fred-ref` on
   generated documents.
+- `fred-go/`: `go vet ./...` and `go test ./...` (shared suites, unit tests
+  and the tests that came from Go; Go 1.27+). `uv run --project ../fred-ref
+  --with hypothesis pytest internal/fredtest/differential.py` compares it
+  with `fred-ref` on generated documents. `go test . -run '^$' -bench
+  Corpus` compares its speed with `encoding/json/v2`.
 - `fred-rs/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
   sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
   benchmark corpus into `fred-rs/data/` before `cargo bench`.
@@ -80,6 +85,12 @@ Each implementation is its own project; run its commands from its folder.
   is the diff after that. `src/fred.h` and `src/fred.c` are the whole library.
   `test/util/fred_roundtrip.h` holds the checks that the suites and the fuzzer
   (`fuzz/fuzzer.c`) share; `bench/bench.c` compares it with yyjson.
+- `fred-go/`: the everyday Go implementation (module
+  `github.com/fred-format/fred/fred-go`), a fork of `encoding/json/v2`
+  (package `fred`) and of `encoding/json/jsontext` (package `fredtext`) of
+  Go 1.27.5, imported unchanged in `caf6c1d` (ADR 0016). What is not JSON
+  is in the files `*_fred.go` and `internal/jsonwire/fred.go`.
+  `internal/fredtest/` holds the differential test.
 - `fred-<lang>/`: the pattern for every implementation (ADR 0012): based
   on the usual JSON library of the language, published as `fred-format`.
 - `spec/`: the language definition. `fred.md` is the specification,

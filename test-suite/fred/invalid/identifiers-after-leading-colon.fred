@@ -1,0 +1,2 @@
+// Regression (fred-go, 2026-12-17): accepted by a fast path for names.
+{:a: 1}
