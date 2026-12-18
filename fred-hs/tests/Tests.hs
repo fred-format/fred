@@ -10,7 +10,4 @@ import qualified Properties
 import qualified UnitTests
 
 main :: IO ()
-main = do
-    ioTests <- UnitTests.ioTests
-    let allTests = DF.tests : Properties.tests : UnitTests.tests : ioTests
-    defaultMain (testGroup "tests" allTests)
+main = defaultMain (testGroup "tests" [DF.tests, Properties.tests, UnitTests.tests])

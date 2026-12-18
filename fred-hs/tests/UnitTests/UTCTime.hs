@@ -5,7 +5,7 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, testCaseSteps, Assertion, assertEqual, assertFailure)
 import Data.Maybe (fromMaybe)
 import Data.Time (UTCTime, ZonedTime)
-import Data.Time.Format.Compat (parseTimeM, defaultTimeLocale)
+import Data.Time.Format (parseTimeM, defaultTimeLocale)
 
 import qualified Data.Text.Lazy as LT
 import qualified Data.Text.Lazy.Encoding as LT

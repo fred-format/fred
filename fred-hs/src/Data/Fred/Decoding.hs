@@ -23,10 +23,10 @@ import qualified Data.Fred.Types                    as A
 import qualified Data.ByteString                     as BS
 import qualified Data.ByteString.Lazy                as LBS
 import qualified Data.Text                           as T
+import qualified Data.Text.Encoding                  as TE
 
 import           Data.Fred.Decoding.ByteString
 import           Data.Fred.Decoding.ByteString.Lazy
-import           Data.Fred.Decoding.Text
 import           Data.Fred.Decoding.Conversion
 import           Data.Fred.Internal.Unescape        (unescapeText)
 
@@ -99,31 +99,13 @@ throwDecode bs = unResult (toResultValue (lbsToTokens bs)) (throwM . FredExcepti
 -- | Efficiently deserialize a JSON value from a strict 'T.Text'.
 -- If this fails due to incomplete or invalid input, 'Nothing' is
 -- returned.
---
--- @since 2.2.1.0
 decodeStrictText :: (A.FromFRED a) => T.Text -> Maybe a
-decodeStrictText bs = unResult (toResultValue (textToTokens bs)) (\_ -> Nothing) $ \v bs' -> case A.ifromFRED v of
-    A.ISuccess x
-        | textSpace bs' -> Just x
-        | otherwise     -> Nothing
-    A.IError _ _        -> Nothing
+decodeStrictText = decodeStrict . TE.encodeUtf8
 
 -- | Like 'decodeStrictText' but returns an error message when decoding fails.
---
--- @since 2.2.1.0
 eitherDecodeStrictText :: (A.FromFRED a) => T.Text -> Either String a
-eitherDecodeStrictText bs = unResult (toResultValue (textToTokens bs)) Left $ \v bs' -> case A.ifromFRED v of
-    A.ISuccess x
-        | textSpace bs' -> Right x
-        | otherwise     -> Left "Trailing garbage"
-    A.IError path msg   -> Left $ formatError path msg
+eitherDecodeStrictText = eitherDecodeStrict . TE.encodeUtf8
 
--- | Like 'decodeStrictText' but throws an 'FredException' when decoding fails.
---
--- @since 2.2.1.0
+-- | Like 'decodeStrictText' but throws a 'FredException' when decoding fails.
 throwDecodeStrictText :: forall a m. (A.FromFRED a, MonadThrow m) => T.Text -> m a
-throwDecodeStrictText bs = unResult (toResultValue (textToTokens bs)) (throwM . FredException) $ \v bs' -> case A.ifromFRED v of
-    A.ISuccess x
-        | textSpace bs' -> pure x
-        | otherwise     -> throwM $ FredException "Trailing garbage"
-    A.IError path msg   -> throwM $ FredException $ formatError path msg
+throwDecodeStrictText = throwDecodeStrict . TE.encodeUtf8

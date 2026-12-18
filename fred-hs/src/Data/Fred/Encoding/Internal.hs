@@ -67,8 +67,8 @@ import Data.ByteString.Builder (Builder, char7, toLazyByteString)
 import Data.ByteString.Short (ShortByteString)
 import qualified Data.Fred.Key as Key
 import Data.Time (Day, LocalTime, TimeOfDay, ZonedTime)
-import Data.Time.Calendar.Month.Compat (Month)
-import Data.Time.Calendar.Quarter.Compat (Quarter)
+import Data.Time.Calendar.Month (Month)
+import Data.Time.Calendar.Quarter (Quarter)
 import qualified Data.Fred.Encoding.Builder as EB
 import qualified Data.ByteString.Builder as B
 import qualified Data.ByteString.Lazy as BSL

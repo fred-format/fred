@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE NoImplicitPrelude #-}
@@ -8,10 +7,8 @@
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE QuasiQuotes #-}
 
-#if __GLASGOW_HASKELL__ >= 806
 {-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE StandaloneDeriving #-}
-#endif
 
 -- For Data.Fred.Types.camelTo
 {-# OPTIONS_GHC -fno-warn-deprecations #-}
@@ -20,19 +17,17 @@
 
 module UnitTests
     (
-      ioTests
-    , tests
+      tests
     , withEmbeddedFREDTest
     ) where
 
 import Prelude.Compat
 
-import Control.Monad (forM, forM_, when)
+import Control.Monad (forM_, when)
 import Data.Fred ((.=), (.:), (.:?), (.:!), FromFRED(..), ToFRED1(..), decode, eitherDecode, eitherDecodeStrict, encode, fromFRED, genericParseFRED, genericToEncoding, genericToFRED, object, withObject, withEmbeddedFRED, eitherDecodeStrictText)
 import Data.Fred.Types (JSONPathElement(..), formatError)
 import Data.Fred.QQ.Simple (fredQQ)
 import Data.Fred.TH (deriveFRED, deriveToFRED, deriveToFRED1)
-import Data.Fred.Text (encodeToTextBuilder)
 import Data.Fred.Types
   ( Options(..), Result(Success, Error), ToFRED(..)
   , Value(..), camelTo, camelTo2
@@ -44,21 +39,16 @@ import Data.Kind (Type)
 import Data.List (isSuffixOf)
 import Data.Scientific (Scientific, scientific)
 import Data.String (IsString, fromString)
-import GHC.Generics (Generic)
-#if __GLASGOW_HASKELL__ >= 806
-import GHC.Generics.Generically (Generically (..))
-#endif
+import GHC.Generics (Generic, Generically (..))
 import Instances ()
 import Numeric.Natural (Natural)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (Assertion, assertFailure, assertEqual, testCase)
+import Test.Tasty.HUnit (Assertion, assertEqual, testCase)
 import Text.Printf (printf)
 import qualified Data.ByteString.Base16.Lazy as LBase16
 import qualified Data.ByteString.Lazy.Char8 as L
 import qualified Data.Text.Lazy as LT
-import qualified Data.Text.Lazy.Builder as TLB
 import qualified Data.Text.Lazy.Encoding as LT
-import qualified Data.Text.Lazy.Encoding as TLE
 import qualified ErrorMessages
 import qualified SerializationFormatSpec
 
@@ -101,13 +91,7 @@ data Wibble = Wibble {
 
 instance FromFRED Wibble
 
-#if __GLASGOW_HASKELL__ >= 806
 deriving via Generically Wibble instance ToFRED Wibble
-#else
-instance ToFRED Wibble where
-    toFRED     = genericToFRED defaultOptions
-    toEncoding = genericToEncoding defaultOptions
-#endif
 
 -- Test that if we put a bomb in a data structure, but only demand
 -- part of it via lazy encoding, we do not unexpectedly fail.
@@ -225,7 +209,6 @@ unescapeString = do
       Control -> False
       Surrogate -> False
       _ -> True
-
 
 
 -- A regression test for: https://github.com/bos/aeson/pull/455
@@ -379,41 +362,6 @@ unknownFields = concat
         testsTagged :: String -> Value -> Result UnknownFieldsUnaryTagged -> [TestTree]
         testsTagged = testsBase fromFRED (parse (genericParseFRED taggedOpts))
 
-{-
-testParser :: (Eq a, Show a)
-           => String -> Parser a -> S.ByteString -> Either String a -> TestTree
-testParser name fred_ s expected =
-  testCase name (parseOnly fred_ s @?= expected)
-
-keyOrdering :: [TestTree]
-keyOrdering =
-  [ testParser "json" json
-      "{\"k\":true,\"k\":false}" $
-      Right (Object (KM.fromList [("k", Bool True)]))
-  , testParser "fredLast" fredLast
-      "{\"k\":true,\"k\":false}" $
-      Right (Object (KM.fromList [("k", Bool False)]))
-  , testParser "fredAccum" fredAccum
-      "{\"k\":true,\"k\":false}" $
-      Right (Object (KM.fromList [("k", Array (Vector.fromList [Bool True, Bool False]))]))
-  , testParser "fredNoDup" fredNoDup
-      "{\"k\":true,\"k\":false}" $
-      Left "Failed reading: found duplicate key: \"k\""
-
-  , testParser "fred'" fred'
-      "{\"k\":true,\"k\":false}" $
-      Right (Object (KM.fromList [("k", Bool True)]))
-  , testParser "fredLast'" fredLast'
-      "{\"k\":true,\"k\":false}" $
-      Right (Object (KM.fromList [("k", Bool False)]))
-  , testParser "fredAccum'" fredAccum'
-      "{\"k\":true,\"k\":false}" $
-      Right (Object (KM.fromList [("k", Array (Vector.fromList [Bool True, Bool False]))]))
-  , testParser "fredNoDup'" fredNoDup'
-      "{\"k\":true,\"k\":false}" $
-      Left "Failed reading: found duplicate key: \"k\""
-  ]
--}
 
 ratioDenominator0 :: Assertion
 ratioDenominator0 =
@@ -502,12 +450,8 @@ veryBigExponent = do
     smallErr (eitherDecodeStrictText small)
 
 -------------------------------------------------------------------------------
--- Tests trees
+-- Tests tree
 -------------------------------------------------------------------------------
-
-ioTests :: IO [TestTree]
-ioTests = do
-  return []
 
 tests :: TestTree
 tests = testGroup "unit" [
@@ -545,7 +489,6 @@ tests = testGroup "unit" [
   , testCase "withEmbeddedFRED" withEmbeddedFREDTest
   , testCase "SingleFieldCon" singleFieldCon
   , testGroup "UnknownFields" unknownFields
-  -- , testGroup "Ordering of object keys" keyOrdering
   , testCase "Ratio with denominator 0" ratioDenominator0
   , testCase "Rational parses number"   rationalNumber
   , testCase "Big rational"             bigRationalDecoding

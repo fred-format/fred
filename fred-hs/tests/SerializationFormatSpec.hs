@@ -1,4 +1,4 @@
-{-# LANGUAGE CPP #-}
+{-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE NoImplicitPrelude #-}
@@ -32,12 +32,12 @@ import Data.Tagged (Tagged(..))
 import Data.Text (Text)
 import Data.These (These (..))
 import Data.Time (Day, fromGregorian)
-import Data.Time.Calendar.Month.Compat (Month, fromYearMonth)
-import Data.Time.Calendar.Quarter.Compat (fromYearQuarter, QuarterOfYear (..))
-import Data.Time.Calendar.Compat (CalendarDiffDays (..), DayOfWeek (..))
-import Data.Time.LocalTime.Compat (CalendarDiffTime (..))
-import Data.Time.Clock.System.Compat (SystemTime (..))
-import Data.Tuple.Solo (Solo (..))
+import Data.Time.Calendar.Month (Month, pattern YearMonth)
+import Data.Time.Calendar.Quarter (pattern YearQuarter, QuarterOfYear (..))
+import Data.Time.Calendar (CalendarDiffDays (..), DayOfWeek (..))
+import Data.Time.LocalTime (CalendarDiffTime (..))
+import Data.Time.Clock.System (SystemTime (..))
+import Data.Tuple (Solo (..))
 import Data.Word (Word8)
 import GHC.Generics (Generic)
 import Instances ()
@@ -166,18 +166,18 @@ fredExamples =
   , example "Day; year < 0" "\"-0234-01-01\""           (fromGregorian (-234)  1  1)
   , example "Day; year < -1000" "\"-1234-01-01\""       (fromGregorian (-1234) 1  1)
 
-  , example "Month; year >= 10000" "\"10000-01\""      (fromYearMonth 10000   1)
-  , example "Month; year >= 1000" "\"1999-10\""        (fromYearMonth 1999    10)
-  , example "Month; year > 0 && < 1000" "\"0500-03\""  (fromYearMonth 500     3)
-  , example "Month; year == 0" "\"0000-02\""           (fromYearMonth 0       2)
-  , example "Month; year < 0" "\"-0234-01\""           (fromYearMonth (-234)  1)
-  , example "Month; year < -1000" "\"-1234-01\""       (fromYearMonth (-1234) 1)
+  , example "Month; year >= 10000" "\"10000-01\""      (YearMonth 10000   1)
+  , example "Month; year >= 1000" "\"1999-10\""        (YearMonth 1999    10)
+  , example "Month; year > 0 && < 1000" "\"0500-03\""  (YearMonth 500     3)
+  , example "Month; year == 0" "\"0000-02\""           (YearMonth 0       2)
+  , example "Month; year < 0" "\"-0234-01\""           (YearMonth (-234)  1)
+  , example "Month; year < -1000" "\"-1234-01\""       (YearMonth (-1234) 1)
 
-  , example "Quarter; year >= 1000" "\"1999-q1\""        (fromYearQuarter 1999    Q1)
-  , example "Quarter; year > 0 && < 1000" "\"0500-q4\""  (fromYearQuarter 500     Q4)
-  , example "Quarter; year == 0" "\"0000-q3\""           (fromYearQuarter 0       Q3)
-  , example "Quarter; year < 0" "\"-0234-q2\""           (fromYearQuarter (-234)  Q2)
-  , example "Quarter; year < -1000" "\"-1234-q1\""       (fromYearQuarter (-1234) Q1)
+  , example "Quarter; year >= 1000" "\"1999-q1\""        (YearQuarter 1999    Q1)
+  , example "Quarter; year > 0 && < 1000" "\"0500-q4\""  (YearQuarter 500     Q4)
+  , example "Quarter; year == 0" "\"0000-q3\""           (YearQuarter 0       Q3)
+  , example "Quarter; year < 0" "\"-0234-q2\""           (YearQuarter (-234)  Q2)
+  , example "Quarter; year < -1000" "\"-1234-q1\""       (YearQuarter (-1234) Q1)
 
   , example "QuarterOfYear" "\"q1\"" Q1
 
@@ -229,10 +229,6 @@ fredExamples =
   , example "Semigroup.First Int" "2" (pure 2 :: Semigroup.First Int)
   , example "Semigroup.Last Int" "2" (pure 2 :: Semigroup.Last Int)
   , example "Semigroup.WrappedMonoid Int" "2" (Semigroup.WrapMonoid 2 :: Semigroup.WrappedMonoid Int)
-#if !MIN_VERSION_base(4,16,0)
-  , example "Semigroup.Option Just" "2" (pure 2 :: Semigroup.Option Int)
-  , example "Semigroup.Option Nothing" "null" (Semigroup.Option (Nothing :: Maybe Bool))
-#endif
 
   -- time 1.9
   , example "SystemTime" "123.123456789" (MkSystemTime 123 123456789)

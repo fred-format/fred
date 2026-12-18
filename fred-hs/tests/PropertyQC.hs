@@ -10,7 +10,6 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.QuickCheck (Arbitrary, Property, testProperty, counterexample, property)
 import Test.QuickCheck (shrink)
 import Data.Char (isLower, isUpper, isDigit, isSpace)
-import Data.Foldable (foldl')
 import Data.Foldable.WithIndex (ifoldl')
 
 import qualified Data.Text as T

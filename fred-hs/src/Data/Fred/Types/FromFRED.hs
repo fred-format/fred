@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DefaultSignatures #-}
 {-# LANGUAGE DerivingVia #-}
@@ -113,14 +112,14 @@ import Data.Tagged (Tagged(..))
 import Data.Text (pack, unpack)
 import Data.These (These (..))
 import Data.Time (Day, DiffTime, LocalTime, NominalDiffTime, TimeOfDay, ZonedTime)
-import Data.Time.Calendar.Compat (CalendarDiffDays (..), DayOfWeek (..))
-import Data.Time.Calendar.Month.Compat (Month)
-import Data.Time.Calendar.Quarter.Compat (Quarter, QuarterOfYear (..))
-import Data.Time.LocalTime.Compat (CalendarDiffTime (..))
-import Data.Time.Clock.System.Compat (SystemTime (..))
-import Data.Time.Format.Compat (parseTimeM, defaultTimeLocale)
+import Data.Time.Calendar (CalendarDiffDays (..), DayOfWeek (..))
+import Data.Time.Calendar.Month (Month)
+import Data.Time.Calendar.Quarter (Quarter, QuarterOfYear (..))
+import Data.Time.LocalTime (CalendarDiffTime (..))
+import Data.Time.Clock.System (SystemTime (..))
+import Data.Time.Format (parseTimeM, defaultTimeLocale)
 import Data.Traversable as Tr (sequence)
-import Data.Tuple.Solo (Solo (..))
+import Data.Tuple (Solo (..))
 import Data.Type.Coercion (Coercion (..))
 import Data.Version (Version (..))
 import Foreign.Storable (Storable)
@@ -164,9 +163,6 @@ import qualified Data.Primitive.SmallArray as PM
 import qualified Data.Primitive.Types as PM
 import qualified Data.Primitive.PrimArray as PM
 
-#if __GLASGOW_HASKELL__ < 804
-import qualified Data.Type.Coercion
-#endif
 
 parseIndexedFRED :: (Value -> Parser a) -> Int -> Value -> Parser a
 parseIndexedFRED p idx value = p value <?> Index idx
@@ -2168,12 +2164,7 @@ instance FromFREDKey Key where
         Just Coercion -> FromFREDKeyCoerce
         Nothing       -> FromFREDKeyText Key.fromText
       where
-#if __GLASGOW_HASKELL__ < 804
-        -- for some reason GHC-8.0 and 8.2 cannot apply the sym without help
-        oldGHC = fmap Data.Type.Coercion.sym
-#else
         oldGHC = id
-#endif
 
 -- | @since 2.0.1.0
 instance FromFRED1 KM.KeyMap where
@@ -2381,10 +2372,6 @@ deriving via Bool instance FromFRED Semigroup.All
 -- | @since 2.2.3.0
 deriving via Bool instance FromFRED Semigroup.Any
 
-#if !MIN_VERSION_base(4,16,0)
-deriving via Maybe instance FromFRED1 Semigroup.Option
-deriving via Maybe a instance FromFRED a => FromFRED (Semigroup.Option a)
-#endif
 
 -------------------------------------------------------------------------------
 -- data-fix

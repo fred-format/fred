@@ -1,21 +1,13 @@
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE NoImplicitPrelude #-}
 
 module PropertyTH ( templateHaskellTests ) where
 
 import Prelude.Compat
 
-#if !MIN_VERSION_base(4,16,0)
-import Data.Semigroup (Option(..))
-#endif
 import Encoders
 import Instances ()
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.QuickCheck (testProperty)
-#if !MIN_VERSION_base(4,16,0)
-import Test.QuickCheck ( (===) )
-import Types
-#endif
 import PropUtils
 
 
@@ -79,13 +71,6 @@ templateHaskellTests =
           , testProperty "Tagged"  (toParseFRED thOneConstructorParseFREDTagged  thOneConstructorToFREDTagged)
           ]
         ]
-#if !MIN_VERSION_base(4,16,0)
-      , testGroup "OptionField" [
-          testProperty "like Maybe" $
-          \x -> thOptionFieldToFRED (OptionField (Option x)) === thMaybeFieldToFRED (MaybeField x)
-        , testProperty "roundTrip" (toParseFRED thOptionFieldParseFRED thOptionFieldToFRED)
-        ]
-#endif
       ]
     , testGroup "toEncoding" [
         testProperty "NullaryString" $
@@ -131,9 +116,5 @@ templateHaskellTests =
       , testProperty "OneConstructorTagged" $
         thOneConstructorToFREDTagged `sameAs` thOneConstructorToEncodingTagged
 
-#if !MIN_VERSION_base(4,16,0)
-      , testProperty "OptionField" $
-        thOptionFieldToFRED `sameAs` thOptionFieldToEncoding
-#endif
       ]
     ]

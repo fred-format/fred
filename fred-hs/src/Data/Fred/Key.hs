@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE DeriveDataTypeable #-}
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE GADTs #-}
@@ -96,17 +95,9 @@ instance Monoid Key where
     mappend = (<>)
 
 instance TH.Lift Key where
-#if MIN_VERSION_text(1,2,4)
     lift (Key k) = [| Key k |]
-#else
-    lift k = [| fromString k' |] where k' = toString k
-#endif
 
-#if MIN_VERSION_template_haskell(2,17,0)
     liftTyped = TH.unsafeCodeCoerce . TH.lift
-#elif MIN_VERSION_template_haskell(2,16,0)
-    liftTyped = TH.unsafeTExpCoerce . TH.lift
-#endif
 
 -- | @since 2.0.3.0
 instance QC.Arbitrary Key where

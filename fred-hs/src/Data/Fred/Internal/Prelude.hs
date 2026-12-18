@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 
 -- Prelude additions for @aeson@, reducing the amount of imports per module.
 module Data.Fred.Internal.Prelude (
@@ -27,6 +26,3 @@ import Data.Word as X (Word8, Word16, Word32, Word64)
 import GHC.Generics as X (Generic)
 import Numeric.Natural as X (Natural)
 
-#if !MIN_VERSION_base(4,17,0)
-import GHC.Generics.Generically as X (Generically (..), Generically1 (..))
-#endif

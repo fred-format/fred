@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE DefaultSignatures #-}
 {-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE EmptyCase #-}
@@ -88,13 +87,13 @@ import Data.Ratio (Ratio, denominator, numerator)
 import Data.Tagged (Tagged(..))
 import Data.These (These (..))
 import Data.Time (Day, DiffTime, LocalTime, NominalDiffTime, TimeOfDay, ZonedTime)
-import Data.Time.Calendar.Month.Compat (Month)
-import Data.Time.Calendar.Quarter.Compat (Quarter, QuarterOfYear (..))
-import Data.Time.Calendar.Compat (CalendarDiffDays (..), DayOfWeek (..))
-import Data.Time.LocalTime.Compat (CalendarDiffTime (..))
-import Data.Time.Clock.System.Compat (SystemTime (..))
-import Data.Time.Format.Compat (FormatTime, formatTime, defaultTimeLocale)
-import Data.Tuple.Solo (Solo (..), getSolo)
+import Data.Time.Calendar.Month (Month)
+import Data.Time.Calendar.Quarter (Quarter, QuarterOfYear (..))
+import Data.Time.Calendar (CalendarDiffDays (..), DayOfWeek (..))
+import Data.Time.LocalTime (CalendarDiffTime (..))
+import Data.Time.Clock.System (SystemTime (..))
+import Data.Time.Format (FormatTime, formatTime, defaultTimeLocale)
+import Data.Tuple (Solo (..))
 import Data.Version (Version, showVersion)
 import Foreign.Storable (Storable)
 import Foreign.C.Types (CTime (..))
@@ -980,7 +979,6 @@ nonAllNullarySumToFRED opts targs =
 --------------------------------------------------------------------------------
 
 
-
 --------------------------------------------------------------------------------
 
 class TaggedObject enc arity f where
@@ -1625,11 +1623,14 @@ instance (ToFRED a) => ToFRED (DNE.DNonEmpty a) where
 -------------------------------------------------------------------------------
 
 -- | @since 2.0.2.0
+getSolo :: Solo a -> a
+getSolo (MkSolo a) = a
+
 instance ToFRED1 Solo where
-    liftToFRED _ t _ (Solo a) = t a
+    liftToFRED _ t _ (MkSolo a) = t a
     liftToFREDList _ _ tl xs = tl (map getSolo xs)
 
-    liftToEncoding _ t _ (Solo a) = t a
+    liftToEncoding _ t _ (MkSolo a) = t a
     liftToEncodingList _ _ tl xs = tl (map getSolo xs)
 
 -- | @since 2.0.2.0
@@ -2134,10 +2135,6 @@ deriving via Bool instance ToFRED Semigroup.All
 -- | @since 2.2.3.0
 deriving via Bool instance ToFRED Semigroup.Any
 
-#if !MIN_VERSION_base(4,16,0)
-deriving via Maybe instance ToFRED1 Semigroup.Option
-deriving via Maybe a instance ToFRED a => ToFRED (Semigroup.Option a)
-#endif
 
 -------------------------------------------------------------------------------
 -- data-fix

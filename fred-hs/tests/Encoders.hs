@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE EmptyCase #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE NoImplicitPrelude #-}
@@ -274,25 +273,6 @@ gFooParseFREDRejectUnknownFieldsTagged = genericParseFRED optsRejectUnknownField
 -- Option fields
 --------------------------------------------------------------------------------
 
-#if !MIN_VERSION_base(4,16,0)
-thOptionFieldToFRED :: OptionField -> Value
-thOptionFieldToFRED = $(mkToFRED optsOptionField 'OptionField)
-
-thOptionFieldToEncoding :: OptionField -> Encoding
-thOptionFieldToEncoding = $(mkToEncoding optsOptionField 'OptionField)
-
-thOptionFieldParseFRED :: Value -> Parser OptionField
-thOptionFieldParseFRED = $(mkParseFRED optsOptionField 'OptionField)
-
-gOptionFieldToFRED :: OptionField -> Value
-gOptionFieldToFRED = genericToFRED optsOptionField
-
-gOptionFieldToEncoding :: OptionField -> Encoding
-gOptionFieldToEncoding = genericToEncoding optsOptionField
-
-gOptionFieldParseFRED :: Value -> Parser OptionField
-gOptionFieldParseFRED = genericParseFRED optsOptionField
-#endif
 
 thMaybeFieldToFRED :: MaybeField -> Value
 thMaybeFieldToFRED = $(mkToFRED optsOptionField 'MaybeField)

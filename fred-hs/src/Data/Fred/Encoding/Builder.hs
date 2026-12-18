@@ -1,3 +1,4 @@
+{-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE TupleSections #-}
 -- |
@@ -53,10 +54,10 @@ import Data.Scientific (base10Exponent, coefficient)
 import Data.Text.Encoding (encodeUtf8BuilderEscaped)
 import Data.Time (UTCTime(..))
 import Data.Time.Calendar (Day(..), toGregorian)
-import Data.Time.Calendar.Month.Compat (Month, toYearMonth)
-import Data.Time.Calendar.Quarter.Compat (Quarter, toYearQuarter, QuarterOfYear (..))
+import Data.Time.Calendar.Month (Month, pattern YearMonth)
+import Data.Time.Calendar.Quarter (Quarter, pattern YearQuarter, QuarterOfYear (..))
 import Data.Time.LocalTime (LocalTime (..), TimeZone (..), ZonedTime (..), TimeOfDay (..))
-import Data.Time.Clock.Compat (DiffTime, diffTimeToPicoseconds)
+import Data.Time.Clock (DiffTime, diffTimeToPicoseconds)
 import qualified Data.Text as T
 import qualified Data.Vector as V
 
@@ -195,14 +196,14 @@ day dd = encodeYear yr <>
 month :: Month -> Builder
 month mm = encodeYear yr <>
            BP.primBounded (ascii3 ('-',(mh,ml))) ()
-  where (yr,m) = toYearMonth mm
+  where YearMonth yr m = mm
         !(T mh ml) = twoDigits m
 {-# INLINE month #-}
 
 quarter :: Quarter -> Builder
 quarter qq = encodeYear yr <>
              BP.primBounded (ascii3 ('-',('q',qd))) ()
-  where (yr,q) = toYearQuarter qq
+  where YearQuarter yr q = qq
         qd = case q of
             Q1 -> '1'
             Q2 -> '2'
