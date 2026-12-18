@@ -4,13 +4,16 @@
 -- Copyright:   (c) 2011-2016 Bryan O'Sullivan
 --              (c) 2011 MailRank, Inc.
 -- License:     BSD3
--- Maintainer:  Bryan O'Sullivan <bos@serpentine.com>
 -- Stability:   experimental
 -- Portability: portable
 --
--- Types and functions for working efficiently with JSON data.
+-- Types and functions for working efficiently with FRED data.
 --
--- (A note on naming: in Greek mythology, Fred was the father of Jason.)
+-- FRED (Flexible REpresentation of Data) is a superset of JSON with comments,
+-- bare keys, tags, dates, bytes and raw strings. This library is a fork of
+-- @aeson@ and keeps its API: 'FromFRED' and 'ToFRED' are the classes
+-- @FromJSON@ and @ToJSON@ of @aeson@, and the other functions follow the same
+-- pattern. Both packages can be used in the same program.
 
 module Data.Fred
     (
@@ -36,8 +39,17 @@ module Data.Fred
     -- $encoding
 
     -- * Remarks on specific encodings
+    -- ** Tags and sum types
+    -- $tags
+
     -- ** Time
     -- $time
+
+    -- ** Bytes
+    -- $bytes
+
+    -- ** Numbers
+    -- $numbers
 
     -- * Main encoding and decoding functions
       decode
@@ -46,6 +58,10 @@ module Data.Fred
     , eitherDecode'
     , encode
     , encodeFile
+    , encodeWith
+    , EncodeOptions
+    , bareKeys
+    , defaultEncodeOptions
     -- ** Variants for strict bytestrings
     , decodeStrict
     , decodeFileStrict
@@ -65,8 +81,11 @@ module Data.Fred
     , throwDecodeStrictText
     , throwDecode'
     , throwDecodeStrict'
-    -- * Core JSON types
+    -- * Core FRED types
     , Value(..)
+    , NonFinite(..)
+    , Temporal(..)
+    , isTagName
     , Encoding
     , fromEncoding
     , Array
@@ -108,7 +127,7 @@ module Data.Fred
     , toFRED2
     , toEncoding2
     , omitField2
-    -- ** Generic JSON classes and options
+    -- ** Generic FRED classes and options
     , GFromFRED
     , FromArgs
     , GToFRED
@@ -152,6 +171,9 @@ module Data.Fred
     , withArray
     , withScientific
     , withBool
+    , withBytes
+    , withTag
+    , untag
     , withEmbeddedFRED
     -- * Constructors and accessors
     , Series
@@ -171,8 +193,10 @@ module Data.Fred
 import Control.Monad.Catch (MonadThrow (..))
 import Data.Fred.Types.FromFRED (parseIndexedFRED)
 import Data.Fred.Encoding (encodingToLazyByteString)
+import Data.Fred.Encoding.BareKeys (EncodeOptions, bareKeys, bareKeysBuilder, defaultEncodeOptions)
 import Data.Fred.Types
 import qualified Data.ByteString as B
+import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Lazy as L
 import Data.Fred.Decoding (decode, eitherDecode, throwDecode, decodeStrict, eitherDecodeStrict, throwDecodeStrict)
 import Data.Fred.Decoding (decodeStrictText, eitherDecodeStrictText, throwDecodeStrictText)
@@ -180,25 +204,32 @@ import Data.Fred.Decoding (decodeStrictText, eitherDecodeStrictText, throwDecode
 -- $setup
 -- >>> :set -XOverloadedStrings
 
--- | Efficiently serialize a JSON value as a lazy 'L.ByteString'.
+-- | Efficiently serialize a FRED value as a lazy 'L.ByteString'.
 --
 -- This is implemented in terms of the 'ToFRED' class's 'toEncoding' method.
 encode :: (ToFRED a) => a -> L.ByteString
 encode = encodingToLazyByteString . toEncoding
 
--- | Efficiently serialize a JSON value as a lazy 'L.ByteString' and write it to a file.
+-- | Like 'encode' with options for the form of the document.
+--
+-- >>> encodeWith defaultEncodeOptions { bareKeys = True } (object ["a" .= True, "b c" .= False])
+-- "{a:true,\"b c\":false}"
+--
+-- With 'bareKeys' the document is built in memory before it is returned.
+encodeWith :: (ToFRED a) => EncodeOptions -> a -> L.ByteString
+encodeWith opts
+    | bareKeys opts = BB.toLazyByteString . bareKeysBuilder . L.toStrict . encode
+    | otherwise     = encode
+
+-- | Efficiently serialize a FRED value as a lazy 'L.ByteString' and write it to a file.
 encodeFile :: (ToFRED a) => FilePath -> a -> IO ()
 encodeFile fp = L.writeFile fp . encode
 
--- | Efficiently deserialize a JSON value from a file.
+-- | Efficiently deserialize a FRED value from a file.
 -- If this fails due to incomplete or invalid input, 'Nothing' is
 -- returned.
 --
--- The input file's content must consist solely of a JSON document,
--- with no trailing data except for whitespace.
---
--- This function parses immediately, but defers conversion.  See
--- 'fred' for details.
+-- The file must hold a single FRED document, in UTF-8.
 --
 -- Throws an exception when the file cannot be accessed
 -- (e.g., it is missing or permissions are invalid).
@@ -207,27 +238,27 @@ encodeFile fp = L.writeFile fp . encode
 decodeFileStrict :: (FromFRED a) => FilePath -> IO (Maybe a)
 decodeFileStrict = fmap decodeStrict . B.readFile
 
--- | Efficiently deserialize a JSON value from a lazy 'L.ByteString'.
+-- | Efficiently deserialize a FRED value from a lazy 'L.ByteString'.
 -- If this fails due to incomplete or invalid input, 'Nothing' is
 -- returned.
 --
--- Since @2.2.0.0@ an alias for 'decode'.
+-- An alias for 'decode'.
 --
 decode' :: (FromFRED a) => L.ByteString -> Maybe a
 decode' = decode
 {-# INLINE decode' #-}
 
--- | Efficiently deserialize a JSON value from a strict 'B.ByteString'.
+-- | Efficiently deserialize a FRED value from a strict 'B.ByteString'.
 -- If this fails due to incomplete or invalid input, 'Nothing' is
 -- returned.
 --
--- Since @2.2.0.0@ an alias for 'decodeStrict'.
+-- An alias for 'decodeStrict'.
 --
 decodeStrict' :: (FromFRED a) => B.ByteString -> Maybe a
 decodeStrict' = decodeStrict
 {-# INLINE decodeStrict' #-}
 
--- | Efficiently deserialize a JSON value from a file.
+-- | Efficiently deserialize a FRED value from a file.
 -- If this fails due to incomplete or invalid input, 'Nothing' is
 -- returned.
 --
@@ -236,7 +267,7 @@ decodeStrict' = decodeStrict
 -- This function uses 'Data.ByteString.readFile' without handling
 -- any of its exceptions.
 --
--- Since @2.2.0.0@ an alias for 'decodeFileStrict'.
+-- An alias for 'decodeFileStrict'.
 decodeFileStrict' :: (FromFRED a) => FilePath -> IO (Maybe a)
 decodeFileStrict' = decodeFileStrict
 
@@ -253,14 +284,14 @@ eitherDecodeFileStrict =
 
 -- | Like 'decode'' but returns an error message when decoding fails.
 --
--- Since @2.2.0.0@ an alias for 'eitherDecode'.
+-- An alias for 'eitherDecode'.
 eitherDecode' :: (FromFRED a) => L.ByteString -> Either String a
 eitherDecode' = eitherDecode
 {-# INLINE eitherDecode' #-}
 
 -- | Like 'decodeStrict'' but returns an error message when decoding fails.
 --
--- Since @2.2.0.0@ an alias for 'eitherDecodeStrict'.
+-- An alias for 'eitherDecodeStrict'.
 eitherDecodeStrict' :: (FromFRED a) => B.ByteString -> Either String a
 eitherDecodeStrict' = eitherDecodeStrict
 {-# INLINE eitherDecodeStrict' #-}
@@ -272,26 +303,22 @@ eitherDecodeStrict' = eitherDecodeStrict
 -- This function uses 'Data.ByteString.readFile' without handling
 -- any of its exceptions.
 --
--- Since @2.2.0.0@ an alias for 'eitherDecodeFileStrict'.
+-- An alias for 'eitherDecodeFileStrict'.
 eitherDecodeFileStrict' :: (FromFRED a) => FilePath -> IO (Either String a)
 eitherDecodeFileStrict' = eitherDecodeFileStrict
 {-# INLINE eitherDecodeFileStrict' #-}
 
--- | Like 'decode'' but throws an 'FredException' when decoding fails.
+-- | Like 'decode'' but throws a 'FredException' when decoding fails.
 --
--- Since @2.2.0.0@ an alias for 'throwDecode'.
---
--- @since 2.1.2.0
+-- An alias for 'throwDecode'.
 --
 throwDecode' :: forall a m. (FromFRED a, MonadThrow m) => L.ByteString -> m a
 throwDecode' = throwDecode
 {-# INLINE throwDecode' #-}
 
--- | Like 'decodeStrict'' but throws an 'FredException' when decoding fails.
+-- | Like 'decodeStrict'' but throws a 'FredException' when decoding fails.
 --
--- Since @2.2.0.0@ an alias for 'throwDecodeStrict'.
---
--- @since 2.1.2.0
+-- An alias for 'throwDecodeStrict'.
 --
 throwDecodeStrict' :: forall a m. (FromFRED a, MonadThrow m) => B.ByteString -> m a
 throwDecodeStrict' = throwDecodeStrict
@@ -304,11 +331,11 @@ throwDecodeStrict' = throwDecodeStrict
 -- inflexible, to complex but flexible.
 --
 -- The most common way to use the library is to define a data type,
--- corresponding to some JSON data you want to work with, and then
+-- corresponding to some FRED data you want to work with, and then
 -- write either a 'FromFRED' instance, a 'ToFRED' instance, or both
 -- for that type.
 --
--- For example, given this JSON data:
+-- For example, given this FRED data:
 --
 -- > { "name": "Joe", "age": 12 }
 --
@@ -347,9 +374,9 @@ throwDecodeStrict' = throwDecodeStrict
 -- $manual
 --
 -- When necessary, we can write 'ToFRED' and 'FromFRED' instances by
--- hand.  This is valuable when the JSON-on-the-wire and Haskell data
+-- hand.  This is valuable when the FRED-on-the-wire and Haskell data
 -- are different or otherwise need some more carefully managed
--- translation.  Let's revisit our JSON data:
+-- translation.  Let's revisit our FRED data:
 --
 -- > { "name": "Joe", "age": 12 }
 --
@@ -370,7 +397,7 @@ throwDecodeStrict' = throwDecodeStrict
 -- >         <$> v .: "name"
 -- >         <*> v .: "age"
 --
--- We can now parse the JSON data like so:
+-- We can now parse the FRED data like so:
 --
 -- > >>> decode "{\"name\":\"Joe\",\"age\":12}" :: Maybe Person
 -- > Just (Person {name = "Joe", age = 12})
@@ -420,9 +447,9 @@ throwDecodeStrict' = throwDecodeStrict
 --
 -- Sometimes you want to work with JSON data directly, without first
 -- converting it to a custom data type. This can be useful if you want
--- to e.g. convert JSON data to YAML data, without knowing what the
--- contents of the original JSON data was. The 'Value' type, which is
--- an instance of 'FromFRED', is used to represent an arbitrary JSON
+-- to e.g. convert FRED data to YAML data, without knowing what the
+-- contents of the original FRED data was. The 'Value' type, which is
+-- an instance of 'FromFRED', is used to represent an arbitrary FRED
 -- AST (abstract syntax tree). Example usage:
 --
 -- > >>> decode "{\"foo\": 123}" :: Maybe Value
@@ -455,7 +482,7 @@ throwDecodeStrict' = throwDecodeStrict
 -- objects that don't follow a strict schema, but there are a couple
 -- of approaches available for these.
 --
--- The 'Object' type contains JSON objects:
+-- The 'Object' type contains FRED objects:
 --
 -- > λ> decode "{\"name\":\"Dave\",\"age\":2}" :: Maybe Object
 -- > Just (fromList [("name",String "Dave"),("age",Number 2)])
@@ -472,53 +499,35 @@ throwDecodeStrict' = throwDecodeStrict
 -- > Just "Dave: 4"
 --
 -- Considering that any type that implements 'FromFRED' can be used
--- here, this is quite a powerful way to parse JSON. See the
+-- here, this is quite a powerful way to parse FRED. See the
 -- documentation in 'FromFRED' for how to implement this class for
 -- your own data types.
 --
 -- The downside is that you have to write the parser yourself; the
--- upside is that you have complete control over the way the JSON is
+-- upside is that you have complete control over the way the FRED is
 -- parsed.
 
 -- $encoding_and_decoding
 --
--- Decoding is a two-step process.
---
--- * When decoding a value, the process is reversed: the bytes are
---   converted to a 'Value', then the 'FromFRED' class is used to
---   convert to the desired type.
+-- Decoding is a two-step process: the bytes are converted to a 'Value', then
+-- the 'FromFRED' class is used to convert to the desired type.
 --
 -- There are two ways to encode a value.
 --
--- * Convert to a 'Value' using 'toFRED', then possibly further
---   encode.  This was the only method available in aeson 0.9 and
---   earlier.
+-- * Convert to a 'Value' using 'toFRED', then encode that.
 --
 -- * Directly encode (to what will become a 'L.ByteString') using
---   'toEncoding'.  This is much more efficient (about 3x faster, and
---   less memory intensive besides), but is only available in aeson
---   0.10 and newer.
+--   'toEncoding', which is faster and takes less memory.
 --
 -- For convenience, the 'encode' and 'decode' functions combine both
 -- steps.
 
 -- $encoding
 --
--- In older versions of this library, encoding a Haskell value
--- involved converting to an intermediate 'Value', then encoding that.
---
 -- A \"direct\" encoder converts straight from a source Haskell value
--- to a 'BL.ByteString' without constructing an intermediate 'Value'.
--- This approach is faster than 'toFRED', and allocates less memory.
--- The 'toEncoding' method makes it possible to implement direct
--- encoding with low memory overhead.
---
--- To complicate matters, the default implementation of 'toEncoding'
--- uses 'toFRED'.  Why?  The 'toEncoding' method was added to this
--- library much more recently than 'toFRED'.  Using 'toFRED' ensures
--- that packages written against older versions of this library will
--- compile and produce correct output, but they will not see any
--- speedup from direct encoding.
+-- to a 'L.ByteString' without constructing an intermediate 'Value'.
+-- The default implementation of 'toEncoding' uses 'toFRED', so an instance
+-- must define 'toEncoding' to get that speed.
 --
 -- To write a minimal implementation of direct encoding, your type
 -- must implement GHC's 'Generic' class, and your code should look
@@ -532,7 +541,7 @@ throwDecodeStrict' = throwDecodeStrict
 -- perhaps you need to change the names of object keys, omit parts of
 -- a value.
 --
--- To encode to a JSON \"object\", use the 'pairs' function.
+-- To encode to a FRED \"object\", use the 'pairs' function.
 --
 -- @
 --     'toEncoding' (Person name age) =
@@ -540,44 +549,85 @@ throwDecodeStrict' = throwDecodeStrict
 -- @
 --
 -- Any container type that implements 'Foldable' can be encoded to a
--- JSON \"array\" using 'foldable'.
+-- FRED \"array\" using 'foldable'.
 --
 -- > > import Data.Sequence as Seq
 -- > > encode (Seq.fromList [1,2,3])
 -- > "[1,2,3]"
 
+-- $tags
+--
+-- A value of FRED can have a tag: a name, with optional metadata, before the
+-- value.
+--
+-- > Circle (unit = "cm") {radius: 1}
+--
+-- In a 'Value' it is a 'Tag', with the name, the metadata and the value. A name
+-- alone is written with a dot, as in @.Point@, and has the value 'Null'.
+--
+-- Any other type ignores the tags: @Meters 3@ decodes to the 'Int' 3. An
+-- instance that needs the tag reads it with 'withTag'. The functions 'withObject',
+-- 'withText' and so on ignore the tags as well; an instance that matches the
+-- constructors of 'Value' itself must call 'untag' first.
+--
+-- The instances derived for sum types write each constructor as a tag, and read
+-- it back:
+--
+-- > data Shape = Circle { radius :: Double } | Square Double | Point
+-- >     deriving Generic
+-- >
+-- > Circle {"radius":1.5}
+-- > Square 2.5
+-- > .Point
+--
+-- These documents are not JSON. For the encoding of @aeson@, set 'sumEncoding'
+-- to 'defaultTaggedObject'. A type where no constructor has fields is written as
+-- strings (see 'allNullaryToStringTag'), and is read from strings and from tags.
+--
+-- A 'Maybe' reads 'Null' as 'Nothing', even with a tag, unless the type inside
+-- it accepts the tagged null. So a nullary constructor with a wrong name, as in
+-- @.Piont@, is 'Nothing' for @Maybe Shape@ and an error for @Shape@.
+
 -- $time
 --
--- This module contains instances of 'ToFRED' and 'FromFRED' for types from
--- the <https://hackage.haskell.org/package/time time> library.
+-- FRED has literals for dates and times, and the types of the
+-- <https://hackage.haskell.org/package/time time> library use them:
 --
--- Those instances encode time as JSON strings in
--- <https://en.wikipedia.org/wiki/ISO_8601 ISO 8601> formats, with the
--- following general form for 'Data.Time.Clock.UTCTime' and
--- 'Data.Time.LocalTime.ZonedTime', while other time types use subsets of those
--- fields:
+-- > Day          2026-12-18
+-- > TimeOfDay    12:30:00
+-- > LocalTime    2026-12-18T12:30:00
+-- > ZonedTime    2026-12-18T12:30:00-03:00
+-- > UTCTime      2026-12-18T15:30:00Z
 --
--- > [+,-]YYYY-MM-DDThh:mm[:ss[.sss]]Z
+-- Each type is read from its own literal only, except that 'Data.Time.UTCTime'
+-- takes a date-time with any offset. A date-time without an offset is not a
+-- 'Data.Time.UTCTime', and no part of a value is dropped to make it fit. A
+-- fraction of a second has at most 12 digits, the precision of
+-- 'Data.Fixed.Pico'; a document with more is an error.
 --
--- where
+-- For documents in plain JSON, the types are also read from strings in the
+-- formats that @aeson@ accepts, such as @\"2026-12-18T15:30:00Z\"@. Values with
+-- no literal in FRED (a year before 0 or after 9999) are written as such
+-- strings. The other types of the library, such as
+-- 'Data.Time.Calendar.Month.Month' and 'Data.Time.DiffTime', are encoded as in
+-- @aeson@, and the keys of an object are always text.
+
+-- $bytes
 --
--- - @[+,-]@ is an optional sign, @+@ or @-@.
--- - @YYYY@ is the year, which must have at least 4 digits to prevent Y2K problems.
---   Years from @0000@ to @0999@ must thus be zero-padded.
--- - @MM@ is a two-digit month.
--- - @DD@ is a two-digit day.
--- - @T@ is a literal @\'T\'@ character separating the date and the time of
---   day. It may be a space instead.
--- - @hh@ is a two-digit hour.
--- - @mm@ is a two-digit minute.
--- - @ss@ is a two-digit second.
--- - @sss@ is a decimal fraction of a second; it may have any nonzero number of digits.
--- - @Z@ is a time zone; it may be preceded by an optional space.
+-- A strict, lazy or short 'B.ByteString' is written as the bytes of FRED,
+-- @#\"aGk=\"@, and is read from them only. A string is an error, since the
+-- encoding of its text is unknown.
+
+-- $numbers
 --
--- For more information, see <https://en.wikipedia.org/wiki/ISO_8601 ISO 8601>
--- <https://hackage.haskell.org/package/time time>,
--- and <https://hackage.haskell.org/package/text-iso8601 text-iso8601>
--- (where the relevant parsers are defined).
+-- @inf@, @-inf@ and @nan@ are numbers in FRED. The type @Scientific@ cannot hold
+-- them, so in a 'Value' they are 'NonFinite', and the other numbers are
+-- 'Number'. For 'Double' and 'Float' there is no difference. They are also read
+-- from the forms that @aeson@ writes: the strings @\"+inf\"@ and @\"-inf\"@, and
+-- @null@ for NaN.
+--
+-- As in @aeson@, a 'Number' does not keep the form of the number: @1.0@ and @1@
+-- are the same 'Value', and @-0.0@ is 0.
 
 -- $optionsFields
 -- The functions here are in fact record fields of the 'Options' type.

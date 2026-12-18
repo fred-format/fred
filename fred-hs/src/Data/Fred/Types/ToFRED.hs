@@ -18,7 +18,7 @@
 
 module Data.Fred.Types.ToFRED
     (
-    -- * Core JSON classes
+    -- * Core FRED classes
       ToFRED(..)
     -- * Liftings to unary and binary type constructors
     , ToFRED1(..)
@@ -29,7 +29,7 @@ module Data.Fred.Types.ToFRED
     , toFRED2
     , toEncoding2
     , omitField2
-    -- * Generic JSON classes
+    -- * Generic FRED classes
     , GToFRED'(..)
     , ToArgs(..)
     , genericToFRED
@@ -68,6 +68,8 @@ import Data.Fred.Types.Internal
 import qualified Data.Fred.Key as Key
 import qualified Data.Fred.KeyMap as KM
 import Data.Bits (unsafeShiftR)
+import Data.ByteString.Short (ShortByteString, fromShort)
+import Data.Fred.Types.Scalar (toNonFinite)
 import Data.Complex (Complex(..))
 import Data.DList (DList)
 import Data.Fixed (Fixed, HasResolution, Nano)
@@ -86,7 +88,7 @@ import Data.Ord (Down (..))
 import Data.Ratio (Ratio, denominator, numerator)
 import Data.Tagged (Tagged(..))
 import Data.These (These (..))
-import Data.Time (Day, DiffTime, LocalTime, NominalDiffTime, TimeOfDay, ZonedTime)
+import Data.Time (Day, DiffTime, LocalTime, NominalDiffTime, TimeOfDay, ZonedTime, utc, utcToZonedTime)
 import Data.Time.Calendar.Month (Month)
 import Data.Time.Calendar.Quarter (Quarter, QuarterOfYear (..))
 import Data.Time.Calendar (CalendarDiffDays (..), DayOfWeek (..))
@@ -100,6 +102,7 @@ import Foreign.C.Types (CTime (..))
 import GHC.Generics
 import qualified Data.Fred.Encoding as E
 import qualified Data.Fred.Encoding.Internal as E (InArray, comma, econcat, retagEncoding, key)
+import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as L
 import qualified Data.DList as DList
 import qualified Data.DList.DNonEmpty as DNE
@@ -143,17 +146,14 @@ toFREDPair :: (a -> Value) -> (b -> Value) -> (a, b) -> Value
 toFREDPair a b = liftToFRED2 (const False) a (listValue a) (const False) b (listValue b)
 
 realFloatToFRED :: RealFloat a => a -> Value
-realFloatToFRED d
-    | isNaN d      = Null
-    | isInfinite d = if d > 0 then "+inf" else "-inf"
-    | otherwise    = Number $ Scientific.fromFloatDigits d
+realFloatToFRED d = maybe (Number $ Scientific.fromFloatDigits d) NonFinite (toNonFinite d)
 
 -------------------------------------------------------------------------------
 -- Generics
 -------------------------------------------------------------------------------
 
 -- | Class of generic representation types that can be converted to
--- JSON.
+-- FRED.
 class GToFRED' enc arity f where
     -- | This method (applied to 'defaultOptions') is used as the
     -- default generic implementation of 'toFRED'
@@ -172,14 +172,14 @@ data ToArgs res arity a where
     NoToArgs :: ToArgs res Zero a
     To1Args  :: (a -> Bool) -> (a -> res) -> ([a] -> res) -> ToArgs res One a
 
--- | A configurable generic JSON creator. This function applied to
+-- | A configurable generic FRED creator. This function applied to
 -- 'defaultOptions' is used as the default for 'toFRED' when the type
 -- is an instance of 'Generic'.
 genericToFRED :: (Generic a, GToFRED' Value Zero (Rep a))
               => Options -> a -> Value
 genericToFRED opts = gToFRED opts NoToArgs . from
 
--- | A configurable generic JSON creator. This function applied to
+-- | A configurable generic FRED creator. This function applied to
 -- 'defaultOptions' is used as the default for 'liftToFRED' when the type
 -- is an instance of 'Generic1'.
 genericLiftToFRED :: (Generic1 f, GToFRED' Value One (Rep1 f))
@@ -187,14 +187,14 @@ genericLiftToFRED :: (Generic1 f, GToFRED' Value One (Rep1 f))
                   -> f a -> Value
 genericLiftToFRED opts o tj tjl = gToFRED opts (To1Args o tj tjl) . from1
 
--- | A configurable generic JSON encoder. This function applied to
+-- | A configurable generic FRED encoder. This function applied to
 -- 'defaultOptions' is used as the default for 'toEncoding' when the type
 -- is an instance of 'Generic'.
 genericToEncoding :: (Generic a, GToFRED' Encoding Zero (Rep a))
                   => Options -> a -> Encoding
 genericToEncoding opts = gToFRED opts NoToArgs . from
 
--- | A configurable generic JSON encoder. This function applied to
+-- | A configurable generic FRED encoder. This function applied to
 -- 'defaultOptions' is used as the default for 'liftToEncoding' when the type
 -- is an instance of 'Generic1'.
 genericLiftToEncoding :: (Generic1 f, GToFRED' Encoding One (Rep1 f))
@@ -206,7 +206,7 @@ genericLiftToEncoding opts o te tel = gToFRED opts (To1Args o te tel) . from1
 -- Class
 -------------------------------------------------------------------------------
 
--- | A type that can be converted to JSON.
+-- | A type that can be converted to FRED.
 --
 -- Instances in general /must/ specify 'toFRED' and /should/ (but don't need
 -- to) specify 'toEncoding'.
@@ -289,13 +289,13 @@ genericLiftToEncoding opts o te tel = gToFRED opts (To1Args o te tel) . from1
 -- instance, but there probably exists no good reason to not specify
 -- 'toEncoding' in new instances.)
 class ToFRED a where
-    -- | Convert a Haskell value to a JSON-friendly intermediate type.
+    -- | Convert a Haskell value to a FRED-friendly intermediate type.
     toFRED     :: a -> Value
 
     default toFRED :: (Generic a, GToFRED' Value Zero (Rep a)) => a -> Value
     toFRED = genericToFRED defaultOptions
 
-    -- | Encode a Haskell value as JSON.
+    -- | Encode a Haskell value as FRED.
     --
     -- The default implementation of this method creates an
     -- intermediate 'Value' using 'toFRED'.  This provides
@@ -324,12 +324,9 @@ class ToFRED a where
     -- | Defines when it is acceptable to omit a field of this type from a record.
     -- Used by @('.?=')@ operator, and Generics and TH deriving
     -- with @'omitNothingFields' = True@.
-    --
-    -- @since 2.2.0.0
     omitField :: a -> Bool
     omitField = const False
 
--- | @since 2.1.0.0
 instance (Generic a, GToFRED' Value Zero (Rep a), GToFRED' Encoding Zero (Rep a)) => ToFRED (Generically a) where
     toFRED     = coerce (genericToFRED     defaultOptions :: a -> Value)
     toEncoding = coerce (genericToEncoding defaultOptions :: a -> Encoding)
@@ -338,13 +335,12 @@ instance (Generic a, GToFRED' Value Zero (Rep a), GToFRED' Encoding Zero (Rep a)
 -- Object key-value pairs
 -------------------------------------------------------------------------------
 
--- | A key-value pair for encoding a JSON object.
+-- | A key-value pair for encoding a FRED object.
 class KeyValue e kv | kv -> e where
 
     (.=) :: ToFRED v => Key -> v -> kv
     infixr 8 .=
 
-    -- | @since 2.2.0.0
     explicitToField :: (v -> e) -> Key -> v -> kv
 
 instance KeyValue Encoding Series where
@@ -371,10 +367,7 @@ instance value ~ Value => KeyValue Value (KM.KeyMap value) where
     explicitToField f name value = KM.singleton name (f value)
     {-# INLINE explicitToField #-}
 
--- | An optional key-value pair for encoding to a JSON object
---
--- @since 2.2.0.0
---
+-- | An optional key-value pair for encoding to a FRED object
 class KeyValue e kv => KeyValueOmit e kv | kv -> e where
     (.?=) :: ToFRED v => Key -> v -> kv
     infixr 8 .?=
@@ -412,13 +405,13 @@ instance value ~ Value => KeyValueOmit Value (KM.KeyMap value) where
 --   >>> LBC8.putStrLn $ encode $ Map.fromList [(5 :: Int, 'a')]
 --   {"5":"a"}
 --
---   JSON documents only accept strings as object keys. For any type
+--   FRED documents only accept strings as object keys. For any type
 --   from @base@ that has a natural textual representation, it can be
 --   expected that its 'ToFREDKey' instance will choose that representation.
 --
 --   For data types that lack a natural textual representation, an alternative
---   is provided. The map-like container is represented as a JSON array
---   instead of a JSON object. Each value in the array is an array with
+--   is provided. The map-like container is represented as a FRED array
+--   instead of a FRED object. Each value in the array is an array with
 --   exactly two values. The first is the key and the second is the value.
 --
 --   For example, values of type '[Text]' cannot be encoded to a
@@ -547,8 +540,6 @@ toFREDKeyText :: (a -> Text) -> ToFREDKeyFunction a
 toFREDKeyText f = toFREDKeyKey (Key.fromText . f)
 
 -- |
---
--- @since 2.0.0.0
 toFREDKeyKey :: (a -> Key) -> ToFREDKeyFunction a
 toFREDKeyKey f = ToFREDKeyText f (E.key . f)
 
@@ -575,7 +566,7 @@ contramapToFREDKeyFunction h x = case x of
 
 -- 'toFREDKey' for 'Generic' types.
 -- Deriving is supported for enumeration types, i.e. the sums of nullary
--- constructors. The names of constructors will be used as keys for JSON
+-- constructors. The names of constructors will be used as keys for FRED
 -- objects.
 --
 -- See also 'genericFromFREDKey'.
@@ -665,11 +656,9 @@ class ToFRED1 f where
     liftToEncodingList :: (a -> Bool) -> (a -> Encoding) -> ([a] -> Encoding) -> [f a] -> Encoding
     liftToEncodingList o f g = listEncoding (liftToEncoding o f g)
 
-    -- | @since 2.2.0.0
     liftOmitField :: (a -> Bool) -> f a -> Bool
     liftOmitField _ _ = False
 
--- | @since 2.1.0.0
 instance (Generic1 f, GToFRED' Value One (Rep1 f), GToFRED' Encoding One (Rep1 f)) => ToFRED1 (Generically1 f) where
     liftToFRED :: forall a. (a -> Bool) -> (a -> Value) -> ([a] -> Value) -> Generically1 f a -> Value
     liftToFRED = coerce (genericLiftToFRED defaultOptions :: (a -> Bool) -> (a -> Value) -> ([a] -> Value) -> f a -> Value)
@@ -706,7 +695,6 @@ class ToFRED2 f where
     liftToEncodingList2 ::  (a -> Bool) -> (a -> Encoding) -> ([a] -> Encoding) -> (b -> Bool) -> (b -> Encoding) -> ([b] -> Encoding) -> [f a b] -> Encoding
     liftToEncodingList2 oa fa ga ob fb gb = listEncoding (liftToEncoding2 oa fa ga ob fb gb)
 
-    -- | @since 2.2.0.0
     liftOmitField2 :: (a -> Bool) -> (b -> Bool) -> f a b -> Bool
     liftOmitField2 _ _ _ = False
 
@@ -931,6 +919,7 @@ class SumToFRED enc arity f allNullary where
 instance ( GetConName f
          , IsString enc
          , TaggedObject                     enc arity f
+         , SumToFRED' TaggedValue           enc arity f
          , SumToFRED' ObjectWithSingleField enc arity f
          , SumToFRED' TwoElemArray          enc arity f
          , SumToFRED' UntaggedValue         enc arity f
@@ -943,6 +932,7 @@ instance ( GetConName f
     {-# INLINE sumToFRED #-}
 
 instance ( TaggedObject                     enc arity f
+ , SumToFRED' TaggedValue           enc arity f
          , SumToFRED' ObjectWithSingleField enc arity f
          , SumToFRED' TwoElemArray          enc arity f
          , SumToFRED' UntaggedValue         enc arity f
@@ -952,6 +942,7 @@ instance ( TaggedObject                     enc arity f
     {-# INLINE sumToFRED #-}
 
 nonAllNullarySumToFRED :: ( TaggedObject                     enc arity f
+ , SumToFRED' TaggedValue           enc arity f
                           , SumToFRED' ObjectWithSingleField enc arity f
                           , SumToFRED' TwoElemArray          enc arity f
                           , SumToFRED' UntaggedValue         enc arity f
@@ -959,6 +950,10 @@ nonAllNullarySumToFRED :: ( TaggedObject                     enc arity f
                             -> f a -> enc
 nonAllNullarySumToFRED opts targs =
     case sumEncoding opts of
+
+      TaggedValue           ->
+        (unTagged :: Tagged TaggedValue enc -> enc)
+          . sumToFRED' opts targs
 
       TaggedObject{..}      ->
         taggedObject opts targs (Key.fromString tagFieldName) (Key.fromString contentsFieldName)
@@ -1061,6 +1056,7 @@ instance GetConName a => GetConName (D1 d a) where
 
 -- Reflection of SumEncoding variants
 
+data TaggedValue
 data ObjectWithSingleField
 data TwoElemArray
 data UntaggedValue
@@ -1078,6 +1074,40 @@ instance ( SumToFRED' s enc arity a
     sumToFRED' opts targs (L1 x) = sumToFRED' opts targs x
     sumToFRED' opts targs (R1 x) = sumToFRED' opts targs x
     {-# INLINE sumToFRED' #-}
+
+--------------------------------------------------------------------------------
+
+instance ( TagContents enc arity a
+         , FromTag enc
+         , Constructor c
+         ) => SumToFRED' TaggedValue enc arity (C1 c a)
+  where
+    sumToFRED' opts targs x = Tagged $ fromTag
+        (T.pack $ constructorTagModifier opts $ conName (undefined :: t c a p))
+        (tagContents opts targs (unM1 x))
+    {-# INLINE sumToFRED' #-}
+
+-- | A tag without metadata, for both results of an encoder.
+class FromTag enc where
+    fromTag :: Text -> Maybe enc -> enc
+
+instance FromTag Value where
+    fromTag name = Tag name KM.empty . fromMaybe Null
+
+instance (a ~ Value) => FromTag (Encoding' a) where
+    fromTag name = maybe (E.nullaryTag name) (E.tag name)
+
+-- | The value of the tag of a constructor, if the constructor has fields.
+class TagContents enc arity f where
+    tagContents :: Options -> ToArgs enc arity a -> f a -> Maybe enc
+
+instance {-# OVERLAPPING #-} TagContents enc arity U1 where
+    tagContents _ _ _ = Nothing
+    {-# INLINE tagContents #-}
+
+instance ConsToFRED enc arity f => TagContents enc arity f where
+    tagContents opts targs = Just . consToFRED opts targs
+    {-# INLINE tagContents #-}
 
 --------------------------------------------------------------------------------
 
@@ -1363,7 +1393,6 @@ instance ToFRED Void where
     toFRED = absurd
     toEncoding = absurd
 
--- | @since 2.1.2.0
 instance ToFREDKey Void where
     toFREDKey = ToFREDKeyText absurd absurd
 
@@ -1424,8 +1453,6 @@ instance (ToFRED a, Integral a) => ToFRED (Ratio a) where
         "denominator" .= denominator r
 
 -- | A complex number @x+iy@ is encoded as an array @[x, y]@.
---
--- @since 2.3.1.0
 instance ToFRED a => ToFRED (Complex a) where
     toFRED (i :+ q) = Array $ V.create $ do
         mv <- VM.unsafeNew 2
@@ -1556,12 +1583,10 @@ instance ToFRED LT.Text where
 instance ToFREDKey LT.Text where
     toFREDKey = toFREDKeyText LT.toStrict
 
--- | @since 2.0.2.0
 instance ToFRED ST.ShortText where
     toFRED = String . ST.toText
     toEncoding = E.shortText
 
--- | @since 2.0.2.0
 instance ToFREDKey ST.ShortText where
     toFREDKey = ToFREDKeyText Key.fromShortText E.shortText
 
@@ -1608,12 +1633,10 @@ instance (ToFRED a) => ToFRED (DList.DList a) where
     toFRED = toFRED1
     toEncoding = toEncoding1
 
--- | @since 1.5.3.0
 instance ToFRED1 DNE.DNonEmpty where
     liftToFRED _ t _ = listValue t . DNE.toList
     liftToEncoding _ t _ = listEncoding t . DNE.toList
 
--- | @since 1.5.3.0
 instance (ToFRED a) => ToFRED (DNE.DNonEmpty a) where
     toFRED = toFRED1
     toEncoding = toEncoding1
@@ -1622,7 +1645,6 @@ instance (ToFRED a) => ToFRED (DNE.DNonEmpty a) where
 -- OneTuple
 -------------------------------------------------------------------------------
 
--- | @since 2.0.2.0
 getSolo :: Solo a -> a
 getSolo (MkSolo a) = a
 
@@ -1633,7 +1655,6 @@ instance ToFRED1 Solo where
     liftToEncoding _ t _ (MkSolo a) = t a
     liftToEncodingList _ _ tl xs = tl (map getSolo xs)
 
--- | @since 2.0.2.0
 instance (ToFRED a) => ToFRED (Solo a) where
     toFRED = toFRED1
     toFREDList = liftToFREDList omitField toFRED toFREDList
@@ -1641,7 +1662,6 @@ instance (ToFRED a) => ToFRED (Solo a) where
     toEncoding = toEncoding1
     toEncodingList = liftToEncodingList omitField toEncoding toEncodingList
 
--- | @since 2.0.2.0
 instance (ToFREDKey a) => ToFREDKey (Solo a) where
     toFREDKey = contramapToFREDKeyFunction getSolo toFREDKey
     toFREDKeyList = contramapToFREDKeyFunction (map getSolo) toFREDKeyList
@@ -1913,6 +1933,35 @@ instance ToFRED Value where
     toFRED a = a
     toEncoding = E.value
 
+-- | Written in base64: @#\"aGk=\"@.
+instance ToFRED BS.ByteString where
+    toFRED = Bytes
+    toEncoding = E.bytes
+
+instance ToFRED L.ByteString where
+    toFRED = toFRED . L.toStrict
+    toEncoding = toEncoding . L.toStrict
+
+instance ToFRED ShortByteString where
+    toFRED = toFRED . fromShort
+    toEncoding = toEncoding . fromShort
+
+instance ToFRED NonFinite where
+    toFRED = NonFinite
+    toEncoding = E.nonFinite
+
+instance ToFRED Temporal where
+    toFRED t = case t of
+        Date x           -> toFRED x
+        Time x           -> toFRED x
+        LocalDateTime x  -> toFRED x
+        OffsetDateTime x -> toFRED x
+    toEncoding t = case t of
+        Date x           -> toEncoding x
+        Time x           -> toEncoding x
+        LocalDateTime x  -> toEncoding x
+        OffsetDateTime x -> toEncoding x
+
 instance ToFRED DotNetTime where
     toFRED = toFRED . dotNetTime
 
@@ -1947,12 +1996,16 @@ instance (PM.Prim a,ToFRED a) => ToFRED (PM.PrimArray a) where
 -- time
 -------------------------------------------------------------------------------
 
+-- | Written as a literal of FRED, without quotes: @2026-12-18@. The same goes
+-- for the other types with a date or a time. A value that no literal denotes
+-- (a year before 0 or after 9999, an offset of a day or more) is a string, as
+-- in @aeson@.
 instance ToFRED Day where
-    toFRED     = stringEncoding . E.day
+    toFRED t   = temporalOr (E.dayText t) (Date t)
     toEncoding = E.day
 
 instance ToFREDKey Day where
-    toFREDKey = toFREDKeyTextEnc E.day
+    toFREDKey = toFREDKeyTextEnc E.dayText
 
 instance ToFRED Month where
     toFRED     = stringEncoding . E.month
@@ -1969,37 +2022,43 @@ instance ToFREDKey Quarter where
     toFREDKey = toFREDKeyTextEnc E.quarter
 
 instance ToFRED TimeOfDay where
-    toFRED     = stringEncoding . E.timeOfDay
+    toFRED t   = temporalOr (E.timeOfDayText t) (Time t)
     toEncoding = E.timeOfDay
 
 instance ToFREDKey TimeOfDay where
-    toFREDKey = toFREDKeyTextEnc E.timeOfDay
+    toFREDKey = toFREDKeyTextEnc E.timeOfDayText
 
 
 instance ToFRED LocalTime where
-    toFRED     = stringEncoding . E.localTime
+    toFRED t   = temporalOr (E.localTimeText t) (LocalDateTime t)
     toEncoding = E.localTime
 
 instance ToFREDKey LocalTime where
-    toFREDKey = toFREDKeyTextEnc E.localTime
+    toFREDKey = toFREDKeyTextEnc E.localTimeText
 
 
 instance ToFRED ZonedTime where
-    toFRED     = stringEncoding . E.zonedTime
+    toFRED t   = temporalOr (E.zonedTimeText t) (OffsetDateTime t)
     toEncoding = E.zonedTime
 
 instance ToFREDKey ZonedTime where
-    toFREDKey = toFREDKeyTextEnc E.zonedTime
+    toFREDKey = toFREDKeyTextEnc E.zonedTimeText
 
 
 instance ToFRED UTCTime where
-    toFRED     = stringEncoding . E.utcTime
+    toFRED t   = temporalOr (E.utcTimeText t) (OffsetDateTime (utcToZonedTime utc t))
     toEncoding = E.utcTime
 
 instance ToFREDKey UTCTime where
-    toFREDKey = toFREDKeyTextEnc E.utcTime
+    toFREDKey = toFREDKeyTextEnc E.utcTimeText
 
--- | Encode something t a JSON string.
+-- | The value of a date or time, or its text if FRED has no literal for it.
+temporalOr :: Encoding' Text -> Temporal -> Value
+temporalOr text t
+    | EB.hasLiteral t = Temporal t
+    | otherwise       = stringEncoding text
+
+-- | Encode something to a FRED string.
 stringEncoding :: Encoding' Text -> Value
 stringEncoding = String
     . T.dropAround (== '"')
@@ -2085,10 +2144,8 @@ instance ToFREDKey QuarterOfYear where
 -- base Down
 -------------------------------------------------------------------------------
 
--- | @since 2.2.0.0
 deriving via Identity instance ToFRED1 Down
 
--- | @since 2.2.0.0
 deriving via (a :: Type) instance ToFRED a => ToFRED (Down a)
 
 -------------------------------------------------------------------------------
@@ -2119,20 +2176,14 @@ deriving via (a :: Type) instance ToFRED a => ToFRED (Semigroup.Last a)
 deriving via Identity instance ToFRED1 Semigroup.WrappedMonoid
 deriving via (a :: Type) instance ToFRED a => ToFRED (Semigroup.WrappedMonoid a)
 
--- | @since 2.2.3.0
 deriving via Identity instance ToFRED1 Semigroup.Sum
--- | @since 2.2.3.0
 deriving via (a :: Type) instance ToFRED a => ToFRED (Semigroup.Sum a)
 
--- | @since 2.2.3.0
 deriving via Identity instance ToFRED1 Semigroup.Product
--- | @since 2.2.3.0
 deriving via (a :: Type) instance ToFRED a => ToFRED (Semigroup.Product a)
 
--- | @since 2.2.3.0
 deriving via Bool instance ToFRED Semigroup.All
 
--- | @since 2.2.3.0
 deriving via Bool instance ToFRED Semigroup.Any
 
 
@@ -2140,18 +2191,15 @@ deriving via Bool instance ToFRED Semigroup.Any
 -- data-fix
 -------------------------------------------------------------------------------
 
--- | @since 1.5.3.0
 instance ToFRED1 f => ToFRED (F.Fix f) where
     toFRED     = go where go (F.Fix f) = liftToFRED omitField go toFREDList f
     toEncoding = go where go (F.Fix f) = liftToEncoding omitField go toEncodingList f
     omitField  = go where go (F.Fix f) = liftOmitField go f
 
--- | @since 1.5.3.0
 instance (ToFRED1 f, Functor f) => ToFRED (F.Mu f) where
     toFRED     = F.foldMu (liftToFRED (const False) id (listValue id))
     toEncoding = F.foldMu (liftToEncoding (const False) id (listEncoding id))
 
--- | @since 1.5.3.0
 instance (ToFRED1 f, Functor f) => ToFRED (F.Nu f) where
     toFRED     = F.foldNu (liftToFRED (const False) id (listValue id))
     toEncoding = F.foldNu (liftToEncoding (const False) id (listEncoding id))
@@ -2160,12 +2208,10 @@ instance (ToFRED1 f, Functor f) => ToFRED (F.Nu f) where
 -- network-uri
 -------------------------------------------------------------------------------
 
--- | @since 2.2.0.0
 instance ToFRED URI.URI where
     toFRED uri = toFRED (URI.uriToString id uri "")
     toEncoding = encodeURI
 
--- | @since 2.2.0.0
 instance ToFREDKey URI.URI where
     toFREDKey = toFREDKeyTextEnc encodeURI
 
@@ -2176,58 +2222,47 @@ encodeURI uri = E.string (URI.uriToString id uri "")
 -- strict
 -------------------------------------------------------------------------------
 
--- | @since 1.5.3.0
 instance (ToFRED a, ToFRED b) => ToFRED (S.These a b) where
     toFRED = toFRED . S.toLazy
     toEncoding = toEncoding . S.toLazy
 
--- | @since 1.5.3.0
 instance ToFRED2 S.These where
     liftToFRED2 oa toa toas ob tob tobs = liftToFRED2 oa toa toas ob tob tobs . S.toLazy
     liftToEncoding2 oa toa toas ob tob tobs = liftToEncoding2 oa toa toas ob tob tobs . S.toLazy
 
--- | @since 1.5.3.0
 instance ToFRED a => ToFRED1 (S.These a) where
     liftToFRED oa toa tos = liftToFRED oa toa tos . S.toLazy
     liftToEncoding oa toa tos = liftToEncoding oa toa tos . S.toLazy
 
--- | @since 1.5.3.0
 instance (ToFRED a, ToFRED b) => ToFRED (S.Pair a b) where
     toFRED = toFRED . S.toLazy
     toEncoding = toEncoding . S.toLazy
 
--- | @since 1.5.3.0
 instance ToFRED2 S.Pair where
     liftToFRED2 oa toa toas ob tob tobs = liftToFRED2 oa toa toas ob tob tobs . S.toLazy
     liftToEncoding2 oa toa toas ob tob tobs = liftToEncoding2 oa toa toas ob tob tobs . S.toLazy
 
--- | @since 1.5.3.0
 instance ToFRED a => ToFRED1 (S.Pair a) where
     liftToFRED oa toa tos = liftToFRED oa toa tos . S.toLazy
     liftToEncoding oa toa tos = liftToEncoding oa toa tos . S.toLazy
 
--- | @since 1.5.3.0
 instance (ToFRED a, ToFRED b) => ToFRED (S.Either a b) where
     toFRED = toFRED . S.toLazy
     toEncoding = toEncoding . S.toLazy
 
--- | @since 1.5.3.0
 instance ToFRED2 S.Either where
     liftToFRED2 oa toa toas ob tob tobs = liftToFRED2 oa toa toas ob tob tobs . S.toLazy
     liftToEncoding2 oa toa toas ob tob tobs = liftToEncoding2 oa toa toas ob tob tobs . S.toLazy
 
--- | @since 1.5.3.0
 instance ToFRED a => ToFRED1 (S.Either a) where
     liftToFRED oa toa tos = liftToFRED oa toa tos . S.toLazy
     liftToEncoding oa toa tos = liftToEncoding oa toa tos . S.toLazy
 
--- | @since 1.5.3.0
 instance ToFRED a => ToFRED (S.Maybe a) where
     toFRED = toFRED . S.toLazy
     toEncoding = toEncoding . S.toLazy
     omitField = omitField . S.toLazy
 
--- | @since 1.5.3.0
 instance ToFRED1 S.Maybe where
     liftToFRED oa toa tos = liftToFRED oa toa tos . S.toLazy
     liftToEncoding oa toa tos = liftToEncoding oa toa tos . S.toLazy
@@ -2270,7 +2305,6 @@ instance ToFREDKey b => ToFREDKey (Tagged a b) where
 -- these
 -------------------------------------------------------------------------------
 
--- | @since 1.5.1.0
 instance (ToFRED a, ToFRED b) => ToFRED (These a b) where
     toFRED (This a)    = object [ "This" .= a ]
     toFRED (That b)    = object [ "That" .= b ]
@@ -2280,7 +2314,6 @@ instance (ToFRED a, ToFRED b) => ToFRED (These a b) where
     toEncoding (That b)    = E.pairs $ "That" .= b
     toEncoding (These a b) = E.pairs $ "This" .= a <> "That" .= b
 
--- | @since 1.5.1.0
 instance ToFRED2 These where
     liftToFRED2 _  toa _ _ _tob _ (This a)    = object [ "This" .= toa a ]
     liftToFRED2 _ _toa _ _  tob _ (That b)    = object [ "That" .= tob b ]
@@ -2290,7 +2323,6 @@ instance ToFRED2 These where
     liftToEncoding2 _ _toa _ _  tob _ (That b)    = E.pairs $ E.pair "That" (tob b)
     liftToEncoding2 _  toa _ _  tob _ (These a b) = E.pairs $ E.pair "This" (toa a) <> E.pair "That" (tob b)
 
--- | @since 1.5.1.0
 instance ToFRED a => ToFRED1 (These a) where
     liftToFRED _ _tob _ (This a)    = object [ "This" .= a ]
     liftToFRED _  tob _ (That b)    = object [ "That" .= tob b ]
@@ -2300,7 +2332,6 @@ instance ToFRED a => ToFRED1 (These a) where
     liftToEncoding _  tob _ (That b)    = E.pairs $ E.pair "That" (tob b)
     liftToEncoding _  tob _ (These a b) = E.pairs $ "This" .= a <> E.pair "That" (tob b)
 
--- | @since 1.5.1.0
 instance (ToFRED1 f, ToFRED1 g) => ToFRED1 (These1 f g) where
     liftToFRED o tx tl (This1 a)    = object [ "This" .= liftToFRED o tx tl a ]
     liftToFRED o tx tl (That1 b)    = object [ "That" .= liftToFRED o tx tl b ]
@@ -2312,7 +2343,6 @@ instance (ToFRED1 f, ToFRED1 g) => ToFRED1 (These1 f g) where
         pair "This" (liftToEncoding o tx tl a) `mappend`
         pair "That" (liftToEncoding o tx tl b)
 
--- | @since 1.5.1.0
 instance (ToFRED1 f, ToFRED1 g, ToFRED a) => ToFRED (These1 f g a) where
     toFRED     = toFRED1
     toEncoding = toEncoding1
@@ -2810,7 +2840,7 @@ instance FromPairs Value (DList Pair) where
   fromPairs = object . toList
   {-# INLINE fromPairs #-}
 
--- | Like 'KeyValue' but the value is already converted to JSON
+-- | Like 'KeyValue' but the value is already converted to FRED
 -- ('Value' or 'Encoding'), and the result actually represents lists of pairs
 -- so it can be readily concatenated.
 class Monoid kv => KeyValuePair v kv where

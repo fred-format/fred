@@ -11,15 +11,14 @@
 -- Copyright:   (c) 2011-2016 Bryan O'Sullivan
 --              (c) 2011 MailRank, Inc.
 -- License:     BSD3
--- Maintainer:  Bryan O'Sullivan <bos@serpentine.com>
 -- Stability:   experimental
 -- Portability: portable
 --
--- Types for working with JSON data.
+-- Types for working with FRED data.
 
 module Data.Fred.Types.Class
     (
-    -- * Core JSON classes
+    -- * Core FRED classes
       FromFRED(..)
     , ToFRED(..)
     -- * Liftings to unary and binary type constructors
@@ -37,7 +36,7 @@ module Data.Fred.Types.Class
     , toFRED2
     , toEncoding2
     , omitField2
-    -- * Generic JSON classes
+    -- * Generic FRED classes
     , GFromFRED(..)
     , FromArgs(..)
     , GToFRED
@@ -83,6 +82,9 @@ module Data.Fred.Types.Class
     , withArray
     , withScientific
     , withBool
+    , withBytes
+    , withTag
+    , untag
     , withEmbeddedFRED
 
     -- * Functions

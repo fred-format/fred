@@ -116,9 +116,9 @@ fredExamples =
         [ "{\"ab\":1,\"cd\":3}", "{\"cd\":3,\"ab\":1}" ]
         (M.fromList [(map pure "ab",1),(map pure "cd",3)] :: M.Map [I Char] Int)
 
-  , example "nan :: Double" "null"  (Approx $ 0/0 :: Approx Double)
-  , example "+inf :: Double" "\"+inf\"" (Approx $ 1/0 :: Approx Double)
-  , example "-inf :: Double" "\"-inf\"" (Approx $ -1/0 :: Approx Double)
+  , example "nan :: Double" "nan"  (Approx $ 0/0 :: Approx Double)
+  , example "+inf :: Double" "inf" (Approx $ 1/0 :: Approx Double)
+  , example "-inf :: Double" "-inf" (Approx $ -1/0 :: Approx Double)
 
   , example "Ordering LT" "\"LT\"" LT
   , example "Ordering EQ" "\"EQ\"" EQ
@@ -160,9 +160,9 @@ fredExamples =
   , example "Maybe [Identity Char]" "\"xy\""  (pure [pure 'x', pure 'y'] :: Maybe [Identity Char])
 
   , example "Day; year >= 10000" "\"10000-01-01\""      (fromGregorian 10000   1  1)
-  , example "Day; year >= 1000" "\"1999-10-12\""        (fromGregorian 1999    10 12)
-  , example "Day; year > 0 && < 1000" "\"0500-03-04\""  (fromGregorian 500     3  4)
-  , example "Day; year == 0" "\"0000-02-20\""           (fromGregorian 0       2  20)
+  , example "Day; year >= 1000" "1999-10-12"        (fromGregorian 1999    10 12)
+  , example "Day; year > 0 && < 1000" "0500-03-04"  (fromGregorian 500     3  4)
+  , example "Day; year == 0" "0000-02-20"           (fromGregorian 0       2  20)
   , example "Day; year < 0" "\"-0234-01-01\""           (fromGregorian (-234)  1  1)
   , example "Day; year < -1000" "\"-1234-01-01\""       (fromGregorian (-1234) 1  1)
 
@@ -294,6 +294,11 @@ fredDecodingExamples = [
   , MaybeExample "Word8 -1"   "-1"   (Nothing :: Maybe Word8)
   , MaybeExample "Word8 300"  "300"  (Nothing :: Maybe Word8)
   -- Negative zero year, encoding never produces such:
+  -- The strings that aeson writes are still read.
+  , MaybeExample "nan from null"   "null"       (Just (Approx (0/0) :: Approx Double))
+  , MaybeExample "+inf from text"  "\"+inf\""   (Just (1/0) :: Maybe Double)
+  , MaybeExample "-inf from text"  "\"-inf\""   (Just (-1/0) :: Maybe Double)
+  , MaybeExample "Day from text" "\"1999-10-12\"" (Just (fromGregorian 1999 10 12))
   , MaybeExample "Day -0000-02-03" "\"-0000-02-03\"" (Just (fromGregorian 0 2 3))
   , MaybeExample "Day; year too short" "\"10-10-10\"" (Nothing :: Maybe Day)
   , MaybeExample "Month; year too short" "\"10-10\"" (Nothing :: Maybe Month)

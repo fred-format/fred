@@ -34,7 +34,7 @@ import           Data.Fred.Internal.Unescape        (unescapeText)
 -- Decoding: strict bytestring
 -------------------------------------------------------------------------------
 
--- | Efficiently deserialize a JSON value from a strict 'B.ByteString'.
+-- | Efficiently deserialize a FRED value from a strict 'B.ByteString'.
 -- If this fails due to incomplete or invalid input, 'Nothing' is
 -- returned.
 decodeStrict :: (A.FromFRED a) => BS.ByteString -> Maybe a
@@ -64,7 +64,7 @@ throwDecodeStrict bs = unResult (toResultValue (bsToTokens bs)) (throwM . FredEx
 -- Decoding: lazy bytestring
 -------------------------------------------------------------------------------
 
--- | Efficiently deserialize a JSON value from a lazy 'L.ByteString'.
+-- | Efficiently deserialize a FRED value from a lazy 'L.ByteString'.
 -- If this fails due to incomplete or invalid input, 'Nothing' is
 -- returned.
 decode :: (A.FromFRED a) => LBS.ByteString -> Maybe a
@@ -83,8 +83,6 @@ eitherDecode bs = unResult (toResultValue (lbsToTokens bs)) Left $ \v bs' -> cas
     A.IError path msg  -> Left $ formatError path msg
 
 -- | Like 'decode' but throws an 'FredException' when decoding fails.
---
--- 'throwDecode' is in @aeson@ since 2.1.2.0, but this variant is added later.
 throwDecode :: forall a m. (A.FromFRED a, MonadThrow m) => LBS.ByteString -> m a
 throwDecode bs = unResult (toResultValue (lbsToTokens bs)) (throwM . FredException) $ \v bs' -> case A.ifromFRED v of
     A.ISuccess x
@@ -96,7 +94,7 @@ throwDecode bs = unResult (toResultValue (lbsToTokens bs)) (throwM . FredExcepti
 -- Decoding: strict text
 -------------------------------------------------------------------------------
 
--- | Efficiently deserialize a JSON value from a strict 'T.Text'.
+-- | Efficiently deserialize a FRED value from a strict 'T.Text'.
 -- If this fails due to incomplete or invalid input, 'Nothing' is
 -- returned.
 decodeStrictText :: (A.FromFRED a) => T.Text -> Maybe a

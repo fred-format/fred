@@ -22,7 +22,7 @@
 
 module Data.Fred.Types.FromFRED
     (
-    -- * Core JSON classes
+    -- * Core FRED classes
       FromFRED(..)
     -- * Liftings to unary and binary type constructors
     , FromFRED1(..)
@@ -31,7 +31,7 @@ module Data.Fred.Types.FromFRED
     , FromFRED2(..)
     , parseFRED2
     , omittedField2
-    -- * Generic JSON classes
+    -- * Generic FRED classes
     , GFromFRED(..)
     , FromArgs(..)
     , genericParseFRED
@@ -55,6 +55,9 @@ module Data.Fred.Types.FromFRED
     , withArray
     , withScientific
     , withBool
+    , withBytes
+    , withTag
+    , untag
     , withEmbeddedFRED
 
     -- * Functions
@@ -81,19 +84,24 @@ module Data.Fred.Types.FromFRED
     , (.:?=)
     , (.:!=)
     -- * Internal
+    , typeOf
+    , untagEnum
     , parseOptionalFieldWith
     ) where
 
 import Data.Fred.Internal.Prelude
 
 import Control.Monad (zipWithM, guard)
-import Data.Fred.Decoding.ByteString.Lazy
-import Data.Fred.Decoding.Conversion (unResult, toResultValue, lbsSpace)
+import Data.Fred.Decoding.ByteString (bsToTokens)
+import Data.Fred.Decoding.Conversion (unResult, toResultValue, bsSpace)
 import Data.Fred.Internal.Functions (mapKey, mapKeyO)
 import Data.Fred.Internal.Scientific
 import Data.Fred.Types.Generic
 import Data.Fred.Types.Internal
+import Data.Fred.Types.Scalar (fromNonFinite)
 import Data.Bits (unsafeShiftR)
+import Data.ByteString (ByteString)
+import Data.ByteString.Short (ShortByteString, toShort)
 import Data.Char (isAlphaNum, isDigit)
 import Data.Complex (Complex(..))
 import Data.Fixed (Fixed, HasResolution (resolution), Nano)
@@ -111,7 +119,7 @@ import Data.Scientific (base10Exponent)
 import Data.Tagged (Tagged(..))
 import Data.Text (pack, unpack)
 import Data.These (These (..))
-import Data.Time (Day, DiffTime, LocalTime, NominalDiffTime, TimeOfDay, ZonedTime)
+import Data.Time (Day, DiffTime, LocalTime (..), NominalDiffTime, TimeOfDay (..), UTCTime (..), ZonedTime (..), zonedTimeToUTC)
 import Data.Time.Calendar (CalendarDiffDays (..), DayOfWeek (..))
 import Data.Time.Calendar.Month (Month)
 import Data.Time.Calendar.Quarter (Quarter, QuarterOfYear (..))
@@ -129,6 +137,7 @@ import Unsafe.Coerce (unsafeCoerce)
 import qualified Data.Fred.Parser.Time as Time
 import qualified Data.Fred.Key as Key
 import qualified Data.Fred.KeyMap as KM
+import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as L
 import qualified Data.DList as DList
 import qualified Data.DList.DNonEmpty as DNE
@@ -182,11 +191,14 @@ parseFREDElemAtIndex :: (Value -> Parser a) -> Int -> V.Vector Value -> Parser a
 parseFREDElemAtIndex p idx ary = p (V.unsafeIndex ary idx) <?> Index idx
 
 parseRealFloat :: RealFloat a => String -> Value -> Parser a
-parseRealFloat _    (Number s)      = pure $ Scientific.toRealFloat s
-parseRealFloat _    Null            = pure (0/0)
-parseRealFloat _    (String "-inf") = pure (negate 1/0)
-parseRealFloat _    (String "+inf") = pure (1/0)
-parseRealFloat name v               = prependContext name (unexpected v)
+parseRealFloat name value = case untag value of
+    Number s      -> pure $ Scientific.toRealFloat s
+    NonFinite x   -> pure $ fromNonFinite x
+    -- what aeson writes for them
+    Null          -> pure (0/0)
+    String "-inf" -> pure (negate 1/0)
+    String "+inf" -> pure (1/0)
+    v             -> prependContext name (unexpected v)
 
 parseIntegralFromScientific :: forall a. Integral a => Scientific -> Parser a
 parseIntegralFromScientific s =
@@ -245,7 +257,7 @@ parseOptionalFieldWith pj obj key =
 -- Generics
 -------------------------------------------------------------------------------
 
--- | Class of generic representation types that can be converted from JSON.
+-- | Class of generic representation types that can be converted from FRED.
 class GFromFRED arity f where
     -- | This method (applied to 'defaultOptions') is used as the
     -- default generic implementation of 'parseFRED' (if the @arity@ is 'Zero')
@@ -259,14 +271,14 @@ data FromArgs arity a where
     NoFromArgs :: FromArgs Zero a
     From1Args  :: Maybe a -> (Value -> Parser a) -> (Value -> Parser [a]) -> FromArgs One a
 
--- | A configurable generic JSON decoder. This function applied to
+-- | A configurable generic FRED decoder. This function applied to
 -- 'defaultOptions' is used as the default for 'parseFRED' when the
 -- type is an instance of 'Generic'.
 genericParseFRED :: (Generic a, GFromFRED Zero (Rep a))
                  => Options -> Value -> Parser a
 genericParseFRED opts = fmap to . gParseFRED opts NoFromArgs
 
--- | A configurable generic JSON decoder. This function applied to
+-- | A configurable generic FRED decoder. This function applied to
 -- 'defaultOptions' is used as the default for 'liftParseFRED' when the
 -- type is an instance of 'Generic1'.
 genericLiftParseFRED :: (Generic1 f, GFromFRED One (Rep1 f))
@@ -278,7 +290,7 @@ genericLiftParseFRED opts o pj pjl = fmap to1 . gParseFRED opts (From1Args o pj 
 -- Class
 -------------------------------------------------------------------------------
 
--- | A type that can be converted from JSON, with the possibility of
+-- | A type that can be converted from FRED, with the possibility of
 -- failure.
 --
 -- In many cases, you can get the compiler to generate parsing code
@@ -298,7 +310,7 @@ genericLiftParseFRED opts o pj pjl = fmap to1 . gParseFRED opts (From1Args o pj 
 -- use it when the error is meant to be caught by some @('<|>')@;
 --
 -- * 'typeMismatch' can be used to report a failure when the encountered value
--- is not of the expected JSON type; 'unexpected' is an appropriate alternative
+-- is not of the expected FRED type; 'unexpected' is an appropriate alternative
 -- when more than one type may be expected, or to keep the expected type
 -- implicit.
 --
@@ -327,7 +339,7 @@ genericLiftParseFRED opts o pj pjl = fmap to1 . gParseFRED opts (From1Args o pj 
 -- @
 --
 -- For this common case of only being concerned with a single
--- type of JSON value, the functions 'withObject', 'withScientific', etc.
+-- type of FRED value, the functions 'withObject', 'withScientific', etc.
 -- are provided. Their use is to be preferred when possible, since
 -- they are more terse. Using 'withObject', we can rewrite the above instance
 -- (assuming the same language extension and data type) as:
@@ -398,12 +410,9 @@ class FromFRED a where
     -- | Default value for optional fields.
     -- Used by @('.:?=')@ operator, and Generics and TH deriving
     -- with @'allowOmittedFields' = True@ (default).
-    --
-    -- @since 2.2.0.0
     omittedField :: Maybe a
     omittedField = Nothing
 
--- | @since 2.1.0.0
 instance (Generic a, GFromFRED Zero (Rep a)) => FromFRED (Generically a) where
     parseFRED = coerce (genericParseFRED defaultOptions :: Value -> Parser a)
 
@@ -493,7 +502,7 @@ mapFromFREDKeyFunction = fmap
 
 -- | 'fromFREDKey' for 'Generic' types.
 -- These types must be sums of nullary constructors, whose names will be used
--- as keys for JSON objects.
+-- as keys for FRED objects.
 --
 -- See also 'genericToFREDKey'.
 --
@@ -524,6 +533,23 @@ instance (ConstructorNames f, SumFromString f) => GFromFREDKey f where
 -- Functions needed for documentation
 -------------------------------------------------------------------------------
 
+-- | The value inside the tags of a value, if it has any.
+untag :: Value -> Value
+untag v = case v of
+    Tag _ _ x -> untagAll x
+    _         -> v
+{-# INLINE untag #-}
+
+untagAll :: Value -> Value
+untagAll (Tag _ _ x) = untagAll x
+untagAll v           = v
+
+-- | What an enumeration reads: the encoder writes a string, but @.Red@ is as
+-- good as @\"Red\"@.
+untagEnum :: Value -> Value
+untagEnum (Tag name _ Null) = String name
+untagEnum v                 = untag v
+
 -- | Fail parsing due to a type mismatch, with a descriptive message.
 --
 -- The following wrappers should generally be preferred:
@@ -533,7 +559,7 @@ instance (ConstructorNames f, SumFromString f) => GFromFREDKey f where
 --
 -- > typeMismatch "Object" (String "oops")
 -- > -- Error: "expected Object, but encountered String"
-typeMismatch :: String -- ^ The name of the JSON type being parsed
+typeMismatch :: String -- ^ The name of the FRED type being parsed
                        -- (@\"Object\"@, @\"Array\"@, @\"String\"@, @\"Number\"@,
                        -- @\"Boolean\"@, or @\"Null\"@).
              -> Value  -- ^ The actual value encountered.
@@ -550,7 +576,7 @@ typeMismatch expected actual =
 unexpected :: Value -> Parser a
 unexpected actual = fail $ "unexpected " ++ typeOf actual
 
--- | JSON type of a value, name of the head constructor.
+-- | The type of a value, for error messages.
 typeOf :: Value -> String
 typeOf v = case v of
     Object _ -> "Object"
@@ -559,6 +585,14 @@ typeOf v = case v of
     Number _ -> "Number"
     Bool _   -> "Boolean"
     Null     -> "Null"
+    NonFinite _ -> "non-finite Number"
+    Temporal t -> case t of
+        Date _           -> "Date"
+        Time _           -> "Time"
+        LocalDateTime _  -> "Date-Time without offset"
+        OffsetDateTime _ -> "Date-Time with offset"
+    Bytes _  -> "Bytes"
+    Tag name _ _ -> "Tag " ++ show name
 
 -------------------------------------------------------------------------------
 -- Liftings of FromFRED and ToFRED to unary and binary type constructors
@@ -623,7 +657,6 @@ class FromFRED1 f where
     liftOmittedField :: Maybe a -> Maybe (f a)
     liftOmittedField _ = Nothing
 
--- | @since 2.1.0.0
 instance (Generic1 f, GFromFRED One (Rep1 f)) => FromFRED1 (Generically1 f) where
     liftParseFRED :: forall a. Maybe a -> (Value -> Parser a) -> (Value -> Parser [a]) -> Value -> Parser (Generically1 f a)
     liftParseFRED = coerce (genericLiftParseFRED defaultOptions :: Maybe a -> (Value -> Parser a) -> (Value -> Parser [a]) -> Value -> Parser (f a))
@@ -633,7 +666,6 @@ parseFRED1 :: (FromFRED1 f, FromFRED a) => Value -> Parser (f a)
 parseFRED1 = liftParseFRED omittedField parseFRED parseFREDList
 {-# INLINE parseFRED1 #-}
 
--- | @since 2.2.0.0
 omittedField1 :: (FromFRED1 f, FromFRED a) => Maybe (f a)
 omittedField1 = liftOmittedField omittedField
 
@@ -672,7 +704,6 @@ parseFRED2 :: (FromFRED2 f, FromFRED a, FromFRED b) => Value -> Parser (f a b)
 parseFRED2 = liftParseFRED2 omittedField parseFRED parseFREDList omittedField parseFRED parseFREDList
 {-# INLINE parseFRED2 #-}
 
--- | @since 2.2.0.0
 omittedField2 :: (FromFRED2 f, FromFRED a, FromFRED b) => Maybe (f a b)
 omittedField2 = liftOmittedField2 omittedField omittedField
 
@@ -682,8 +713,9 @@ omittedField2 = liftOmittedField2 omittedField omittedField
 
 -- | Helper function to use with 'liftParseFRED'. See 'Data.Fred.ToFRED.listEncoding'.
 listParser :: (Value -> Parser a) -> Value -> Parser [a]
-listParser f (Array xs) = fmap V.toList (V.imapM (\i x -> f x <?> Index i) xs)
-listParser _ v          = typeMismatch "Array" v
+listParser f value = case untag value of
+    Array xs -> fmap V.toList (V.imapM (\i x -> f x <?> Index i) xs)
+    v        -> typeMismatch "Array" v
 {-# INLINE listParser #-}
 
 -------------------------------------------------------------------------------
@@ -716,8 +748,9 @@ prependContext name = prependFailure ("parsing " ++ name ++ " failed, ")
 -- > withObject "MyType" f (String "oops")
 -- > -- Error: "parsing MyType failed, expected Object, but encountered String"
 withObject :: String -> (Object -> Parser a) -> Value -> Parser a
-withObject _    f (Object obj) = f obj
-withObject name _ v            = prependContext name (typeMismatch "Object" v)
+withObject name f value = case untag value of
+    Object obj -> f obj
+    v          -> prependContext name (typeMismatch "Object" v)
 
 -- | @'withText' name f value@ applies @f@ to the 'Text' when @value@ is a
 -- 'Data.Fred.String' and fails otherwise.
@@ -727,8 +760,9 @@ withObject name _ v            = prependContext name (typeMismatch "Object" v)
 -- > withText "MyType" f Null
 -- > -- Error: "parsing MyType failed, expected String, but encountered Null"
 withText :: String -> (Text -> Parser a) -> Value -> Parser a
-withText _    f (String txt) = f txt
-withText name _ v            = prependContext name (typeMismatch "String" v)
+withText name f value = case untag value of
+    String txt -> f txt
+    v          -> prependContext name (typeMismatch "String" v)
 
 -- | @'withArray' expected f value@ applies @f@ to the 'Array' when @value@ is
 -- an 'Data.Fred.Array' and fails otherwise.
@@ -738,8 +772,9 @@ withText name _ v            = prependContext name (typeMismatch "String" v)
 -- > withArray "MyType" f (String "oops")
 -- > -- Error: "parsing MyType failed, expected Array, but encountered String"
 withArray :: String -> (Array -> Parser a) -> Value -> Parser a
-withArray _    f (Array arr) = f arr
-withArray name _ v           = prependContext name (typeMismatch "Array" v)
+withArray name f value = case untag value of
+    Array arr -> f arr
+    v         -> prependContext name (typeMismatch "Array" v)
 
 -- | @'withScientific' name f value@ applies @f@ to the 'Scientific' number
 -- when @value@ is a 'Data.Fred.Number' and fails using 'typeMismatch'
@@ -755,8 +790,9 @@ withArray name _ v           = prependContext name (typeMismatch "Array" v)
 -- > withScientific "MyType" f (String "oops")
 -- > -- Error: "parsing MyType failed, expected Number, but encountered String"
 withScientific :: String -> (Scientific -> Parser a) -> Value -> Parser a
-withScientific _ f (Number scientific) = f scientific
-withScientific name _ v = prependContext name (typeMismatch "Number" v)
+withScientific name f value = case untag value of
+    Number scientific -> f scientific
+    v                 -> prependContext name (typeMismatch "Number" v)
 
 -- | A variant of 'withScientific' which doesn't use 'prependContext', so that
 -- such context can be added separately in a way that also applies when the
@@ -775,9 +811,9 @@ withScientific name _ v = prependContext name (typeMismatch "Number" v)
 -- > prependContext "MyType" (withScientific' f (String "oops"))
 -- > -- Error: "parsing MyType failed, unexpected String"
 withScientific' :: (Scientific -> Parser a) -> Value -> Parser a
-withScientific' f v = case v of
+withScientific' f value = case untag value of
     Number n -> f n
-    _ -> typeMismatch "Number" v
+    v        -> typeMismatch "Number" v
 
 -- | @'withBoundedScientific' name f value@ applies @f@ to the 'Scientific' number
 -- when @value@ is a 'Number' with exponent less than or equal to 1024.
@@ -793,17 +829,15 @@ withBoundedScientific' f v = withBoundedScientific_ id f v
 -- | A variant of 'withBoundedScientific_' parameterized by a function to apply
 -- to the 'Parser' in case of failure.
 withBoundedScientific_ :: (Parser a -> Parser a) -> (Scientific -> Parser a) -> Value -> Parser a
-withBoundedScientific_ whenFail f (Number scientific) =
-    if exp10 > 1024
-    then whenFail (fail (msg "greater than 1024"))
-    else if exp10 < -1024
-    then whenFail (fail (msg "less than -1024"))
-    else f scientific
-  where
-    exp10 = base10Exponent scientific
-    msg req = "found a number with exponent " ++ show exp10 ++ ", but it must not be " ++ req
-withBoundedScientific_ whenFail _ v =
-    whenFail (typeMismatch "Number" v)
+withBoundedScientific_ whenFail f value = case untag value of
+    Number scientific
+        | exp10 > 1024  -> whenFail (fail (msg "greater than 1024"))
+        | exp10 < -1024 -> whenFail (fail (msg "less than -1024"))
+        | otherwise     -> f scientific
+      where
+        exp10 = base10Exponent scientific
+        msg req = "found a number with exponent " ++ show exp10 ++ ", but it must not be " ++ req
+    v -> whenFail (typeMismatch "Number" v)
 
 -- | @'withBool' expected f value@ applies @f@ to the 'Bool' when @value@ is a
 -- 'Boolean' and fails otherwise.
@@ -813,29 +847,42 @@ withBoundedScientific_ whenFail _ v =
 -- > withBool "MyType" f (String "oops")
 -- > -- Error: "parsing MyType failed, expected Boolean, but encountered String"
 withBool :: String -> (Bool -> Parser a) -> Value -> Parser a
-withBool _    f (Bool arr) = f arr
-withBool name _ v          = prependContext name (typeMismatch "Boolean" v)
+withBool name f value = case untag value of
+    Bool arr -> f arr
+    v        -> prependContext name (typeMismatch "Boolean" v)
 
--- | Decode a nested JSON-encoded string.
+-- | @'withBytes' name f value@ applies @f@ to the bytes when @value@ is a
+-- 'Data.Fred.Bytes' and fails otherwise.
+withBytes :: String -> (ByteString -> Parser a) -> Value -> Parser a
+withBytes name f value = case untag value of
+    Bytes b -> f b
+    v       -> prependContext name (typeMismatch "Bytes" v)
+
+-- | @'withTag' name f value@ applies @f@ to the name, the metadata and the
+-- value of the tag when @value@ is a 'Data.Fred.Tag' and fails otherwise. The
+-- other functions of this kind ignore the tags of a value.
+--
+-- > parseFRED = withTag "Shape" $ \tag meta v -> case tag of
+-- >   "circle" -> withObject "circle" (\o -> Circle <$> o .: "radius") v
+-- >   "point"  -> Point <$> meta .:? "label"
+-- >   _        -> fail ("unknown shape " ++ show tag)
+withTag :: String -> (Text -> Object -> Value -> Parser a) -> Value -> Parser a
+withTag _    f (Tag name meta v) = f name meta v
+withTag name _ v                 = prependContext name (typeMismatch "Tag" v)
+
+-- | Decode a nested FRED-encoded string.
 withEmbeddedFRED :: String -> (Value -> Parser a) -> Value -> Parser a
-withEmbeddedFRED _ innerParser (String txt) =
-    either fail innerParser $ eitherDecode (L.fromStrict $ T.encodeUtf8 txt)
-    where
-        -- TODO: decode from strict text
-        eitherDecode :: (FromFRED a) => L.ByteString -> Either String a
-        eitherDecode bs = unResult (toResultValue (lbsToTokens bs)) Left $ \v bs' -> case ifromFRED v of
-            ISuccess x
-                | lbsSpace bs' -> Right x
-                | otherwise    -> Left "Trailing garbage"
-            IError path msg  -> Left $ formatError path msg
+withEmbeddedFRED name innerParser = withText name $ \txt ->
+    either fail innerParser $ eitherDecode (T.encodeUtf8 txt)
+  where
+    eitherDecode bs = unResult (toResultValue (bsToTokens bs)) Left $ \v bs' ->
+        if bsSpace bs' then Right v else Left "Trailing garbage"
 
-withEmbeddedFRED name _ v = prependContext name (typeMismatch "String" v)
-
--- | Convert a value from JSON, failing if the types do not match.
+-- | Convert a value from FRED, failing if the types do not match.
 fromFRED :: (FromFRED a) => Value -> Result a
 fromFRED = parse parseFRED
 
--- | Convert a value from JSON, failing if the types do not match.
+-- | Convert a value from FRED, failing if the types do not match.
 ifromFRED :: (FromFRED a) => Value -> IResult a
 ifromFRED = iparse parseFRED
 
@@ -864,15 +911,13 @@ ifromFRED = iparse parseFRED
 -- value cannot be converted to the desired type.
 --
 -- This differs from '.:?' by attempting to parse 'Null' the same as any
--- other JSON value, instead of interpreting it as 'Nothing'.
+-- other FRED value, instead of interpreting it as 'Nothing'.
 (.:!) :: (FromFRED a) => Object -> Key -> Parser (Maybe a)
 (.:!) = explicitParseFieldMaybe' parseFRED
 
 -- | Retrieve the value associated with the given key of an 'Object'.
 -- If the key is not present or the field is @null@ and the 'omittedField' is @'Just' x@ for some @x@,
 -- the result will be that @x@.
---
--- @since 2.2.0.0
 (.:?=) :: (FromFRED a) => Object -> Key -> Parser a
 (.:?=) = explicitParseFieldOmit omittedField parseFRED
 
@@ -881,9 +926,7 @@ ifromFRED = iparse parseFRED
 -- the result will be that @x@.
 --
 -- This differs from '.:?=' by attempting to parse 'Null' the same as any
--- other JSON value, instead of using 'omittedField' when it's 'Just'.
---
--- @since 2.2.0.0
+-- other FRED value, instead of using 'omittedField' when it's 'Just'.
 (.:!=) :: (FromFRED a) => Object -> Key -> Parser a
 (.:!=) = explicitParseFieldOmit' omittedField parseFRED
 
@@ -900,14 +943,10 @@ parseFieldMaybe' :: (FromFRED a) => Object -> Key -> Parser (Maybe a)
 parseFieldMaybe' = (.:!)
 
 -- | Function variant of '.:?='.
---
--- @since 2.2.0.0
 parseFieldOmit :: (FromFRED a) => Object -> Key -> Parser a
 parseFieldOmit = (.:?=)
 
 -- | Function variant of '.:!='.
---
--- @since 2.2.0.0
 parseFieldOmit' :: (FromFRED a) => Object -> Key -> Parser a
 parseFieldOmit' = (.:!=)
 
@@ -932,21 +971,17 @@ explicitParseFieldMaybe' p obj key = case KM.lookup key obj of
     Just v  -> Just <$> p v <?> Key key
 
 -- | Variant of '.:?=' with explicit arguments.
---
--- @since 2.2.0.0
 explicitParseFieldOmit :: Maybe a -> (Value -> Parser a) -> Object -> Key -> Parser a
 explicitParseFieldOmit Nothing    p obj key = explicitParseField p obj key
 explicitParseFieldOmit (Just def) p obj key = explicitParseFieldMaybe p obj key .!= def
 
 -- | Variant of '.:!=' with explicit arguments.
---
--- @since 2.2.0.0
 explicitParseFieldOmit' :: Maybe a -> (Value -> Parser a) -> Object -> Key -> Parser a
 explicitParseFieldOmit' Nothing    p obj key = explicitParseField p obj key
 explicitParseFieldOmit' (Just def) p obj key = explicitParseFieldMaybe' p obj key .!= def
 
 -- | Helper for use in combination with '.:?' to provide default
--- values for optional JSON object fields.
+-- values for optional FRED object fields.
 --
 -- This combinator is most useful if the key and value can be absent
 -- from an object without affecting its validity and we know a default
@@ -1102,6 +1137,7 @@ instance ( ConstructorNames        f
          , SumFromString           f
          , FromPair          arity f
          , FromTaggedObject  arity f
+         , FromTag           arity f
          , FromUntaggedValue arity f
          ) => ParseSum       arity f True where
     parseSum p@(tname :* opts :* _)
@@ -1112,6 +1148,7 @@ instance ( ConstructorNames        f
 instance ( ConstructorNames        f
          , FromPair          arity f
          , FromTaggedObject  arity f
+         , FromTag           arity f
          , FromUntaggedValue arity f
          ) => ParseSum       arity f False where
     parseSum p = Tagged . parseNonAllNullarySum p
@@ -1122,10 +1159,9 @@ instance ( ConstructorNames        f
 parseAllNullarySum :: (SumFromString f, ConstructorNames f)
                    => TypeName -> Options -> Value -> Parser (f a)
 parseAllNullarySum tname opts =
-    withText tname $ \tag ->
-        maybe (badTag tag) return $
-            parseSumFromString modifier tag
+    withText tname fromTag . if sumEncoding opts == TaggedValue then untagEnum else untag
   where
+    fromTag tag = maybe (badTag tag) return $ parseSumFromString modifier tag
     badTag tag = failWithCTags tname modifier $ \cnames ->
         "expected one of the tags " ++ show cnames ++
         ", but found tag " ++ show tag
@@ -1201,12 +1237,23 @@ instance ConstructorNames a => ConstructorNames (D1 d a) where
 parseNonAllNullarySum :: forall f c arity.
                          ( FromPair          arity f
                          , FromTaggedObject  arity f
+                         , FromTag           arity f
                          , FromUntaggedValue arity f
                          , ConstructorNames        f
                          ) => TypeName :* Options :* FromArgs arity c
                            -> Value -> Parser (f c)
 parseNonAllNullarySum p@(tname :* opts :* _) =
     case sumEncoding opts of
+      TaggedValue -> \value -> case value of
+          Tag tag _ v -> fromMaybe (badTag tag) $ parseFromTag (tag :* p) v
+          _           -> failWith_ $ \cnames ->
+              "expected a Tag with one of the names " ++ show cnames ++
+              ", but encountered " ++ typeOf value
+        where
+          badTag tag = failWith_ $ \cnames ->
+              "expected a Tag with one of the names " ++ show cnames ++
+              ", but found " ++ show tag
+
       TaggedObject{..} ->
           withObject tname $ \obj -> do
               tag <- contextType tname . contextTag tagKey cnames_ $ obj .: tagKey
@@ -1233,7 +1280,7 @@ parseNonAllNullarySum p@(tname :* opts :* _) =
 
       TwoElemArray ->
           withArray tname $ \arr -> case V.length arr of
-              2 | String tag <- V.unsafeIndex arr 0 ->
+              2 | String tag <- untag (V.unsafeIndex arr 0) ->
                   maybe (badTag tag <?> Index 0) (<?> Index 1) $
                       parsePair (Key.fromText tag :* p) (V.unsafeIndex arr 1)
                 | otherwise ->
@@ -1250,6 +1297,44 @@ parseNonAllNullarySum p@(tname :* opts :* _) =
       UntaggedValue -> parseUntaggedValue p
   where
     failWith_ = failWithCTags tname (constructorTagModifier opts)
+
+--------------------------------------------------------------------------------
+
+class FromTag arity f where
+    -- The first component of the parameter tuple is the name of the tag to
+    -- match, and the value is the one inside the tag.
+    parseFromTag :: Text :* TypeName :* Options :* FromArgs arity a
+                 -> Value
+                 -> Maybe (Parser (f a))
+
+instance (FromTag arity a, FromTag arity b) => FromTag arity (a :+: b) where
+    parseFromTag p v =
+        (fmap L1 <$> parseFromTag p v) <|>
+        (fmap R1 <$> parseFromTag p v)
+    {-# INLINE parseFromTag #-}
+
+instance (Constructor c, FromTagContents arity a) => FromTag arity (C1 c a) where
+    parseFromTag (tag :* p@(_ :* opts :* _)) v
+        | tag == tag' = Just $ M1 <$> parseTagContents (cname :* p) v
+        | otherwise   = Nothing
+      where
+        tag' = pack $ constructorTagModifier opts cname
+        cname = conName (undefined :: M1 _i c _a _p)
+    {-# INLINE parseFromTag #-}
+
+class FromTagContents arity f where
+    parseTagContents :: ConName :* TypeName :* Options :* FromArgs arity a
+                     -> Value -> Parser (f a)
+
+instance {-# OVERLAPPING #-} FromTagContents arity U1 where
+    parseTagContents (cname :* tname :* _) value = case untag value of
+        Null -> pure U1
+        v    -> contextCons cname tname $ typeMismatch "Null" v
+    {-# INLINE parseTagContents #-}
+
+instance ConsFromFRED arity f => FromTagContents arity f where
+    parseTagContents = consParseFRED
+    {-# INLINE parseTagContents #-}
 
 --------------------------------------------------------------------------------
 
@@ -1349,11 +1434,11 @@ instance RecordFromFRED arity f => ConsFromFRED' arity f True where
 instance {-# OVERLAPPING #-}
          ConsFromFRED' arity U1 False where
     -- Empty constructors are expected to be encoded as an empty array:
-    consParseFRED' (cname :* tname :* _) v =
-        Tagged . contextCons cname tname $ case v of
+    consParseFRED' (cname :* tname :* _) value =
+        Tagged . contextCons cname tname $ case untag value of
             Array a | V.null a -> pure U1
                     | otherwise -> fail_ a
-            _ -> typeMismatch "Array" v
+            v -> typeMismatch "Array" v
       where
         fail_ a = fail $
             "expected an empty Array, but encountered an Array of length " ++
@@ -1576,12 +1661,12 @@ instance {-# OVERLAPPING #-}
     ( Constructor c )
     => FromUntaggedValue arity (C1 c U1)
   where
-    parseUntaggedValue (tname :* opts :* _) v =
-        contextCons cname tname $ case v of
+    parseUntaggedValue (tname :* opts :* _) value =
+        contextCons cname tname $ case untag value of
             String tag
                 | tag == tag' -> pure $ M1 U1
                 | otherwise -> fail_ tag
-            _ -> typeMismatch "String" v
+            v -> typeMismatch "String" v
       where
         tag' = pack $ constructorTagModifier opts cname
         cname = conName (undefined :: M1 _i c _f _p)
@@ -1614,9 +1699,13 @@ instance (FromFRED a, FromFREDKey a) => FromFREDKey (Const a b) where
     fromFREDKey = coerce (fromFREDKey @a)
 
 
+-- | @null@ is 'Nothing'. A tag without a value, like @.none@, is 'Nothing' if
+-- the type inside does not read it.
 instance FromFRED1 Maybe where
-    liftParseFRED _ _ _ Null = pure Nothing
-    liftParseFRED _ p _ a    = Just <$> p a
+    liftParseFRED _ p _ a = case a of
+        Null                      -> pure Nothing
+        Tag{} | Null <- untag a   -> (Just <$> p a) <|> pure Nothing
+        _                         -> Just <$> p a
 
     liftOmittedField _ = Just Nothing
 
@@ -1625,7 +1714,7 @@ instance (FromFRED a) => FromFRED (Maybe a) where
     omittedField = omittedField1
 
 instance FromFRED2 Either where
-    liftParseFRED2 _ pA _ _ pB _ (Object (KM.toList -> [(key, value)]))
+    liftParseFRED2 _ pA _ _ pB _ (untag -> Object (KM.toList -> [(key, value)]))
         | key == left  = Left  <$> pA value <?> Key left
         | key == right = Right <$> pB value <?> Key right
       where
@@ -1647,13 +1736,13 @@ instance (FromFRED a, FromFRED b) => FromFRED (Either a b) where
 instance FromFRED Void where
     parseFRED _ = fail "Cannot parse Void"
 
--- | @since 2.1.2.0
 instance FromFREDKey Void where
     fromFREDKey = FromFREDKeyTextParser $ \_ -> fail "Cannot parse Void"
 
 instance FromFRED Bool where
-    parseFRED (Bool b) = pure b
-    parseFRED v = typeMismatch "Bool" v
+    parseFRED value = case untag value of
+        Bool b -> pure b
+        v      -> typeMismatch "Bool" v
 
 instance FromFREDKey Bool where
     fromFREDKey = FromFREDKeyTextParser $ \t -> case t of
@@ -1677,8 +1766,9 @@ instance FromFRED () where
 instance FromFRED Char where
     parseFRED = withText "Char" parseChar
 
-    parseFREDList (String s) = pure (T.unpack s)
-    parseFREDList v = typeMismatch "String" v
+    parseFREDList value = case untag value of
+        String s -> pure (T.unpack s)
+        v        -> typeMismatch "String" v
 
 parseChar :: Text -> Parser Char
 parseChar t =
@@ -1707,8 +1797,9 @@ instance FromFREDKey Float where
         _      -> Scientific.toRealFloat <$> parseScientificText t
 
 instance (FromFRED a, Integral a) => FromFRED (Ratio a) where
-    parseFRED n@(Number _) = withBoundedScientific "Ratio" (($!) pure . realToFrac) n
-    parseFRED o = objParser o
+    parseFRED value = case untag value of
+        n@(Number _) -> withBoundedScientific "Ratio" (($!) pure . realToFrac) n
+        o            -> objParser o
       where
         objParser = withObject "Rational" $ \obj -> do
             numerator <- obj .: "numerator"
@@ -1718,8 +1809,6 @@ instance (FromFRED a, Integral a) => FromFRED (Ratio a) where
             else pure $ numerator % denominator
 
 -- | A complex number @x+iy@ is encoded as an array @[x, y]@.
---
--- @since 2.3.1.0
 instance FromFRED a => FromFRED (Complex a) where
     parseFRED = withArray "Complex" $ \c ->
         let n = V.length c
@@ -1736,7 +1825,6 @@ instance HasResolution a => FromFRED (Fixed a) where
     parseFRED = prependContext "Fixed" . withBoundedScientific' (pure . realToFrac)
 
 -- |
--- @since 2.3.1.0
 instance HasResolution a => FromFREDKey (Fixed a) where
   fromFREDKey = FromFREDKeyTextParser $ \t ->
       realToFrac <$> parseBoundedScientificText "Fixed" t
@@ -1844,11 +1932,9 @@ instance FromFRED LT.Text where
 instance FromFREDKey LT.Text where
     fromFREDKey = FromFREDKeyText LT.fromStrict
 
--- | @since 2.0.2.0
 instance FromFRED ST.ShortText where
     parseFRED = withText "ShortText" $ pure . ST.fromText
 
--- | @since 2.0.2.0
 instance FromFREDKey ST.ShortText where
     fromFREDKey = FromFREDKeyText ST.fromText
 
@@ -1907,7 +1993,6 @@ instance FromFRED1 DList.DList where
 instance (FromFRED a) => FromFRED (DList.DList a) where
     parseFRED = parseFRED1
 
--- | @since 1.5.3.0
 instance FromFRED1 DNE.DNonEmpty where
     liftParseFRED _ p _ = withArray "DNonEmpty" $
         (>>= ne) . Tr.sequence . zipWith (parseIndexedFRED p) [0..] . V.toList
@@ -1915,7 +2000,6 @@ instance FromFRED1 DNE.DNonEmpty where
         ne []     = fail "parsing DNonEmpty failed, unexpected empty list"
         ne (x:xs) = pure (DNE.fromNonEmpty (x :| xs))
 
--- | @since 1.5.3.0
 instance (FromFRED a) => FromFRED (DNE.DNonEmpty a) where
     parseFRED = parseFRED1
 
@@ -1923,17 +2007,14 @@ instance (FromFRED a) => FromFRED (DNE.DNonEmpty a) where
 -- OneTuple
 -------------------------------------------------------------------------------
 
--- | @since 2.0.2.0
 instance FromFRED1 Solo where
     liftParseFRED _ p _ a = Solo <$> p a
     liftParseFREDList _ _ p a = fmap Solo <$> p a
 
--- | @since 2.0.2.0
 instance (FromFRED a) => FromFRED (Solo a) where
     parseFRED = parseFRED1
     parseFREDList = liftParseFREDList omittedField parseFRED parseFREDList
 
--- | @since 2.0.2.0
 instance (FromFREDKey a) => FromFREDKey (Solo a) where
     fromFREDKey     = fmap Solo fromFREDKey
     fromFREDKeyList = fmap (map Solo) fromFREDKeyList
@@ -1985,7 +2066,7 @@ instance (FromFRED1 f, FromFRED1 g, FromFRED a) => FromFRED (Product f g a) wher
 
 
 instance (FromFRED1 f, FromFRED1 g) => FromFRED1 (Sum f g) where
-    liftParseFRED o p pl (Object (KM.toList -> [(key, value)]))
+    liftParseFRED o p pl (untag -> Object (KM.toList -> [(key, value)]))
         | key == inl = InL <$> liftParseFRED o p pl value <?> Key inl
         | key == inr = InR <$> liftParseFRED o p pl value <?> Key inr
       where
@@ -2166,17 +2247,38 @@ instance FromFREDKey Key where
       where
         oldGHC = id
 
--- | @since 2.0.1.0
 instance FromFRED1 KM.KeyMap where
     liftParseFRED _ p _ = withObject "KeyMap" $ \obj ->
         traverse p obj
 
--- | @since 2.0.1.0
 instance FromFRED v => FromFRED (KM.KeyMap v) where
     parseFRED = parseFRED1
 
 instance FromFRED Value where
     parseFRED = pure
+
+-- | Read from bytes only. A string is an error, since it does not say how the
+-- bytes are encoded.
+instance FromFRED BS.ByteString where
+    parseFRED = withBytes "ByteString" pure
+
+instance FromFRED L.ByteString where
+    parseFRED = withBytes "Lazy ByteString" $ pure . L.fromStrict
+
+instance FromFRED ShortByteString where
+    parseFRED = withBytes "ShortByteString" $ pure . toShort
+
+-- | Only from @inf@, @-inf@ and @nan@.
+instance FromFRED NonFinite where
+    parseFRED value = case untag value of
+        NonFinite x -> pure x
+        v           -> typeMismatch "non-finite Number" v
+
+-- | Only from a literal, not from a string.
+instance FromFRED Temporal where
+    parseFRED value = case untag value of
+        Temporal t -> pure t
+        v          -> typeMismatch "Date or Time" v
 
 instance FromFRED DotNetTime where
     parseFRED = withText "DotNetTime" $ \t ->
@@ -2205,28 +2307,36 @@ instance (PM.Prim a,FromFRED a) => FromFRED (PM.PrimArray a) where
 -- time
 -------------------------------------------------------------------------------
 
+-- | Parse a value that FRED has a literal for, also from the string that JSON
+-- has instead.
+parseTemporal :: String -> (Temporal -> Maybe a) -> (Text -> Parser a) -> Value -> Parser a
+parseTemporal name fromLiteral fromText value = case untag value of
+    Temporal t | Just x <- fromLiteral t -> pure x
+    String t                             -> fromText t
+    v                                    -> prependContext name (typeMismatch name v)
+
 instance FromFRED Day where
-    parseFRED = withText "Day" (Time.run Time.parseDay)
+    parseFRED = parseTemporal "Day" (\t -> case t of Date d -> Just d; _ -> Nothing) (Time.run Time.parseDay)
 
 instance FromFREDKey Day where
     fromFREDKey = FromFREDKeyTextParser (Time.run Time.parseDay)
 
 
 instance FromFRED TimeOfDay where
-    parseFRED = withText "TimeOfDay" (Time.run Time.parseTimeOfDay)
+    parseFRED = parseTemporal "TimeOfDay" (\t -> case t of Time x -> Just x; _ -> Nothing) (Time.run Time.parseTimeOfDay)
 
 instance FromFREDKey TimeOfDay where
     fromFREDKey = FromFREDKeyTextParser (Time.run Time.parseTimeOfDay)
 
 
 instance FromFRED LocalTime where
-    parseFRED = withText "LocalTime" (Time.run Time.parseLocalTime)
+    parseFRED = parseTemporal "LocalTime" (\t -> case t of LocalDateTime x -> Just x; _ -> Nothing) (Time.run Time.parseLocalTime)
 
 instance FromFREDKey LocalTime where
     fromFREDKey = FromFREDKeyTextParser (Time.run Time.parseLocalTime)
 
 
--- | Supported string formats:
+-- | A date-time with an offset. The string formats of @aeson@ are read too:
 --
 -- @YYYY-MM-DD HH:MMZ@
 -- @YYYY-MM-DD HH:MM:SSZ@
@@ -2238,14 +2348,22 @@ instance FromFREDKey LocalTime where
 -- two digits are hours, the @:@ is optional and the second two digits
 -- (also optional) are minutes.
 instance FromFRED ZonedTime where
-    parseFRED = withText "ZonedTime" (Time.run Time.parseZonedTime)
+    parseFRED = parseTemporal "ZonedTime" (\t -> case t of OffsetDateTime x -> Just x; _ -> Nothing) (Time.run Time.parseZonedTime)
 
 instance FromFREDKey ZonedTime where
     fromFREDKey = FromFREDKeyTextParser (Time.run Time.parseZonedTime)
 
 
+-- | A date-time with any offset. The second 60 is an error unless the time is
+-- 23:59:60 in UTC, since the type would change it to the next minute.
 instance FromFRED UTCTime where
-    parseFRED = withText "UTCTime" (Time.run Time.parseUTCTime)
+    parseFRED value = case untag value of
+        Temporal (OffsetDateTime t)
+            | todSec (localTimeOfDay (zonedTimeToLocalTime t)) >= 60, utctDayTime utcTime < 86400 ->
+                prependContext "UTCTime" $ fail "a second 60 that is not 23:59:60 in UTC"
+            | otherwise -> pure utcTime
+          where utcTime = zonedTimeToUTC t
+        v -> parseTemporal "UTCTime" (const Nothing) (Time.run Time.parseUTCTime) v
 
 instance FromFREDKey UTCTime where
     fromFREDKey = FromFREDKeyTextParser (Time.run Time.parseUTCTime)
@@ -2322,10 +2440,8 @@ instance FromFREDKey Month where
 -- base Down
 -------------------------------------------------------------------------------
 
--- | @since 2.2.0.0
 deriving via Identity instance FromFRED1 Down
 
--- | @since 2.2.0.0
 deriving via (a :: Type) instance FromFRED a => FromFRED (Down a)
 
 -------------------------------------------------------------------------------
@@ -2356,20 +2472,14 @@ deriving via (a :: Type) instance FromFRED a => FromFRED (Semigroup.Last a)
 deriving via Identity instance FromFRED1 Semigroup.WrappedMonoid
 deriving via (a :: Type) instance FromFRED a => FromFRED (Semigroup.WrappedMonoid a)
 
--- | @since 2.2.3.0
 deriving via Identity instance FromFRED1 Semigroup.Sum
--- | @since 2.2.3.0
 deriving via (a :: Type) instance FromFRED a => FromFRED (Semigroup.Sum a)
 
--- | @since 2.2.3.0
 deriving via Identity instance FromFRED1 Semigroup.Product
--- | @since 2.2.3.0
 deriving via (a :: Type) instance FromFRED a => FromFRED (Semigroup.Product a)
 
--- | @since 2.2.3.0
 deriving via Bool instance FromFRED Semigroup.All
 
--- | @since 2.2.3.0
 deriving via Bool instance FromFRED Semigroup.Any
 
 
@@ -2377,15 +2487,12 @@ deriving via Bool instance FromFRED Semigroup.Any
 -- data-fix
 -------------------------------------------------------------------------------
 
--- | @since 1.5.3.0
 instance FromFRED1 f => FromFRED (F.Fix f) where
     parseFRED = go where go = coerce (liftParseFRED @f Nothing go parseFREDList)
 
--- | @since 1.5.3.0
 instance (FromFRED1 f, Functor f) => FromFRED (F.Mu f) where
     parseFRED = fmap (F.unfoldMu F.unFix) . parseFRED
 
--- | @since 1.5.3.0
 instance (FromFRED1 f, Functor f) => FromFRED (F.Nu f) where
     parseFRED = fmap (F.unfoldNu F.unFix) . parseFRED
 
@@ -2393,11 +2500,9 @@ instance (FromFRED1 f, Functor f) => FromFRED (F.Nu f) where
 -- network-uri
 -------------------------------------------------------------------------------
 
--- | @since 2.2.0.0
 instance FromFRED URI.URI where
     parseFRED = withText "URI" parseURI
 
--- | @since 2.2.0.0
 instance FromFREDKey URI.URI where
     fromFREDKey = FromFREDKeyTextParser parseURI
 
@@ -2410,48 +2515,37 @@ parseURI t = case URI.parseURI (T.unpack t) of
 -- strict
 -------------------------------------------------------------------------------
 
--- | @since 1.5.3.0
 instance (FromFRED a, FromFRED b) => FromFRED (S.These a b) where
     parseFRED = fmap S.toStrict . parseFRED
 
--- | @since 1.5.3.0
 instance FromFRED2 S.These where
     liftParseFRED2 oa pa pas ob pb pbs = fmap S.toStrict . liftParseFRED2 oa pa pas ob pb pbs
 
--- | @since 1.5.3.0
 instance FromFRED a => FromFRED1 (S.These a) where
     liftParseFRED oa pa pas = fmap S.toStrict . liftParseFRED oa pa pas
 
--- | @since 1.5.3.0
 instance (FromFRED a, FromFRED b) => FromFRED (S.Pair a b) where
     parseFRED = fmap S.toStrict . parseFRED
 
--- | @since 1.5.3.0
 instance FromFRED2 S.Pair where
     liftParseFRED2 oa pa pas ob pb pbs = fmap S.toStrict . liftParseFRED2 oa pa pas ob pb pbs
 
--- | @since 1.5.3.0
 instance FromFRED a => FromFRED1 (S.Pair a) where
     liftParseFRED oa pa pas = fmap S.toStrict . liftParseFRED oa pa pas
 
--- | @since 1.5.3.0
 instance (FromFRED a, FromFRED b) => FromFRED (S.Either a b) where
     parseFRED = fmap S.toStrict . parseFRED
 
--- | @since 1.5.3.0
 instance FromFRED2 S.Either where
     liftParseFRED2 oa pa pas ob pb pbs = fmap S.toStrict . liftParseFRED2 oa pa pas ob pb pbs
 
--- | @since 1.5.3.0
 instance FromFRED a => FromFRED1 (S.Either a) where
     liftParseFRED oa pa pas = fmap S.toStrict . liftParseFRED oa pa pas
 
--- | @since 1.5.3.0
 instance FromFRED a => FromFRED (S.Maybe a) where
     parseFRED = fmap S.toStrict . parseFRED
     omittedField = fmap S.toStrict omittedField
 
--- | @since 1.5.3.0
 instance FromFRED1 S.Maybe where
     liftParseFRED oa pa pas = fmap S.toStrict . liftParseFRED oa pa pas
     liftOmittedField = fmap S.toStrict . liftOmittedField
@@ -2488,7 +2582,6 @@ instance FromFREDKey b => FromFREDKey (Tagged a b) where
 -- these
 -------------------------------------------------------------------------------
 
--- | @since 1.5.1.0
 instance (FromFRED a, FromFRED b) => FromFRED (These a b) where
     parseFRED = withObject "These a b" (p . KM.toList)
       where
@@ -2498,7 +2591,6 @@ instance (FromFRED a, FromFRED b) => FromFRED (These a b) where
         p [("That", b)] = That <$> parseFRED b
         p _  = fail "Expected object with 'This' and 'That' keys only"
 
--- | @since 1.5.1.0
 instance FromFRED a => FromFRED1 (These a) where
     liftParseFRED _ pb _ = withObject "These a b" (p . KM.toList)
       where
@@ -2508,7 +2600,6 @@ instance FromFRED a => FromFRED1 (These a) where
         p [("That", b)] = That <$> pb b
         p _  = fail "Expected object with 'This' and 'That' keys only"
 
--- | @since 1.5.1.0
 instance FromFRED2 These where
     liftParseFRED2 _ pa _ _ pb _ = withObject "These a b" (p . KM.toList)
       where
@@ -2518,7 +2609,6 @@ instance FromFRED2 These where
         p [("That", b)] = That <$> pb b
         p _  = fail "Expected object with 'This' and 'That' keys only"
 
--- | @since 1.5.1.0
 instance (FromFRED1 f, FromFRED1 g) => FromFRED1 (These1 f g) where
     liftParseFRED o px pl = withObject "These1" (p . KM.toList)
       where
@@ -2528,7 +2618,6 @@ instance (FromFRED1 f, FromFRED1 g) => FromFRED1 (These1 f g) where
         p [("That", b)] = That1 <$> liftParseFRED o px pl b
         p _  = fail "Expected object with 'This' and 'That' keys only"
 
--- | @since 1.5.1.0
 instance (FromFRED1 f, FromFRED1 g, FromFRED a) => FromFRED (These1 f g a) where
     parseFRED = parseFRED1
 

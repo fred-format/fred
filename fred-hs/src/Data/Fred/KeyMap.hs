@@ -6,9 +6,7 @@
 {-# LANGUAGE TypeFamilies #-}
 
 -- |
--- An abstract interface for maps from JSON keys to values.
---
--- @since 2.0.0.0
+-- An abstract interface for maps from FRED keys to values.
 
 module Data.Fred.KeyMap (
     -- * Map Type
@@ -136,7 +134,7 @@ import qualified Witherable as W
 -- Map
 -------------------------------------------------------------------------------
 
--- | A map from JSON key type 'Key' to @v@.
+-- | A map from FRED key type 'Key' to @v@.
 newtype KeyMap v = KeyMap { unKeyMap :: Map Key v }
   deriving (Eq, Ord, Data, Functor)
 
@@ -181,8 +179,6 @@ insert :: Key -> v -> KeyMap v -> KeyMap v
 insert k v tm = KeyMap (M.insert k v (unKeyMap tm))
 
 -- | Insert with a function combining new and old values, taken in that order.
---
--- @since 2.1.1.0
 insertWith :: (a -> a -> a) -> Key -> a -> KeyMap a -> KeyMap a
 insertWith f k v m = KeyMap (M.insertWith f k v (unKeyMap m))
 
@@ -191,8 +187,6 @@ map :: (a -> b) -> KeyMap a -> KeyMap b
 map = fmap
 
 -- | Map a function over all values in the map.
---
--- @since 2.1.0.0
 mapWithKey :: (Key -> a -> b) -> KeyMap a -> KeyMap b
 mapWithKey f (KeyMap m) = KeyMap (M.mapWithKey f m)
 
@@ -250,8 +244,6 @@ toList :: KeyMap v -> [(Key, v)]
 toList = M.toList . unKeyMap
 
 -- | Return a list of this map' elements.
---
--- @since 2.0.3.0
 elems :: KeyMap v -> [v]
 elems = M.elems . unKeyMap
 
@@ -349,9 +341,6 @@ mapMaybeWithKey f (KeyMap m) = KeyMap (M.mapMaybeWithKey f m)
 -- or Nothing if this map contains no mapping for the key.
 --
 -- This is a flipped version of 'lookup'.
---
--- @since 2.1.1.0
---
 (!?) :: KeyMap v -> Key -> Maybe v
 (!?) m k = lookup k m
 
@@ -372,14 +361,10 @@ fromHashMapText :: HashMap Text v -> KeyMap v
 fromHashMapText = fromList . L.map (first Key.fromText) . H.toList
 
 -- | Convert a 'KeyMap' to a @'Map' 'Text'@.
---
--- @since 2.0.2.0
 toMapText :: KeyMap v -> Map Text v
 toMapText = M.fromList . L.map (first Key.toText) . toList
 
 -- | Convert a @'Map' 'Text'@to a 'KeyMap'.
---
--- @since 2.0.2.0
 fromMapText :: Map Text v -> KeyMap v
 fromMapText = fromList . L.map (first Key.fromText) . M.toList
 
@@ -421,7 +406,6 @@ instance Monoid (KeyMap v) where
     mempty = empty
     mappend = (<>)
 
--- | @since 2.0.2.0
 instance GHC.Exts.IsList (KeyMap v) where
     type Item (KeyMap v) = (Key, v)
     fromList = fromList
@@ -470,8 +454,6 @@ instance WI.TraversableWithIndex Key KeyMap where
 -------------------------------------------------------------------------------
 
 -- |
---
--- @since 2.2.5.0
 instance SA.Unzip KeyMap where
     unzip = SA.unzipDefault
 
@@ -510,20 +492,16 @@ instance W.WitherableWithIndex Key KeyMap where
 -- QuickCheck
 -------------------------------------------------------------------------------
 
--- | @since 2.0.3.0
 instance QC.Arbitrary1 KeyMap where
     liftArbitrary a  = fmap fromList (QC.liftArbitrary (QC.liftArbitrary a))
     liftShrink shr m = fmap fromList (QC.liftShrink (QC.liftShrink shr) (toList m))
 
--- | @since 2.0.3.0
 instance QC.Arbitrary v => QC.Arbitrary (KeyMap v) where
     arbitrary = QC.arbitrary1
     shrink    = QC.shrink1
 
--- | @since 2.0.3.0
 instance QC.CoArbitrary v => QC.CoArbitrary (KeyMap v) where
     coarbitrary = QC.coarbitrary . toList
 
--- | @since 2.0.3.0
 instance QC.Function v => QC.Function (KeyMap v) where
     function = QC.functionMap toList fromList

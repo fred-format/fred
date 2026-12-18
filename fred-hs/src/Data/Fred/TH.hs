@@ -116,6 +116,8 @@ import Data.Fred.Internal.Prelude
 import Data.Char (ord)
 import Data.Fred (Object, (.:), FromFRED(..), FromFRED1(..), FromFRED2(..), ToFRED(..), ToFRED1(..), ToFRED2(..))
 import Data.Fred.Types (Options(..), Parser, SumEncoding(..), Value(..), defaultOptions, defaultTaggedObject)
+import Data.Fred.Internal.Syntax (isTagName)
+import Data.Fred.Types.FromFRED (typeOf, untag, untagEnum)
 import Data.Fred.Types.Internal ((<?>), JSONPathElement(Key))
 import Data.Fred.Types.ToFRED (fromPairs, pair)
 import Data.Fred.Key (Key)
@@ -269,14 +271,14 @@ mkToFREDCommon :: FREDClass -- ^ Which class's method is being derived.
 mkToFREDCommon = mkFunCommon (\jc _ -> consToValue Value jc)
 
 -- | Generates a lambda expression which encodes the given data type or
--- data family instance constructor as a JSON string.
+-- data family instance constructor as a FRED string.
 mkToEncoding :: Options -- ^ Encoding options.
              -> Name -- ^ Name of the type to encode.
              -> Q Exp
 mkToEncoding = mkToEncodingCommon toFREDClass
 
 -- | Generates a lambda expression which encodes the given data type or
--- data family instance constructor as a JSON string by using the given encoding
+-- data family instance constructor as a FRED string by using the given encoding
 -- function on occurrences of the last type parameter.
 mkLiftToEncoding :: Options -- ^ Encoding options.
                  -> Name -- ^ Name of the type to encode.
@@ -284,7 +286,7 @@ mkLiftToEncoding :: Options -- ^ Encoding options.
 mkLiftToEncoding = mkToEncodingCommon toFRED1Class
 
 -- | Generates a lambda expression which encodes the given data type or
--- data family instance constructor as a JSON string by using the given encoding
+-- data family instance constructor as a FRED string by using the given encoding
 -- functions on occurrences of the last two type parameters.
 mkLiftToEncoding2 :: Options -- ^ Encoding options.
                   -> Name -- ^ Name of the type to encode.
@@ -311,7 +313,7 @@ consToValue :: ToFREDFun
             -> [Type]
             -- ^ The types from the data type/data family instance declaration
             -> [ConstructorInfo]
-            -- ^ Constructors for which to generate JSON generating code.
+            -- ^ Constructors for which to generate FRED generating code.
             -> Q Exp
 
 consToValue _ _ _ _ [] =
@@ -404,6 +406,7 @@ sumToValue
 sumToValue letInsert target opts multiCons nullary conName value pairs
     | multiCons =
         case sumEncoding opts of
+          TaggedValue -> tagE letInsert target (conString opts conName) (if nullary then Nothing else Just value)
           TwoElemArray ->
             array target [conStr target opts conName, value]
           TaggedObject{tagFieldName, contentsFieldName} ->
@@ -419,7 +422,7 @@ sumToValue letInsert target opts multiCons nullary conName value pairs
           UntaggedValue -> value
     | otherwise = value
 
--- | Generates code to generate the JSON encoding of a single constructor.
+-- | Generates code to generate the FRED encoding of a single constructor.
 argsToValue :: LetInsert -> ToFREDFun -> FREDClass -> TyVarMap -> Options -> Bool -> ConstructorInfo -> Q Match
 
 -- Polyadic constructors with special case for unary constructors.
@@ -436,7 +439,7 @@ argsToValue letInsert target jc tvMap opts multiCons
                   ] of
                -- Single argument is directly converted.
                [e] -> e
-               -- Zero and multiple arguments are converted to a JSON array.
+               -- Zero and multiple arguments are converted to a FRED array.
                es -> array target es
 
     match (conP conName $ map varP args)
@@ -448,7 +451,7 @@ argsToValue letInsert target jc tvMap opts multiCons
   info@ConstructorInfo { constructorName    = conName
                        , constructorVariant = RecordConstructor fields
                        , constructorFields  = argTys } =
-    case (unwrapUnaryRecords opts, not multiCons, argTys) of
+    case (unwrapUnaryRecords opts, not multiCons || sumEncoding opts == TaggedValue, argTys) of
       (True,True,[_]) -> argsToValue letInsert target jc tvMap opts multiCons
                                      (info{constructorVariant = NormalConstructor})
       _ -> do
@@ -495,6 +498,20 @@ argsToValue letInsert target jc tvMap opts multiCons
               ]
           )
           []
+
+-- | A tag, with a value if its constructor has fields.
+tagE :: LetInsert -> ToFREDFun -> String -> Maybe ExpQ -> ExpQ
+tagE letInsert target name value
+    | not (isTagName (T.pack name)) = fail $
+        "Cannot encode a constructor as the tag " ++ show name ++
+        ", since that is not an identifier of FRED. Change the name with " ++
+        "constructorTagModifier or choose another sumEncoding."
+    | otherwise = case (target, value) of
+        (Value, _)            -> [| Tag (T.pack name) KM.empty |] `appE` fromMaybe [| Null |] value
+        (Encoding, Nothing)   -> [| E.unsafeTagSBS |] `appE` letInsert (bytes ("." ++ name)) `appE` [| E.empty |]
+        (Encoding, Just v)    -> [| E.unsafeTagSBS |] `appE` letInsert (bytes (name ++ " ")) `appE` v
+  where
+    bytes = ST.toShortByteString . ST.pack
 
 (<^>) :: ExpQ -> ExpQ -> ExpQ
 (<^>) a b = infixApp a [|(E.><)|] b
@@ -605,14 +622,14 @@ deriveFromFREDCommon :: FREDClass
                      -> Q [Dec]
 deriveFromFREDCommon = deriveFREDClass [(ParseFRED, consFromFRED)]
 
--- | Generates a lambda expression which parses the JSON encoding of the given
+-- | Generates a lambda expression which parses the FRED encoding of the given
 -- data type or data family instance constructor.
 mkParseFRED :: Options -- ^ Encoding options.
             -> Name -- ^ Name of the encoded type.
             -> Q Exp
 mkParseFRED = mkParseFREDCommon fromFREDClass
 
--- | Generates a lambda expression which parses the JSON encoding of the given
+-- | Generates a lambda expression which parses the FRED encoding of the given
 -- data type or data family instance constructor by using the given parsing
 -- function on occurrences of the last type parameter.
 mkLiftParseFRED :: Options -- ^ Encoding options.
@@ -620,7 +637,7 @@ mkLiftParseFRED :: Options -- ^ Encoding options.
                 -> Q Exp
 mkLiftParseFRED = mkParseFREDCommon fromFRED1Class
 
--- | Generates a lambda expression which parses the JSON encoding of the given
+-- | Generates a lambda expression which parses the FRED encoding of the given
 -- data type or data family instance constructor by using the given parsing
 -- functions on occurrences of the last two type parameters.
 mkLiftParseFRED2 :: Options -- ^ Encoding options.
@@ -635,7 +652,7 @@ mkParseFREDCommon :: FREDClass -- ^ Which class's method is being derived.
 mkParseFREDCommon = mkFunCommon consFromFRED
 
 -- | Helper function used by both 'deriveFromFRED' and 'mkParseFRED'. Generates
--- code to parse the JSON encoding of a number of constructors. All constructors
+-- code to parse the FRED encoding of a number of constructors. All constructors
 -- must be from the same type.
 consFromFRED :: FREDClass
              -- ^ The FromFRED variant being derived.
@@ -646,7 +663,7 @@ consFromFRED :: FREDClass
              -> [Type]
              -- ^ The types from the data type/data family instance declaration
              -> [ConstructorInfo]
-             -- ^ Constructors for which to generate JSON parsing code.
+             -- ^ Constructors for which to generate FRED parsing code.
              -> Q Exp
 
 consFromFRED _ _ _ _ [] =
@@ -674,11 +691,13 @@ consFromFRED jc tName opts instTys cons = do
             -> checkExi tvMap con $ parseArgs jc tvMap tName opts con (Right value)
       _ | sumEncoding opts == UntaggedValue
             -> parseUntaggedValue tvMap cons value
+        | allNullaryToStringTag opts && all isNullary cons
+            -> let string = if sumEncoding opts == TaggedValue then [|untagEnum|] else [|untag|]
+               in caseE (string `appE` varE value) allNullaryMatches
+        | sumEncoding opts == TaggedValue
+            -> caseE (varE value) $ tagMatches tvMap
         | otherwise
-            -> caseE (varE value) $
-                   if allNullaryToStringTag opts && all isNullary cons
-                   then allNullaryMatches
-                   else mixedMatches tvMap
+            -> caseE (untagE value) $ mixedMatches tvMap
 
     allNullaryMatches =
       [ do txt <- newName "txtX"
@@ -707,13 +726,36 @@ consFromFRED jc tName opts instTys cons = do
            match (varP other)
                  (normalB $ [|noStringFail|]
                     `appE` litE (stringL $ show tName)
-                    `appE` ([|valueConName|] `appE` varE other)
+                    `appE` ([|typeOf|] `appE` varE other)
                  )
                  []
       ]
 
+    tagMatches tvMap =
+        [ do conKey <- newName "conKeyT"
+             conVal <- newName "conValT"
+             let parseCon con
+                    | isNullary con = caseE (untagE conVal)
+                        [ match (conP 'Null []) (normalB ([|pure|] `appE` conE (constructorName con))) []
+                        , matchFailed tName (constructorName con) "Null"
+                        ]
+                    | otherwise = parseArgs jc tvMap tName opts con (Right conVal)
+             match (conP 'Tag [varP conKey, wildP, varP conVal])
+                   (normalB $ parseContentsWith parseCon tvMap conKey 'conNotFoundFailTaggedValue [|T.pack|] [|T.unpack|])
+                   []
+        , do other <- newName "other"
+             match (varP other)
+                   ( normalB
+                     $ [|noTagFail|]
+                         `appE` litE (stringL $ show tName)
+                         `appE` ([|typeOf|] `appE` varE other)
+                   )
+                   []
+        ]
+
     mixedMatches tvMap =
         case sumEncoding opts of
+          TaggedValue -> error "TaggedValue: Should be handled already"
           TaggedObject {tagFieldName, contentsFieldName} ->
             parseObject $ parseTaggedObject tvMap tagFieldName contentsFieldName
           UntaggedValue -> error "UntaggedValue: Should be handled already"
@@ -739,7 +781,7 @@ consFromFRED jc tName opts instTys cons = do
                        ( normalB
                          $ [|noArrayFail|]
                              `appE` litE (stringL $ show tName)
-                             `appE` ([|valueConName|] `appE` varE other)
+                             `appE` ([|typeOf|] `appE` varE other)
                        )
                        []
             ]
@@ -752,7 +794,7 @@ consFromFRED jc tName opts instTys cons = do
                    ( normalB
                      $ [|noObjectFail|]
                          `appE` litE (stringL $ show tName)
-                         `appE` ([|valueConName|] `appE` varE other)
+                         `appE` ([|typeOf|] `appE` varE other)
                    )
                    []
         ]
@@ -776,7 +818,7 @@ consFromFRED jc tName opts instTys cons = do
                         , constructorFields  = [] }
         conVal = do
       str <- newName "str"
-      caseE (varE conVal)
+      caseE (untagE conVal)
         [ match (conP 'String [varP str])
                 (guardedB
                   [ liftM2 (,) (normalG $ infixApp (varE str) [|(==)|] (conTxt opts conName)
@@ -803,7 +845,7 @@ consFromFRED jc tName opts instTys cons = do
       letE [ letIx conKey 0
            , letIx conVal 1
            ]
-           (caseE (varE conKey)
+           (caseE (untagE conKey)
                   [ do txt <- newName "txtY"
                        match (conP 'String [varP txt])
                              (normalB $ parseContents tvMap
@@ -818,7 +860,7 @@ consFromFRED jc tName opts instTys cons = do
                              ( normalB
                                $ [|firstElemNoStringFail|]
                                      `appE` litE (stringL $ show tName)
-                                     `appE` ([|valueConName|] `appE` varE other)
+                                     `appE` ([|typeOf|] `appE` varE other)
                              )
                              []
                   ]
@@ -840,7 +882,10 @@ consFromFRED jc tName opts instTys cons = do
                        []
             ]
 
-    parseContents tvMap conKey contents errorFun pack unpack=
+    parseContents tvMap conKey contents =
+        parseContentsWith (\con -> parseArgs jc tvMap tName opts con contents) tvMap conKey
+
+    parseContentsWith parseCon tvMap conKey errorFun pack unpack =
         caseE (varE conKey)
               [ match wildP
                       ( guardedB $
@@ -848,8 +893,7 @@ consFromFRED jc tName opts instTys cons = do
                                                      [|(==)|]
                                                      (pack `appE`
                                                         conNameExp opts con)
-                             e <- checkExi tvMap con $
-                                  parseArgs jc tvMap tName opts con contents
+                             e <- checkExi tvMap con $ parseCon con
                              return (g, e)
                         | con <- cons
                         ]
@@ -959,27 +1003,33 @@ nonEmpty :: [a] -> (a, [a])
 nonEmpty (x:xs) = (x,xs)
 nonEmpty []     = error "unexpected empty list"
 
-getValField :: Name -> String -> [MatchQ] -> Q Exp
-getValField obj valFieldName matches = do
+getValField :: (Name -> Q Exp) -> Name -> String -> [MatchQ] -> Q Exp
+getValField scrutinee obj valFieldName matches = do
   val <- newName "val"
   doE [ bindS (varP val) $ infixApp (varE obj)
                                     [|(.:)|]
                                     ([|Key.fromString|] `appE`
                                        litE (stringL valFieldName))
-      , noBindS $ caseE (varE val) matches
+      , noBindS $ caseE (scrutinee val) matches
       ]
 
-matchCases :: Either (String, Name) Name -> [MatchQ] -> Q Exp
-matchCases (Left (valFieldName, obj)) = getValField obj valFieldName
-matchCases (Right valName)            = caseE (varE valName)
+-- | Match the value of a constructor. The first argument is 'varE' to keep its
+-- tags, for a field, or 'untagE' to ignore them.
+matchCases :: (Name -> Q Exp) -> Either (String, Name) Name -> [MatchQ] -> Q Exp
+matchCases scrutinee (Left (valFieldName, obj)) = getValField scrutinee obj valFieldName
+matchCases scrutinee (Right valName)            = caseE (scrutinee valName)
 
--- | Generates code to parse the JSON encoding of a single constructor.
+-- | A 'Value' without its tags.
+untagE :: Name -> Q Exp
+untagE valName = [|untag|] `appE` varE valName
+
+-- | Generates code to parse the FRED encoding of a single constructor.
 parseArgs :: FREDClass -- ^ The FromFRED variant being derived.
           -> TyVarMap -- ^ Maps the last type variables to their decoding
                       --   function arguments.
           -> Name -- ^ Name of the type to which the constructor belongs.
           -> Options -- ^ Encoding options.
-          -> ConstructorInfo -- ^ Constructor for which to generate JSON parsing code.
+          -> ConstructorInfo -- ^ Constructor for which to generate FRED parsing code.
           -> Either (String, Name) Name -- ^ Left (valFieldName, objName) or
                                         --   Right valName
           -> Q Exp
@@ -995,7 +1045,7 @@ parseArgs _ _ tName _
                   , constructorVariant = NormalConstructor
                   , constructorFields  = [] }
   (Right valName) =
-    caseE (varE valName) $ parseNullaryMatches tName conName
+    caseE (untagE valName) $ parseNullaryMatches tName conName
 
 -- Unary constructors.
 parseArgs jc tvMap _ _
@@ -1004,7 +1054,7 @@ parseArgs jc tvMap _ _
                   , constructorFields  = [argTy] }
   contents = do
     argTy' <- resolveTypeSynonyms argTy
-    matchCases contents $ parseUnaryMatches jc tvMap argTy' conName
+    matchCases varE contents $ parseUnaryMatches jc tvMap argTy' conName
 
 -- Polyadic constructors.
 parseArgs jc tvMap tName _
@@ -1014,7 +1064,7 @@ parseArgs jc tvMap tName _
   contents = do
     argTys' <- mapM resolveTypeSynonyms argTys
     let len = genericLength argTys'
-    matchCases contents $ parseProduct jc tvMap argTys' tName conName len
+    matchCases untagE contents $ parseProduct jc tvMap argTys' tName conName len
 
 -- Records.
 parseArgs jc tvMap tName opts
@@ -1036,7 +1086,7 @@ parseArgs jc tvMap tName opts
       _ -> do
         obj <- newName "recObj"
         argTys' <- mapM resolveTypeSynonyms argTys
-        caseE (varE valName)
+        caseE (untagE valName)
           [ match (conP 'Object [varP obj]) (normalB $
               parseRecord jc tvMap argTys' opts tName conName fields obj False) []
           , matchFailed tName conName "Object"
@@ -1050,9 +1100,9 @@ parseArgs jc tvMap tName _
                   , constructorFields  = argTys }
   contents = do
     argTys' <- mapM resolveTypeSynonyms argTys
-    matchCases contents $ parseProduct jc tvMap argTys' tName conName 2
+    matchCases untagE contents $ parseProduct jc tvMap argTys' tName conName 2
 
--- | Generates code to parse the JSON encoding of an n-ary
+-- | Generates code to parse the FRED encoding of an n-ary
 -- constructor.
 parseProduct :: FREDClass -- ^ The FromFRED variant being derived.
              -> TyVarMap -- ^ Maps the last type variables to their decoding
@@ -1103,7 +1153,7 @@ matchFailed tName conName expected = do
   match (varP other)
         ( normalB $ parseTypeMismatch tName conName
                       (litE $ stringL expected)
-                      ([|valueConName|] `appE` varE other)
+                      ([|typeOf|] `appE` varE other)
         )
         []
 
@@ -1174,6 +1224,14 @@ conNotFoundFailObjectSingleField t cs o =
 conNotFoundFailTaggedObject :: String -> [String] -> String -> Parser fail
 conNotFoundFailTaggedObject t cs o =
     fail $ printf "When parsing %s expected an Object with a tag field where the value is one of [%s], but got %s."
+                  t (intercalate ", " cs) o
+
+noTagFail :: String -> String -> Parser fail
+noTagFail t o = fail $ printf "When parsing %s expected a Tag but got %s." t o
+
+conNotFoundFailTaggedValue :: String -> [String] -> String -> Parser fail
+conNotFoundFailTaggedValue t cs o =
+    fail $ printf "When parsing %s expected a Tag with one of the names [%s], but got %s."
                   t (intercalate ", " cs) o
 
 parseTypeMismatch' :: String -> String -> String -> String -> Parser fail
@@ -1786,15 +1844,6 @@ fieldLabel :: Options -- ^ Encoding options
            -> Name
            -> String
 fieldLabel opts = fieldLabelModifier opts . nameBase
-
--- | The name of the outermost 'Value' constructor.
-valueConName :: Value -> String
-valueConName (Object _) = "Object"
-valueConName (Array  _) = "Array"
-valueConName (String _) = "String"
-valueConName (Number _) = "Number"
-valueConName (Bool   _) = "Boolean"
-valueConName Null       = "Null"
 
 applyCon :: Name -> Name -> Pred
 applyCon con t = AppT (ConT con) (VarT t)

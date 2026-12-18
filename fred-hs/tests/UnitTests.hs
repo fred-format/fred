@@ -31,7 +31,7 @@ import Data.Fred.TH (deriveFRED, deriveToFRED, deriveToFRED1)
 import Data.Fred.Types
   ( Options(..), Result(Success, Error), ToFRED(..)
   , Value(..), camelTo, camelTo2
-  , defaultOptions, formatPath, formatRelativePath, omitNothingFields, parse)
+  , defaultOptions, defaultTaggedObject, formatPath, formatRelativePath, omitNothingFields, parse)
 import Data.Char (toUpper, GeneralCategory(Control,Surrogate), generalCategory)
 import Data.Fixed (Nano)
 import Data.HashMap.Strict (HashMap)
@@ -233,7 +233,7 @@ showOptions =
         ++ ", allNullaryToStringTag = True"
         ++ ", omitNothingFields = False"
         ++ ", allowOmittedFields = True"
-        ++ ", sumEncoding = TaggedObject {tagFieldName = \"tag\", contentsFieldName = \"contents\"}"
+        ++ ", sumEncoding = TaggedValue"
         ++ ", unwrapUnaryRecords = False"
         ++ ", tagSingleConstructors = False"
         ++ ", rejectUnknownFields = False"
@@ -292,13 +292,13 @@ deriveFRED defaultOptions{rejectUnknownFields=True} ''UnknownFieldsTag
 
 newtype UnknownFieldsUnaryTagged = UnknownFieldsUnaryTagged { knownFieldUnaryTagged :: Int }
   deriving (Eq, Show, Generic)
-deriveFRED defaultOptions{tagSingleConstructors=True,rejectUnknownFields=True} ''UnknownFieldsUnaryTagged
+deriveFRED defaultOptions{tagSingleConstructors=True,rejectUnknownFields=True,sumEncoding=defaultTaggedObject} ''UnknownFieldsUnaryTagged
 
 data UnknownFieldsSum
   = UnknownFields1 { knownField1 :: Int }
   | UnknownFields2 { knownField2 :: Int }
   deriving (Eq, Show, Generic)
-deriveFRED defaultOptions{rejectUnknownFields=True} ''UnknownFieldsSum
+deriveFRED defaultOptions{rejectUnknownFields=True,sumEncoding=defaultTaggedObject} ''UnknownFieldsSum
 
 unknownFields :: [TestTree]
 unknownFields = concat
@@ -342,7 +342,7 @@ unknownFields = concat
         (Error "nknown fields: [\"unknownField\"]" :: Result UnknownFieldsUnaryTagged)
     ]
     where
-        opts = defaultOptions{rejectUnknownFields=True}
+        opts = defaultOptions{rejectUnknownFields=True,sumEncoding=defaultTaggedObject}
         taggedOpts = opts{tagSingleConstructors=True}
         assertApprox :: (Show a, Eq a) => Result a -> Result a -> IO ()
         assertApprox (Error expected) (Error actual) | expected `isSuffixOf` actual = return ()

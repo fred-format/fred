@@ -12,6 +12,7 @@ import Test.QuickCheck (shrink)
 import Data.Char (isLower, isUpper, isDigit, isSpace)
 import Data.Foldable.WithIndex (ifoldl')
 
+import qualified Data.ByteString as B
 import qualified Data.Text as T
 import qualified Data.Fred.Key as K
 import qualified Data.Scientific as Sci
@@ -89,3 +90,7 @@ instance ShrinkMetric Value where
     metric (Number n)  = 1 + metric n
     metric (Array xs)  = foldl' (\acc x -> acc + 1 + metric x) 1 xs
     metric (Object xs) = ifoldl' (\k acc x -> acc + metric (k, x)) 1 xs
+    metric (NonFinite _) = 1
+    metric (Temporal _)  = 1
+    metric (Bytes b)     = foldl' (\acc w -> acc + 1 + toInteger w) 1 (B.unpack b)
+    metric (Tag t m x)   = 1 + (if t == "a" then 0 else 1) + metric (Object m) + metric x

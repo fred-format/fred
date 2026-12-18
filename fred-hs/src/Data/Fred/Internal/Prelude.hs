@@ -1,5 +1,5 @@
 
--- Prelude additions for @aeson@, reducing the amount of imports per module.
+-- Prelude additions for this package, reducing the amount of imports per module.
 module Data.Fred.Internal.Prelude (
     module X,
 ) where

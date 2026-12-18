@@ -19,6 +19,12 @@ module Data.Fred.Encoding.Internal
     -- * Predicates
     , nullEncoding
     -- * Encoding constructors
+    , tag
+    , tagWith
+    , nullaryTag
+    , unsafeTagSBS
+    , bytes
+    , nonFinite
     , emptyArray_
     , emptyObject_
     , wrapObject
@@ -54,15 +60,23 @@ module Data.Fred.Encoding.Internal
     , utcTime
     , timeOfDay
     , zonedTime
+    -- ** Time as Text
+    , dayText
+    , localTimeText
+    , utcTimeText
+    , timeOfDayText
+    , zonedTimeText
     -- ** value
     , value
-    -- ** JSON tokens
+    -- ** Punctuation
     , comma, colon, openBracket, closeBracket, openCurly, closeCurly
     ) where
 
 import Data.Fred.Internal.Prelude hiding (empty)
 
-import Data.Fred.Types.Internal (Value, Key)
+import Data.ByteString (ByteString)
+import Data.Fred.Types.Internal (Value, Key, NonFinite, Object)
+import Data.Fred.Types.Scalar (toNonFinite)
 import Data.ByteString.Builder (Builder, char7, toLazyByteString)
 import Data.ByteString.Short (ShortByteString)
 import qualified Data.Fred.Key as Key
@@ -75,9 +89,9 @@ import qualified Data.ByteString.Lazy as BSL
 import qualified Data.Text.Lazy as LT
 import qualified Data.Text.Short as ST
 
--- | An encoding of a JSON value.
+-- | An encoding of a FRED value.
 --
--- @tag@ represents which kind of JSON the Encoding is encoding to,
+-- @tag@ represents which kind of FRED the Encoding is encoding to,
 -- we reuse 'Text' and 'Value' as tags here.
 newtype Encoding' tag = Encoding {
       fromEncoding :: Builder
@@ -90,7 +104,7 @@ type Encoding = Encoding' Value
 -- | Make Encoding from Builder.
 --
 -- Use with care! You have to make sure that the passed Builder
--- is a valid JSON Encoding!
+-- is a valid FRED Encoding!
 unsafeToEncoding :: Builder -> Encoding' a
 unsafeToEncoding = Encoding
 
@@ -115,12 +129,11 @@ instance Ord (Encoding' a) where
     compare (Encoding a) (Encoding b) =
       compare (toLazyByteString a) (toLazyByteString b)
 
--- | @since 2.2.0.0
 instance IsString (Encoding' a) where
   fromString = string
 
 -- | A series of values that, when encoded, should be separated by
--- commas. Since 0.11.0.0, the '.=' operator is overloaded to create
+-- commas. The '.=' operator is overloaded to create
 -- either @(Text, Value)@ or 'Series'. You can use Series when
 -- encoding directly to a bytestring builder as in the following
 -- example:
@@ -146,9 +159,6 @@ pair' name val = Value $ retagEncoding $ retagEncoding name >< colon >< val
 -- @
 -- 'pair' "foo" v = 'unsafePair' "\\"foo\\":" v
 -- @
---
--- @since 2.0.3.0
---
 unsafePairSBS :: ShortByteString -> Encoding -> Series
 unsafePairSBS k v = Value $ retagEncoding $ Encoding (B.shortByteString k) >< v
 {-# INLINE unsafePairSBS #-}
@@ -178,6 +188,33 @@ wrapArray e = retagEncoding $ openBracket >< e >< closeBracket
 wrapObject :: Encoding' a -> Encoding
 wrapObject e = retagEncoding $ openCurly >< e >< closeCurly
 
+-- | Encode a tag and its value: @tag \"Some\" (int 3)@ gives @Some 3@.
+--
+-- It calls 'error' if 'Data.Fred.isTagName' is false for the name.
+tag :: Text -> Encoding -> Encoding
+tag name = tagWith name mempty
+
+-- | Encode a tag with metadata and a value.
+tagWith :: Text -> Object -> Encoding -> Encoding
+tagWith name meta (Encoding v) = Encoding $ EB.tag name meta (Just v)
+
+-- | Encode a tag without a value, like @.none@.
+nullaryTag :: Text -> Encoding
+nullaryTag name = Encoding $ EB.tag name mempty Nothing
+
+-- | A variant of 'tag' where the name is already encoded, with the space after
+-- it or the dot before it.
+unsafeTagSBS :: ShortByteString -> Encoding -> Encoding
+unsafeTagSBS name (Encoding v) = Encoding $ B.shortByteString name <> v
+{-# INLINE unsafeTagSBS #-}
+
+-- | Encode bytes as base64, like @#\"aGk=\"@.
+bytes :: ByteString -> Encoding
+bytes = Encoding . EB.bytes
+
+nonFinite :: NonFinite -> Encoding
+nonFinite = Encoding . EB.nonFinite
+
 null_ :: Encoding
 null_ = Encoding EB.null_
 
@@ -198,7 +235,7 @@ list to' (x:xs) = openBracket >< to' x >< commas xs >< closeBracket
     commas = foldr (\v vs -> comma >< to' v >< vs) empty
 {-# INLINE list #-}
 
--- | Encode as JSON object
+-- | Encode as FRED object
 dict
     :: (k -> Encoding' Key)                           -- ^ key encoding
     -> (v -> Encoding)                                -- ^ value encoding
@@ -253,7 +290,6 @@ lazyText t = Encoding $
     B.char7 '"' <>
     LT.foldrChunks (\x xs -> EB.unquoted x <> xs) (B.char7 '"') t
 
--- | @since 2.0.2.0
 shortText :: ST.ShortText -> Encoding' a
 shortText t = Encoding $
     B.char7 '"' <>
@@ -322,13 +358,13 @@ float = realFloatToEncoding $ Encoding . B.floatDec
 -- "42.0"
 --
 -- >>> double (0/0)
--- "null"
+-- "nan"
 --
 -- >>> double (1/0)
--- "\"+inf\""
+-- "inf"
 --
 -- >>> double (-23/0)
--- "\"-inf\""
+-- "-inf"
 --
 double :: Double -> Encoding
 double = realFloatToEncoding $ Encoding . B.doubleDec
@@ -337,10 +373,7 @@ scientific :: Scientific -> Encoding
 scientific = Encoding . EB.scientific
 
 realFloatToEncoding :: RealFloat a => (a -> Encoding) -> a -> Encoding
-realFloatToEncoding e d
-    | isNaN d      = null_
-    | isInfinite d = if d > 0 then Encoding "\"+inf\"" else Encoding "\"-inf\""
-    | otherwise    = e d
+realFloatToEncoding e d = maybe (e d) (Encoding . EB.nonFinite) (toNonFinite d)
 {-# INLINE realFloatToEncoding #-}
 
 -------------------------------------------------------------------------------
@@ -411,8 +444,14 @@ scientificText = Encoding . EB.quote . EB.scientific
 -- time
 -------------------------------------------------------------------------------
 
-day :: Day -> Encoding' a
-day = Encoding . EB.quote . EB.day
+-- The functions that return an 'Encoding' write a literal of FRED. For a value
+-- that has none, like the year 10000, they write a string.
+
+day :: Day -> Encoding
+day = Encoding . EB.dayLiteral
+
+dayText :: Day -> Encoding' a
+dayText = Encoding . EB.quote . EB.day
 
 month :: Month -> Encoding' a
 month = Encoding . EB.quote . EB.month
@@ -420,17 +459,29 @@ month = Encoding . EB.quote . EB.month
 quarter :: Quarter -> Encoding' a
 quarter = Encoding . EB.quote . EB.quarter
 
-localTime :: LocalTime -> Encoding' a
-localTime = Encoding . EB.quote . EB.localTime
+localTime :: LocalTime -> Encoding
+localTime = Encoding . EB.localTimeLiteral
 
-utcTime :: UTCTime -> Encoding' a
-utcTime = Encoding . EB.quote . EB.utcTime
+localTimeText :: LocalTime -> Encoding' a
+localTimeText = Encoding . EB.quote . EB.localTime
 
-timeOfDay :: TimeOfDay -> Encoding' a
-timeOfDay = Encoding . EB.quote . EB.timeOfDay
+utcTime :: UTCTime -> Encoding
+utcTime = Encoding . EB.utcTimeLiteral
 
-zonedTime :: ZonedTime -> Encoding' a
-zonedTime = Encoding . EB.quote . EB.zonedTime
+utcTimeText :: UTCTime -> Encoding' a
+utcTimeText = Encoding . EB.quote . EB.utcTime
+
+timeOfDay :: TimeOfDay -> Encoding
+timeOfDay = Encoding . EB.timeLiteral
+
+timeOfDayText :: TimeOfDay -> Encoding' a
+timeOfDayText = Encoding . EB.quote . EB.timeOfDay
+
+zonedTime :: ZonedTime -> Encoding
+zonedTime = Encoding . EB.zonedTimeLiteral
+
+zonedTimeText :: ZonedTime -> Encoding' a
+zonedTimeText = Encoding . EB.quote . EB.zonedTime
 
 -------------------------------------------------------------------------------
 -- Value

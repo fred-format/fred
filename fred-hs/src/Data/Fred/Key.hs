@@ -6,9 +6,7 @@
 {-# LANGUAGE TemplateHaskellQuotes #-}
 
 -- |
--- Strong type for JSON keys.
---
--- @since 2.0.0.0
+-- Strong type for FRED keys.
 
 module Data.Fred.Key (
     Key,
@@ -59,11 +57,9 @@ coercionToText :: Maybe (Coercion Key Text)
 coercionToText = Just Coercion
 {-# INLINE coercionToText #-}
 
--- | @since 2.0.2.0
 toShortText :: Key -> ST.ShortText
 toShortText = ST.fromText . unKey
 
--- | @since 2.0.2.0
 fromShortText :: ST.ShortText -> Key
 fromShortText = Key . ST.toText
 
@@ -99,15 +95,12 @@ instance TH.Lift Key where
 
     liftTyped = TH.unsafeCodeCoerce . TH.lift
 
--- | @since 2.0.3.0
 instance QC.Arbitrary Key where
     arbitrary = fromString <$> QC.arbitrary
     shrink k  = fromString <$> QC.shrink (toString k)
 
--- | @since 2.0.3.0
 instance QC.CoArbitrary Key where
     coarbitrary = QC.coarbitrary . toString
 
--- | @since 2.0.3.0
 instance QC.Function Key where
     function = QC.functionMap toString fromString

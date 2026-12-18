@@ -13,7 +13,7 @@ import qualified Data.Text               as T
 
 -- | Parse 'Scientific' number from 'Text'.
 --
--- This is different from how JSON numbers are parsed: arbitrary leading zeroes are accepted.
+-- This is different from how FRED numbers are parsed: arbitrary leading zeroes are accepted.
 --
 scanScientific
     :: forall r. (Scientific -> Text -> r)

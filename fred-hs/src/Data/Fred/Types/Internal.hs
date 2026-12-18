@@ -1,6 +1,7 @@
 {-# LANGUAGE DeriveDataTypeable #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE Rank2Types #-}
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TemplateHaskellQuotes #-}
@@ -10,16 +11,17 @@
 -- Copyright:   (c) 2011-2016 Bryan O'Sullivan
 --              (c) 2011 MailRank, Inc.
 -- License:     BSD3
--- Maintainer:  Bryan O'Sullivan <bos@serpentine.com>
 -- Stability:   experimental
 -- Portability: portable
 --
--- Types for working with JSON data.
+-- Types for working with FRED data.
 
 module Data.Fred.Types.Internal
     (
-    -- * Core JSON types
+    -- * Core FRED types
       Value(..)
+    , NonFinite(..)
+    , Temporal(..)
     , Key
     , Array
     , emptyArray, isEmptyArray
@@ -85,8 +87,11 @@ import Data.Fred.Internal.Prelude
 import Control.DeepSeq (NFData(..))
 import Control.Exception (Exception (..))
 import Control.Monad (MonadPlus(..), ap)
+import Data.ByteString (ByteString)
 import Data.Char (isLower, isUpper, toLower, isAlpha, isAlphaNum)
+import Data.Fred.Internal.Syntax (isTagName)
 import Data.Fred.Key (Key)
+import Data.Fred.Types.Scalar (NonFinite (..), Temporal (..))
 import Data.Hashable (Hashable(..))
 import Data.List (intercalate)
 import Data.Text (pack, unpack)
@@ -94,6 +99,7 @@ import Data.Time.Format (FormatTime)
 import Data.Fred.KeyMap (KeyMap)
 import qualified Control.Monad as Monad
 import qualified Control.Monad.Fail as Fail
+import qualified Data.ByteString as B
 import qualified Data.Vector as V
 import qualified Language.Haskell.TH.Syntax as TH
 import qualified Data.Fred.Key as Key
@@ -103,13 +109,13 @@ import qualified Data.Text as T
 import qualified Test.QuickCheck as QC
 import Witherable (ordNub)
 
--- | Elements of a JSON path used to describe the location of an
+-- | Elements of a FRED path used to describe the location of an
 -- error.
 data JSONPathElement = Key Key
-                       -- ^ JSON path element of a key into an object,
+                       -- ^ FRED path element of a key into an object,
                        -- \"object.key\".
                      | Index {-# UNPACK #-} !Int
-                       -- ^ JSON path element of an index into an
+                       -- ^ FRED path element of an index into an
                        -- array, \"array[index]\".
                        deriving (Eq, Show, Ord)
 type JSONPath = [JSONPathElement]
@@ -263,7 +269,7 @@ type Failure f r   = JSONPath -> String -> f r
 -- | Success continuation.
 type Success a f r = a -> f r
 
--- | A JSON parser.  N.B. This might not fit your usual understanding of
+-- | A FRED parser.  N.B. This might not fit your usual understanding of
 --  "parser".  Instead you might like to think of 'Parser' as a "parse result",
 -- i.e. a parser to which the input has already been applied.
 newtype Parser a = Parser {
@@ -283,8 +289,6 @@ instance Monad.Monad Parser where
 
 
 -- |
---
--- @since 2.1.0.0
 instance MonadFix Parser where
     mfix f = Parser $ \path kf ks -> let x = runParser (f (fromISuccess x)) path IError ISuccess in
         case x of
@@ -343,19 +347,31 @@ apP d e = do
   b <$> e
 {-# INLINE apP #-}
 
--- | A JSON \"object\" (key\/value map).
+-- | A FRED \"object\" (key\/value map).
 type Object = KeyMap Value
 
--- | A JSON \"array\" (sequence).
+-- | A FRED \"array\" (sequence).
 type Array = Vector Value
 
--- | A JSON value represented as a Haskell value.
+-- | A FRED value represented as a Haskell value.
+--
+-- A document that is valid FRED only gives the first six constructors, which
+-- are the ones of @aeson@.
 data Value = Object !Object
            | Array !Array
            | String !Text
            | Number !Scientific
            | Bool !Bool
            | Null
+           | NonFinite !NonFinite
+             -- ^ @inf@, @-inf@ or @nan@.
+           | Temporal !Temporal
+             -- ^ A date, a time or a date-time.
+           | Bytes !ByteString
+             -- ^ @#\"aGVsbG8=\"@
+           | Tag !Text !Object !Value
+             -- ^ The name, the metadata and the value of a tag. A tag without
+             -- a value, like @.none@, has 'Null'.
              deriving (Eq, Read, Data, Generic)
 
 -- | Since version 1.5.6.0 version object values are printed in lexicographic key order
@@ -380,8 +396,17 @@ instance Show Value where
         $ showString "Object (fromList "
         . showsPrec 11 (KM.toAscList xs)
         . showChar ')'
+    showsPrec d (NonFinite x) = showParen (d > 10)
+        $ showString "NonFinite " . showsPrec 11 x
+    showsPrec d (Temporal x) = showParen (d > 10)
+        $ showString "Temporal " . showsPrec 11 x
+    showsPrec d (Bytes x) = showParen (d > 10)
+        $ showString "Bytes " . showsPrec 11 x
+    showsPrec d (Tag name meta x) = showParen (d > 10)
+        $ showString "Tag " . showsPrec 11 name
+        . showString " (fromList " . showsPrec 11 (KM.toAscList meta)
+        . showString ") " . showsPrec 11 x
 
--- | @since 2.0.3.0
 instance QC.Arbitrary Value where
     arbitrary = QC.sized arbValue
 
@@ -392,8 +417,15 @@ instance QC.Arbitrary Value where
         go (Number x) = Null : map Number (shrScientific x)
         go (Array x)  = Null : V.toList x ++ map (Array . V.fromList) (QC.liftShrink go (V.toList x))
         go (Object x) = Null : KM.elems x ++ map (Object . KM.fromList) (QC.liftShrink (QC.liftShrink go) (KM.toList x))
+        go (NonFinite _) = [Null]
+        go (Temporal _)  = [Null]
+        go (Bytes x)  = Null : map (Bytes . B.pack) (QC.shrink (B.unpack x))
+        go (Tag t m x) = Null : x : KM.elems m
+            ++ [Tag t KM.empty x | not (KM.null m)]
+            ++ [Tag "a" m x | t /= "a"]
+            ++ [Tag t (KM.fromList m') x | m' <- QC.liftShrink (QC.liftShrink go) (KM.toList m)]
+            ++ map (Tag t m) (go x)
 
--- | @since 2.0.3.0
 instance QC.CoArbitrary Value where
     coarbitrary Null       = QC.variant (0 :: Int)
     coarbitrary (Bool b)   = QC.variant (1 :: Int) . QC.coarbitrary b
@@ -401,29 +433,45 @@ instance QC.CoArbitrary Value where
     coarbitrary (Number x) = QC.variant (3 :: Int) . QC.coarbitrary (Sci.coefficient x) . QC.coarbitrary (Sci.base10Exponent x)
     coarbitrary (Array x)  = QC.variant (4 :: Int) . QC.coarbitrary (V.toList x)
     coarbitrary (Object x) = QC.variant (5 :: Int) . QC.coarbitrary (KM.toList x)
+    coarbitrary (NonFinite x) = QC.variant (6 :: Int) . QC.coarbitrary x
+    coarbitrary (Temporal x)  = QC.variant (7 :: Int) . QC.coarbitrary x
+    coarbitrary (Bytes x)     = QC.variant (8 :: Int) . QC.coarbitrary (B.unpack x)
+    coarbitrary (Tag t m x)   = QC.variant (9 :: Int) . QC.coarbitrary (T.unpack t) . QC.coarbitrary (KM.toList m) . QC.coarbitrary x
 
--- | @since 2.0.3.0
 instance QC.Function Value where
     function = QC.functionMap fwd bwd where
         fwd :: Value -> RepValue
-        fwd Null       = Left Nothing
-        fwd (Bool b)   = Left (Just b)
-        fwd (String x) = Right (Left (Left (T.unpack x)))
-        fwd (Number x) = Right (Left (Right (Sci.coefficient x, Sci.base10Exponent x)))
-        fwd (Array x)  = Right (Right (Left (V.toList x)))
-        fwd (Object x) = Right (Right (Right (KM.toList x)))
+        fwd Null       = Left (Left Nothing)
+        fwd (Bool b)   = Left (Left (Just b))
+        fwd (String x) = Left (Right (Left (T.unpack x)))
+        fwd (Number x) = Left (Right (Right (Sci.coefficient x, Sci.base10Exponent x)))
+        fwd (Array x)  = Right (Left (Left (V.toList x)))
+        fwd (Object x) = Right (Left (Right (KM.toList x)))
+        fwd (NonFinite x) = Right (Right (Left (Left (fromEnum x))))
+        fwd (Temporal x)  = Right (Right (Left (Right x)))
+        fwd (Bytes x)     = Right (Right (Right (Left (B.unpack x))))
+        fwd (Tag t m x)   = Right (Right (Right (Right (T.unpack t, KM.toList m, x))))
 
         bwd :: RepValue -> Value
-        bwd (Left Nothing)                = Null
-        bwd (Left (Just b))               = Bool b
-        bwd (Right (Left (Left x)))       = String (T.pack x)
-        bwd (Right (Left (Right (x, y)))) = Number (Sci.scientific x y)
-        bwd (Right (Right (Left x)))      = Array (V.fromList x)
-        bwd (Right (Right (Right x)))     = Object (KM.fromList x)
+        bwd (Left (Left Nothing))             = Null
+        bwd (Left (Left (Just b)))            = Bool b
+        bwd (Left (Right (Left x)))           = String (T.pack x)
+        bwd (Left (Right (Right (x, y))))     = Number (Sci.scientific x y)
+        bwd (Right (Left (Left x)))           = Array (V.fromList x)
+        bwd (Right (Left (Right x)))          = Object (KM.fromList x)
+        bwd (Right (Right (Left (Left x))))   = NonFinite (toEnum x)
+        bwd (Right (Right (Left (Right x))))  = Temporal x
+        bwd (Right (Right (Right (Left x))))  = Bytes (B.pack x)
+        bwd (Right (Right (Right (Right (t, m, x))))) = Tag (T.pack t) (KM.fromList m) x
 
 -- Used to implement QC.Function Value instance
-type RepValue
-    = Either (Maybe Bool) (Either (Either String (Integer, Int)) (Either [Value] [(Key, Value)]))
+type RepValue = Either
+    (Either (Maybe Bool) (Either String (Integer, Int)))
+    (Either
+        (Either [Value] [(Key, Value)])
+        (Either
+            (Either Int Temporal)
+            (Either [Word8] (String, [(Key, Value)], Value))))
 
 arbValue :: Int -> QC.Gen Value
 arbValue n
@@ -434,12 +482,22 @@ arbValue n
         , Number <$> arbScientific
         , pure emptyObject
         , pure emptyArray
+        , NonFinite <$> QC.arbitrary
+        , Temporal <$> QC.arbitrary
+        , Bytes . B.pack <$> QC.arbitrary
         ]
 
     | otherwise = QC.oneof
         [ Object <$> arbObject n
         , Array <$> arbArray  n
+        , Tag <$> arbTagName <*> QC.oneof [pure KM.empty, arbObject (n `div` 2)] <*> arbValue (n `div` 2)
         ]
+
+arbTagName :: QC.Gen Text
+arbTagName = QC.oneof
+    [ QC.elements ["a", "Some", "@ref", "x-1", "nullable"]
+    , arbText `QC.suchThat` isTagName
+    ]
 
 arbText :: QC.Gen Text
 arbText = T.pack <$> QC.arbitrary
@@ -478,15 +536,13 @@ arbPartition k = case compare k 1 of
 -- of either this package or its dependencies
 -- (<https://hackage.haskell.org/package/hashable hashable> and
 -- <https://hackage.haskell.org/package/unordered-containers unordered-containers>).
---
--- @since 1.5.2.0
 deriving instance Ord Value
 -- standalone deriving to attach since annotation.
 
 -- | A newtype wrapper for 'UTCTime' that uses the same non-standard
 -- serialization format as Microsoft .NET, whose
 -- <https://msdn.microsoft.com/en-us/library/system.datetime(v=vs.110).aspx System.DateTime>
--- type is by default serialized to JSON as in the following example:
+-- type is by default serialized to FRED as in the following example:
 --
 -- > /Date(1302547608878)/
 --
@@ -503,6 +559,10 @@ instance NFData Value where
     rnf (Number n) = rnf n
     rnf (Bool b)   = rnf b
     rnf Null       = ()
+    rnf (NonFinite x) = rnf x
+    rnf (Temporal x)  = rnf x
+    rnf (Bytes x)     = rnf x
+    rnf (Tag t m x)   = rnf t `seq` rnf m `seq` rnf x
 
 instance IsString Value where
     fromString = String . pack
@@ -516,11 +576,15 @@ hashValue s (String str) = s `hashWithSalt` (2::Int) `hashWithSalt` str
 hashValue s (Number n)   = s `hashWithSalt` (3::Int) `hashWithSalt` n
 hashValue s (Bool b)     = s `hashWithSalt` (4::Int) `hashWithSalt` b
 hashValue s Null         = s `hashWithSalt` (5::Int)
+hashValue s (NonFinite x) = s `hashWithSalt` (6::Int) `hashWithSalt` x
+hashValue s (Temporal x) = s `hashWithSalt` (7::Int) `hashWithSalt` x
+hashValue s (Bytes x)    = s `hashWithSalt` (8::Int) `hashWithSalt` x
+hashValue s (Tag t m x)  = s `hashWithSalt` (9::Int) `hashWithSalt` t
+                              `hashWithSalt` m `hashWithSalt` x
 
 instance Hashable Value where
     hashWithSalt = hashValue
 
--- | @since 0.11.0.0
 instance TH.Lift Value where
     lift Null       = [| Null |]
     lift (Bool b)   = [| Bool b |]
@@ -530,6 +594,11 @@ instance TH.Lift Value where
     lift (Array a)  = [| Array (V.fromList a') |]
       where a' = V.toList a
     lift (Object o) = [| Object o |]
+    lift (NonFinite x) = [| NonFinite x |]
+    lift (Temporal x)  = [| Temporal x |]
+    lift (Bytes x)     = [| Bytes x |]
+    lift (Tag t m x)   = [| Tag (pack s) m x |]
+      where s = unpack t
 
     liftTyped = TH.unsafeCodeCoerce . TH.lift
 
@@ -541,8 +610,6 @@ emptyArray = Array V.empty
 --
 -- Do note that if this is `False`, the `Value` may be a non-empty
 -- array, or it may not even be an array.
---
--- @since 2.3.1.0
 isEmptyArray :: Value -> Bool
 isEmptyArray (Array arr) = V.null arr
 isEmptyArray _ = False
@@ -575,23 +642,21 @@ parseEither m v = runParser (m v) [] onError Right
 
 -- | Run a 'Parser' with an 'Either' result type.
 -- If the parse fails, the 'Left' payload will contain an error message and a json path to failed element.
---
--- @since 2.1.0.0
 iparseEither :: (a -> Parser b) -> a -> Either (JSONPath, String) b
 iparseEither m v = runParser (m v) [] (\path msg -> Left (path, msg)) Right
 {-# INLINE iparseEither #-}
 
 -- | Annotate an error message with a
--- <http://goessner.net/articles/FredPath/ JSONPath> error location.
+-- <http://goessner.net/articles/JsonPath/ JSONPath> error location.
 formatError :: JSONPath -> String -> String
 formatError path msg = "Error in " ++ formatPath path ++ ": " ++ msg
 
--- | Format a <http://goessner.net/articles/FredPath/ JSONPath> as a 'String',
+-- | Format a <http://goessner.net/articles/JsonPath/ JSONPath> as a 'String',
 -- representing the root object as @$@.
 formatPath :: JSONPath -> String
 formatPath path = "$" ++ formatRelativePath path
 
--- | Format a <http://goessner.net/articles/FredPath/ JSONPath> as a 'String'
+-- | Format a <http://goessner.net/articles/JsonPath/ JSONPath> as a 'String'
 -- which represents the path relative to some root object.
 formatRelativePath :: JSONPath -> String
 formatRelativePath path = format "" path
@@ -628,7 +693,7 @@ object :: [Pair] -> Value
 object = Object . KM.fromList
 {-# INLINE object #-}
 
--- | Add JSON Path context to a parser
+-- | Add FRED Path context to a parser
 --
 -- When parsing a complex structure, it helps to annotate (sub)parsers
 -- with context, so that if an error occurs, you can find its location.
@@ -640,10 +705,8 @@ object = Object . KM.fromList
 --
 -- (Standard methods like '(.:)' already do this.)
 --
--- With such annotations, if an error occurs, you will get a JSON Path
+-- With such annotations, if an error occurs, you will get a FRED Path
 -- location of that error.
---
--- Since 0.10
 (<?>) :: Parser a -> JSONPathElement -> Parser a
 p <?> pathElem = Parser $ \path kf ks -> runParser p (pathElem:path) kf ks
 
@@ -654,8 +717,6 @@ p <?> pathElem = Parser $ \path kf ks -> runParser p (pathElem:path) kf ks
 -- > parseFRED (Object o) = modifyFailure
 -- >     ("Parsing of the Foo value failed: " ++)
 -- >     (Foo <$> o .: "someField")
---
--- Since 0.6.2.0
 modifyFailure :: (String -> String) -> Parser a -> Parser a
 modifyFailure f (Parser p) = Parser $ \path kf ks ->
     p path (\p' m -> kf p' (f m)) ks
@@ -670,15 +731,11 @@ prependFailure :: String -> Parser a -> Parser a
 prependFailure = modifyFailure . (++)
 
 -- | Throw a parser error with an additional path.
---
--- @since 1.2.1.0
 parserThrowError :: JSONPath -> String -> Parser a
 parserThrowError path' msg = Parser $ \path kf _ks ->
     kf (reverse path ++ path') msg
 
 -- | A handler function to handle previous errors and return to normal execution.
---
--- @since 1.2.1.0
 parserCatchError :: Parser a -> (JSONPath -> String -> Parser a) -> Parser a
 parserCatchError (Parser p) handler = Parser $ \path kf ks ->
     p path (\e msg -> runParser (handler e msg) path kf ks) ks
@@ -687,7 +744,7 @@ parserCatchError (Parser p) handler = Parser $ \path kf ks ->
 -- Generic and TH encoding configuration
 --------------------------------------------------------------------------------
 
--- | Options that specify how to encode\/decode your datatype to\/from JSON.
+-- | Options that specify how to encode\/decode your datatype to\/from FRED.
 --
 -- Options can be set using record syntax on 'defaultOptions' with the fields
 -- below.
@@ -704,12 +761,10 @@ data Options = Options
       -- the constructor tag. If 'False' the encoding will always
       -- follow the `sumEncoding`.
     , omitNothingFields :: Bool
-      -- ^ If 'True', record fields with a 'Nothing' value will be
-      -- omitted from the resulting object. If 'False', the resulting
-      -- object will include those fields mapping to @null@.
-      --
-      -- In @aeson-2.2@ this flag is generalised to omit all values with @'Data.Fred.Types.omitField' x = True@.
-      -- If 'False', the resulting object will include those fields encoded as specified. 
+      -- ^ If 'True', record fields for which @'Data.Fred.Types.omitField' x@ is
+      -- 'True', such as 'Nothing', will be omitted from the resulting object.
+      -- If 'False', the resulting object will include those fields, encoded as
+      -- specified (a 'Nothing' is @null@).
       --
       -- Note that this /does not/ affect parsing: 'Maybe' fields are
       -- optional regardless of the value of 'omitNothingFields'.
@@ -750,7 +805,19 @@ instance Show Options where
 
 -- | Specifies how to encode constructors of a sum datatype.
 data SumEncoding =
-    TaggedObject { tagFieldName      :: String
+    TaggedValue
+    -- ^ A constructor will be encoded to a tag, with the constructor tag
+    -- (modified by the 'constructorTagModifier') as its name. A record gives
+    -- @Circle {\"radius\": 1}@, a constructor with one field that is not a
+    -- record @Circle 1@, one with more fields @Rectangle [1,2]@, and one
+    -- without fields @.Point@.
+    --
+    -- The modified name must be an identifier of FRED (see
+    -- 'Data.Fred.isTagName'). Template Haskell reports a name that is not one
+    -- at compile time, and the generic encoder calls 'error'.
+    --
+    -- When decoding, the metadata of the tag is ignored.
+  | TaggedObject { tagFieldName      :: String
                  , contentsFieldName :: String
                  }
     -- ^ A constructor will be encoded to an object with a field
@@ -764,7 +831,7 @@ data SumEncoding =
     -- the 'contentsFieldName' field.
   | UntaggedValue
     -- ^ Constructor names won't be encoded. Instead only the contents of the
-    -- constructor will be encoded as if the type had a single constructor. JSON
+    -- constructor will be encoded as if the type had a single constructor. FRED
     -- encodings have to be disjoint for decoding to work properly.
     --
     -- When decoding, constructors are tried in the order of definition. If some
@@ -775,7 +842,7 @@ data SumEncoding =
     -- single field constructor that encodes to a string leads to ambiguity.
     --
     -- /Note:/ Only the last error is kept when decoding, so in the case of
-    -- malformed JSON, only an error for the last constructor will be reported.
+    -- malformed FRED, only an error for the last constructor will be reported.
   | ObjectWithSingleField
     -- ^ A constructor will be encoded to an object with a single
     -- field named after the constructor tag (modified by the
@@ -817,6 +884,9 @@ data FREDKeyOptions = FREDKeyOptions
 
 -- | Default encoding 'Options':
 --
+-- They are the ones of @aeson@, except for 'sumEncoding'. To write sum types
+-- as plain JSON, as @aeson@ does, set it to 'defaultTaggedObject'.
+--
 -- @
 -- 'Options'
 -- { 'fieldLabelModifier'      = id
@@ -824,7 +894,7 @@ data FREDKeyOptions = FREDKeyOptions
 -- , 'allNullaryToStringTag'   = True
 -- , 'omitNothingFields'       = False
 -- , 'allowOmittedFields'      = True
--- , 'sumEncoding'             = 'defaultTaggedObject'
+-- , 'sumEncoding'             = 'TaggedValue'
 -- , 'unwrapUnaryRecords'      = False
 -- , 'tagSingleConstructors'   = False
 -- , 'rejectUnknownFields'     = False
@@ -837,7 +907,7 @@ defaultOptions = Options
                  , allNullaryToStringTag   = True
                  , omitNothingFields       = False
                  , allowOmittedFields      = True
-                 , sumEncoding             = defaultTaggedObject
+                 , sumEncoding             = TaggedValue
                  , unwrapUnaryRecords      = False
                  , tagSingleConstructors   = False
                  , rejectUnknownFields     = False
@@ -872,7 +942,7 @@ defaultFREDKeyOptions = FREDKeyOptions id
 --   entries, except those capital letters that appear together,
 --   like \"API\".
 --
---   For use by Fred template haskell calls.
+--   For use by fred template haskell calls.
 --
 --   > camelTo '_' 'CamelCaseAPI' == "camel_case_api"
 camelTo :: Char -> String -> String
@@ -907,10 +977,8 @@ camelTo2 c = map toLower . go2 . go1
 -------------------------------------------------------------------------------
 
 -- | Exception thrown by 'throwDecode' and variants.
---
--- @since 2.1.2.0
 newtype FredException = FredException String
   deriving (Show)
 
 instance Exception FredException where
-    displayException (FredException str) = "aeson: " ++ str
+    displayException (FredException str) = "fred: " ++ str

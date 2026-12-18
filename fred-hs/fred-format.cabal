@@ -54,16 +54,23 @@ library
   other-modules:
     Data.Fred.Decoding.Conversion
     Data.Fred.Decoding.Internal
+    Data.Fred.Decoding.Lexer
+    Data.Fred.Decoding.Literals
+    Data.Fred.Encoding.BareKeys
     Data.Fred.Encoding.Builder
+    Data.Fred.Internal.Base64
     Data.Fred.Internal.ByteString
     Data.Fred.Internal.Functions
+    Data.Fred.Internal.Input
     Data.Fred.Internal.Prelude
     Data.Fred.Internal.Scientific
+    Data.Fred.Internal.Syntax
     Data.Fred.Internal.Text
     Data.Fred.Internal.TH
     Data.Fred.Internal.Unescape
     Data.Fred.Parser.Time
     Data.Fred.Types.Class
+    Data.Fred.Types.Scalar
     Data.Fred.Types.FromFRED
     Data.Fred.Types.Generic
     Data.Fred.Types.Internal
@@ -116,9 +123,13 @@ test-suite fred-tests
     DataFamilies.Instances
     DataFamilies.Properties
     DataFamilies.Types
+    Deriving
     Encoders
+    Envelope
     ErrorMessages
+    FredSpec
     Functions
+    Hostile
     Instances
     Options
     Properties
@@ -136,6 +147,7 @@ test-suite fred-tests
     Regression.Issue687
     Regression.Issue967
     SerializationFormatSpec
+    SharedSuite
     Types
     UnitTests
     UnitTests.FromFREDKey
@@ -164,6 +176,7 @@ test-suite fred-tests
     , directory
     , dlist
     , filepath
+    , deepseq
     , fred-format
     , generic-deriving      >=1.10   && <1.15
     , hashable

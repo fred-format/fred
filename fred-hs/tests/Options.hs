@@ -26,7 +26,13 @@ optsUnwrapUnaryRecords = optsDefault
 
 optsTaggedObject :: Options
 optsTaggedObject = optsDefault
-                   { allNullaryToStringTag = False }
+                   { allNullaryToStringTag = False
+                   , sumEncoding           = defaultTaggedObject
+                   }
+
+optsTaggedValue :: Options
+optsTaggedValue = optsDefault
+                  { allNullaryToStringTag = False }
 
 optsObjectWithSingleField :: Options
 optsObjectWithSingleField = optsDefault
@@ -48,6 +54,7 @@ optsTagSingleConstructors :: Options
 optsTagSingleConstructors = optsDefault
                             { tagSingleConstructors = True
                             , allNullaryToStringTag = False
+                            , sumEncoding           = defaultTaggedObject
                             }
 
 optsOptionField :: Options
@@ -59,10 +66,12 @@ optsOptionField = optsDefault
 optsRejectUnknownFields :: Options
 optsRejectUnknownFields = optsDefault
                           { rejectUnknownFields = True
+                          , sumEncoding         = defaultTaggedObject
                           }
 
 optsRejectUnknownFieldsTagged :: Options
 optsRejectUnknownFieldsTagged = optsDefault
                                 { rejectUnknownFields = True
                                 , tagSingleConstructors = True
+                                , sumEncoding           = defaultTaggedObject
                                 }

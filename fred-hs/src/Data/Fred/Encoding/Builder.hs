@@ -6,11 +6,10 @@
 -- Copyright:   (c) 2011 MailRank, Inc.
 --              (c) 2013 Simon Meier <iridcode@gmail.com>
 -- License:     BSD3
--- Maintainer:  Bryan O'Sullivan <bos@serpentine.com>
 -- Stability:   experimental
 -- Portability: portable
 --
--- Efficiently serialize a JSON value using the UTF-8 encoding.
+-- Efficiently serialize a FRED value using the UTF-8 encoding.
 
 module Data.Fred.Encoding.Builder
     (
@@ -26,6 +25,16 @@ module Data.Fred.Encoding.Builder
     , unquoted
     , quote
     , scientific
+    , nonFinite
+    , bytes
+    , tag
+    , temporal
+    , hasLiteral
+    , dayLiteral
+    , timeLiteral
+    , localTimeLiteral
+    , zonedTimeLiteral
+    , utcTimeLiteral
     , day
     , month
     , quarter
@@ -40,9 +49,12 @@ module Data.Fred.Encoding.Builder
 
 import Data.Fred.Internal.Prelude
 
-import Data.Fred.Types.Internal (Value (..), Key)
+import Data.Fred.Internal.Base64 (encodeBase64)
+import Data.Fred.Internal.Syntax (isTagName)
+import Data.Fred.Types.Internal (Value (..), Key, NonFinite (..), Temporal (..))
 import qualified Data.Fred.Key as Key
 import qualified Data.Fred.KeyMap as KM
+import Data.ByteString (ByteString)
 import Data.ByteString.Builder (Builder)
 import qualified Data.ByteString.Builder as B
 import Data.ByteString.Builder.Prim ((>$<), (>*<))
@@ -51,7 +63,7 @@ import Data.ByteString.Builder.Scientific (scientificBuilder)
 import Data.Char (chr, ord)
 import Data.Fixed (Fixed (..))
 import Data.Scientific (base10Exponent, coefficient)
-import Data.Text.Encoding (encodeUtf8BuilderEscaped)
+import Data.Text.Encoding (encodeUtf8Builder, encodeUtf8BuilderEscaped)
 import Data.Time (UTCTime(..))
 import Data.Time.Calendar (Day(..), toGregorian)
 import Data.Time.Calendar.Month (Month, pattern YearMonth)
@@ -61,10 +73,10 @@ import Data.Time.Clock (DiffTime, diffTimeToPicoseconds)
 import qualified Data.Text as T
 import qualified Data.Vector as V
 
--- | Encode a JSON value to a "Data.ByteString" 'B.Builder'.
+-- | Encode a FRED value to a "Data.ByteString" 'B.Builder'.
 --
 -- Use this function if you are encoding over the wire, or need to
--- prepend or append further bytes to the encoded JSON value.
+-- prepend or append further bytes to the encoded FRED value.
 encodeToBuilder :: Value -> Builder
 encodeToBuilder Null       = null_
 encodeToBuilder (Bool b)   = bool b
@@ -72,17 +84,21 @@ encodeToBuilder (Number n) = scientific n
 encodeToBuilder (String s) = text s
 encodeToBuilder (Array v)  = array v
 encodeToBuilder (Object m) = object m
+encodeToBuilder (NonFinite n) = nonFinite n
+encodeToBuilder (Temporal t)  = temporal t
+encodeToBuilder (Bytes b)     = bytes b
+encodeToBuilder (Tag t m v)   = tag t m (case v of Null -> Nothing; _ -> Just (encodeToBuilder v))
 
--- | Encode a JSON null.
+-- | Encode a FRED null.
 null_ :: Builder
 null_ = BP.primBounded (ascii4 ('n',('u',('l','l')))) ()
 
--- | Encode a JSON boolean.
+-- | Encode a FRED boolean.
 bool :: Bool -> Builder
 bool = BP.primBounded (BP.condB id (ascii4 ('t',('r',('u','e'))))
                                    (ascii5 ('f',('a',('l',('s','e'))))))
 
--- | Encode a JSON array.
+-- | Encode a FRED array.
 array :: V.Vector Value -> Builder
 array v
   | V.null v  = emptyArray_
@@ -92,7 +108,7 @@ array v
   where
     withComma a z = B.char8 ',' <> encodeToBuilder a <> z
 
--- Encode a JSON object.
+-- Encode a FRED object.
 object :: KM.KeyMap Value -> Builder
 object m = case KM.toList m of
     (x:xs) -> B.char8 '{' <> one x <> foldr withComma (B.char8 '}') xs
@@ -101,15 +117,39 @@ object m = case KM.toList m of
     withComma a z = B.char8 ',' <> one a <> z
     one (k,v)     = key k <> B.char8 ':' <> encodeToBuilder v
 
--- | Encode a JSON key.
+-- | Encode @inf@, @-inf@ or @nan@.
+nonFinite :: NonFinite -> Builder
+nonFinite PosInfinity = BP.primBounded (ascii3 ('i',('n','f'))) ()
+nonFinite NegInfinity = BP.primBounded (ascii4 ('-',('i',('n','f')))) ()
+nonFinite NaN         = BP.primBounded (ascii3 ('n',('a','n'))) ()
+
+-- | Encode bytes in base64.
+bytes :: ByteString -> Builder
+bytes b = B.char8 '#' <> quote (encodeBase64 b)
+
+-- | Encode a tag with its metadata and its encoded value, if it has one.
+tag :: T.Text -> KM.KeyMap Value -> Maybe Builder -> Builder
+tag name meta v
+    | not (isTagName name) = error $ "Data.Fred: a tag cannot have the name " ++ show name
+    | otherwise = case v of
+        Nothing -> B.char8 '.' <> start
+        Just b  -> start <> B.char8 ' ' <> b
+  where
+    start = encodeUtf8Builder name <> case KM.toList meta of
+        []       -> mempty
+        (x : xs) -> B.char8 ' ' <> B.char8 '(' <> one x <> foldr withComma (B.char8 ')') xs
+    withComma a z = B.char8 ',' <> one a <> z
+    one (k, x)    = key k <> B.char8 '=' <> encodeToBuilder x
+
+-- | Encode a FRED key.
 key :: Key -> Builder
 key = text . Key.toText
 
--- | Encode a JSON string.
+-- | Encode a FRED string.
 text :: T.Text -> Builder
 text t = B.char8 '"' <> unquoted t <> B.char8 '"'
 
--- | Encode a JSON string, without enclosing quotes.
+-- | Encode a FRED string, without enclosing quotes.
 unquoted :: T.Text -> Builder
 unquoted = encodeUtf8BuilderEscaped escapeAscii
 
@@ -117,7 +157,7 @@ unquoted = encodeUtf8BuilderEscaped escapeAscii
 quote :: Builder -> Builder
 quote b = B.char8 '"' <> b <> B.char8 '"'
 
--- | Encode a JSON string.
+-- | Encode a FRED string.
 string :: String -> Builder
 string t = B.char8 '"' <> BP.primMapListBounded go t <> B.char8 '"'
   where go = BP.condB (> '\x7f') BP.charUtf8 (c2w >$< escapeAscii)
@@ -140,7 +180,7 @@ escapeAscii =
 c2w :: Char -> Word8
 c2w c = fromIntegral (ord c)
 
--- | Encode a JSON number.
+-- | Encode a FRED number.
 scientific :: Scientific -> Builder
 scientific s
     | e < 0 || e > 1024 = scientificBuilder s
@@ -224,6 +264,52 @@ encodeYear y
             (a,b)  = ab `quotRem` 10
         in ('0',(digit a,(digit b,digit c)))
 {-# INLINE encodeYear #-}
+
+-- | Encode a date or a time.
+temporal :: Temporal -> Builder
+temporal t = case t of
+    Date x           -> dayLiteral x
+    Time x           -> timeLiteral x
+    LocalDateTime x  -> localTimeLiteral x
+    OffsetDateTime x -> zonedTimeLiteral x
+
+-- | Whether FRED has a literal for a value of the time package. The ones
+-- without it, like the year 10000, are written as @aeson@ does, as strings.
+hasLiteral :: Temporal -> Bool
+hasLiteral t = case t of
+    Date x                          -> hasDay x
+    Time x                          -> hasTime x
+    LocalDateTime x                 -> hasLocalTime x
+    OffsetDateTime (ZonedTime x tz) -> hasLocalTime x && abs (timeZoneMinutes tz) < 1440
+
+dayLiteral :: Day -> Builder
+dayLiteral d = literalIf (hasDay d) (day d)
+
+timeLiteral :: TimeOfDay -> Builder
+timeLiteral t = literalIf (hasTime t) (timeOfDay t)
+
+localTimeLiteral :: LocalTime -> Builder
+localTimeLiteral t = literalIf (hasLocalTime t) (localTime t)
+
+zonedTimeLiteral :: ZonedTime -> Builder
+zonedTimeLiteral t = literalIf (hasLiteral (OffsetDateTime t)) (zonedTime t)
+
+utcTimeLiteral :: UTCTime -> Builder
+utcTimeLiteral t@(UTCTime d s) = literalIf (hasDay d && s >= 0 && s < 86401) (utcTime t)
+
+literalIf :: Bool -> Builder -> Builder
+literalIf c b = if c then b else quote b
+{-# INLINE literalIf #-}
+
+-- | From 0000-01-01 to 9999-12-31.
+hasDay :: Day -> Bool
+hasDay (ModifiedJulianDay d) = d >= -678941 && d <= 2973483
+
+hasTime :: TimeOfDay -> Bool
+hasTime (TimeOfDay h m s) = h >= 0 && h <= 23 && m >= 0 && m <= 59 && s >= 0 && s < 61
+
+hasLocalTime :: LocalTime -> Bool
+hasLocalTime (LocalTime d t) = hasDay d && hasTime t
 
 timeOfDay :: TimeOfDay -> Builder
 timeOfDay t = timeOfDay64 (toTimeOfDay64 t)

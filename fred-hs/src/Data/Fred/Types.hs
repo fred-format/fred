@@ -3,16 +3,18 @@
 -- Copyright:   (c) 2011-2016 Bryan O'Sullivan
 --              (c) 2011 MailRank, Inc.
 -- License:     BSD3
--- Maintainer:  Bryan O'Sullivan <bos@serpentine.com>
 -- Stability:   experimental
 -- Portability: portable
 --
--- Types for working with JSON data.
+-- Types for working with FRED data.
 
 module Data.Fred.Types
     (
-    -- * Core JSON types
+    -- * Core FRED types
       Value(..)
+    , NonFinite(..)
+    , Temporal(..)
+    , isTagName
     , Key
     , Encoding
     , unsafeToEncoding
@@ -87,7 +89,7 @@ module Data.Fred.Types
     , toEncoding2
     , omitField2
 
-    -- ** Generic JSON classes
+    -- ** Generic FRED classes
     , GFromFRED
     , FromArgs
     , GToFRED
@@ -109,6 +111,9 @@ module Data.Fred.Types
     , withArray
     , withScientific
     , withBool
+    , withBytes
+    , withTag
+    , untag
     , withEmbeddedFRED
 
     , pairs
@@ -175,11 +180,12 @@ module Data.Fred.Types
     ) where
 
 import Data.Fred.Encoding (Encoding, unsafeToEncoding, fromEncoding, Series, pairs)
+import Data.Fred.Internal.Syntax (isTagName)
 import Data.Fred.Types.Class
 import Data.Fred.Types.Internal
 import Data.Foldable (toList)
 
--- | Encode a 'Foldable' as a JSON array.
+-- | Encode a 'Foldable' as a FRED array.
 foldable :: (Foldable t, ToFRED a) => t a -> Encoding
 foldable = toEncoding . toList
 {-# INLINE foldable #-}

@@ -1,4 +1,4 @@
--- | Like @<https://hackage.haskell.org/package/aeson-qq/docs/Data-Fred-QQ.html Data.Fred.QQ>@ but without interpolation.
+-- | A quasiquoter that checks FRED documents when the program is compiled.
 module Data.Fred.QQ.Simple (fredQQ) where
 
 import           Data.Fred
@@ -8,7 +8,7 @@ import           Language.Haskell.TH
 import           Language.Haskell.TH.Quote
 import           Language.Haskell.TH.Syntax (Lift (..))
 
--- | Converts a string representation of a JSON value into 'Data.Fred.Value' at compile-time.
+-- | Converts a string representation of a FRED value into 'Data.Fred.Value' at compile-time.
 --
 -- @
 -- {-\# LANGUAGE QuasiQuotes \#-}
@@ -17,7 +17,7 @@ import           Language.Haskell.TH.Syntax (Lift (..))
 -- import Data.Fred.QQ.Simple
 --
 -- joe :: 'Value'
--- joe = [fredQQ|{ "name": \"Joe\", "age": 12 }|]
+-- joe = [fredQQ|{ name: \"Joe\", age: 12 }|]
 -- @
 fredQQ :: QuasiQuoter
 fredQQ = QuasiQuoter

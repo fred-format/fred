@@ -2,8 +2,8 @@
 -- |
 --
 -- Functions in this module return well-formed 'Encoding''.
--- Polymorphic variants, which return @'Encoding' a@, return a textual JSON
--- value, so it can be used as both @'Encoding'' 'Text'@ and @'Encoding' = 'Encoding'' 'Value'@.
+-- Polymorphic variants, which return @'Encoding' a@, return a string
+-- of FRED, so it can be used as both @'Encoding'' 'Text'@ and @'Encoding' = 'Encoding'' 'Value'@.
 
 module Data.Fred.Encoding
     (
@@ -21,6 +21,11 @@ module Data.Fred.Encoding
     -- * Predicates
     , nullEncoding
     -- * Encoding constructors
+    -- ** Tags
+    , tag
+    , tagWith
+    , nullaryTag
+    -- ** Text, containers and other values
     , emptyArray_
     , emptyObject_
     , text
@@ -31,10 +36,11 @@ module Data.Fred.Encoding
     , dict
     , null_
     , bool
+    , bytes
     -- ** Decimal numbers
     , int8, int16, int32, int64, int
     , word8, word16, word32, word64, word
-    , integer, float, double, scientific
+    , integer, float, double, scientific, nonFinite
 
     -- ** Decimal numbers as Text
     , int8Text, int16Text, int32Text, int64Text, intText
@@ -49,6 +55,13 @@ module Data.Fred.Encoding
     , utcTime
     , timeOfDay
     , zonedTime
+
+    -- ** Time as Text
+    , dayText
+    , localTimeText
+    , utcTimeText
+    , timeOfDayText
+    , zonedTimeText
 
     -- ** value
     , value

@@ -17,7 +17,7 @@ import qualified Data.Time.FromText as FT
 
 type Parser a = Text -> Either String a
 
--- | Run a @text-iso8601@ parser as an aeson parser.
+-- | Run a @text-iso8601@ parser as a parser of this package.
 run :: Parser a -> Text -> Fred.Parser a
 run f t = case f t of
     Left err -> fail $ "could not parse date: " ++ err

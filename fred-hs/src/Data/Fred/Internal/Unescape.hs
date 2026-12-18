@@ -23,7 +23,7 @@ import qualified Data.Text.Internal       as T
 import Data.Fred.Internal.ByteString
 
 
--- | Unescape JSON text literal.
+-- | Unescape FRED text literal.
 --
 -- This function is exported mostly for testing and benchmarking purposes.
 unescapeText :: ByteString -> Either UnicodeException Text
@@ -41,7 +41,7 @@ throwDecodeError =
 -- This function is generated using staged-streams
 -- See: https://github.com/phadej/staged/blob/master/staged-streams-unicode/src/Unicode/JSON.hs
 --
--- Because @aeson@ better to not use template-haskell itself,
+-- To not use template-haskell here,
 -- we dump the splice and prettify it by hand a bit.
 --
 unescapeTextIO :: ByteString -> IO Text

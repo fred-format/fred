@@ -49,8 +49,8 @@ import qualified Data.Fred.Decoding as Dec
 
 encodeDouble :: Double -> Double -> Property
 encodeDouble num denom
-    | isNaN d      = encode d === "null"
-    | isInfinite d = if d > 0 then encode d === "\"+inf\"" else encode d === "\"-inf\""
+    | isNaN d      = encode d === "nan"
+    | isInfinite d = if d > 0 then encode d === "inf" else encode d === "-inf"
     | otherwise    = (read . L.unpack . encode) d === d
   where d = num / denom
 

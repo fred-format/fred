@@ -19,6 +19,7 @@ import Instances ()
 import Numeric.Natural (Natural)
 import Test.Tasty (TestTree, TestName)
 import Test.Tasty.Golden.Advanced (goldenTest)
+import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy.Char8 as L
 import qualified Data.HashMap.Strict as HM
 
@@ -193,7 +194,7 @@ outputLine :: String -> Output
 outputLine = pure
 
 fredGoldenTest :: TestName -> FilePath -> Output -> TestTree
-fredGoldenTest name ref out = goldenTest name (L.readFile ref) act cmp upd
+fredGoldenTest name ref out = goldenTest name (L.fromStrict <$> B.readFile ref) act cmp upd
   where
     act = pure (L.pack (unlines out))
     upd = L.writeFile ref

@@ -9,7 +9,6 @@ module Data.Fred.Decoding.Conversion (
 ) where
 
 import           Data.Fred.Key             (Key)
-import           Data.Scientific            (Scientific)
 
 import qualified Data.Fred.KeyMap          as KM
 import qualified Data.Fred.Types.Internal  as A
@@ -17,13 +16,16 @@ import qualified Data.ByteString            as B
 import qualified Data.ByteString.Lazy       as L
 import qualified Data.Vector                as V
 
+import           Data.Fred.Decoding.Lexer  (isBlank)
 import           Data.Fred.Decoding.Tokens
 
+-- | Whether the input has only white space and comments.
 bsSpace :: B.ByteString -> Bool
-bsSpace = B.all (\w -> w == 0x20 || w == 0x0a || w == 0x0d || w == 0x09)
+bsSpace = isBlank
 
+-- | Whether the input has only white space and comments.
 lbsSpace :: L.ByteString -> Bool
-lbsSpace = L.all (\w -> w == 0x20 || w == 0x0a || w == 0x0d || w == 0x09)
+lbsSpace = isBlank
 
 -- | Convert 'Tokens' to 'A.Value'.
 --
@@ -47,14 +49,18 @@ convert (TkLit l k)        _ f = f (lit l) k where
     lit LitTrue  = A.Bool True
     lit LitFalse = A.Bool False
 convert (TkText t k)       _ f = f (A.String t) k
-convert (TkNumber n k)     _ f = f (A.Number (num n)) k where
-    num :: Number -> Scientific
-    num (NumInteger m)    = fromInteger m
-    num (NumDecimal s)    = s
-    num (NumScientific s) = s
+convert (TkNumber n k)     _ f = f (num n) k where
+    num :: Number -> A.Value
+    num (NumInteger m)    = A.Number (fromInteger m)
+    num (NumDecimal s)    = A.Number s
+    num (NumScientific s) = A.Number s
+    num (NumNonFinite s)  = A.NonFinite s
 convert (TkArrayOpen arr)  g f = convertA arr g $ \xs k -> f (A.Array xs) k
 convert (TkRecordOpen rec) g f = convertR rec g $ \xs k -> f (A.Object xs) k
 convert (TkErr e)          g _ = g e
+convert (TkTemporal t k)   _ f = f (A.Temporal t) k
+convert (TkBytes b k)      _ f = f (A.Bytes b) k
+convert (TkTag t ts)       g f = convertR ts g $ \meta toks -> convert toks g $ \v k -> f (A.Tag t meta v) k
 
 convertA :: TkArray k e -> (e -> r) -> (A.Array -> k -> r) -> r
 convertA tka err kont = goA 0 id tka err $ \n xs -> kont (V.fromListN n xs) where
@@ -69,9 +75,9 @@ convertA tka err kont = goA 0 id tka err $ \n xs -> kont (V.fromListN n xs) wher
     goA !_ !_   (TkArrayErr e) g _ = g e
 
 convertR :: TkRecord k e -> (e -> r) -> (A.Object -> k -> r) -> r
-convertR tkr err kont = goR [] tkr err $ kont . KM.fromList where
-    -- we accumulate keys in reverse order
-    -- then the first duplicate key in objects wins (as KM.fromList picks last).
+convertR tkr err kont = goR [] tkr err $ kont . KM.fromListWith (\_ old -> old) where
+    -- we accumulate keys in reverse order: of two equal keys, the one that
+    -- comes first in this list is the last one of the document, which wins.
     goR :: [(Key, A.Value)]
         -> TkRecord k e
         -> (e -> r)
