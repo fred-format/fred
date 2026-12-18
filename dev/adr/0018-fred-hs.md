@@ -84,9 +84,10 @@ room for tags, dates and bytes, so an add-on package cannot read FRED.
   through a tag. It must use `withObject` and the others, or call `untag`.
 - A type with the new encoding must have its own tag: `cm Circle {...}` is not a
   `Circle`, since the first tag is the constructor.
-- In a `Maybe`, a tag without a value is first given to the type inside, and is
-  `Nothing` if that fails. So `.None` is `Nothing`, and so is a misspelled
-  nullary constructor.
+- In a `Maybe`, `.None` and `.Nothing` (also in lower case) are `Nothing`,
+  unless the type inside reads them. Any other tag without a value goes to the
+  type inside: a misspelled constructor is an error, and so is `.x` for a
+  `Maybe Int`, which other implementations read as null.
 - `Value` does not distinguish `1.0` from `1`, nor `-0.0` from `0`, as in aeson.
 - `1e400` is `Infinity` in a `Double`, as in aeson; `fred_ref.Config` makes it an
   error. In `Value` it is exact. An exponent outside the range of `Int` is an

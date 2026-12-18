@@ -38,7 +38,7 @@ tests = localOption (mkTimeout 20000000) $ testGroup "hostile input"
         , nested "metadata" "a (b=" "1" ") 1"
         , nested "nullary metadata" ".a (b=" "1" ")"
         , testCase "tags of a typed value" $ decodes (B8.concat [times 1000000 "a ", "1"]) (1 :: Int)
-        , testCase "Maybe of tags" $ decodes (B8.concat [times 1000000 "a ", "null"]) (Nothing :: Maybe Int)
+        , testCase "Maybe of tags" $ decodes (B8.concat [times 1000000 "a ", ".None"]) (Nothing :: Maybe Int)
         , fails "arrays without an end" (times 1000000 "[")
         , fails "objects without an end" (times 1000000 "{a:")
         , fails "tags without a value" (times 1000000 "a ")

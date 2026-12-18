@@ -1702,13 +1702,18 @@ instance (FromFRED a, FromFREDKey a) => FromFREDKey (Const a b) where
     fromFREDKey = coerce (fromFREDKey @a)
 
 
--- | @null@ is 'Nothing'. A tag without a value, like @.none@, is 'Nothing' if
--- the type inside does not read it.
+-- | @null@ is 'Nothing'. So are @.None@, @.none@, @.Nothing@ and @.nothing@,
+-- unless the type inside reads them. Any other tag without a value goes to the
+-- type inside, so a misspelled constructor is an error.
 instance FromFRED1 Maybe where
     liftParseFRED _ p _ a = case a of
         Null                      -> pure Nothing
-        Tag{} | Null <- untag a   -> (Just <$> p a) <|> pure Nothing
+        Tag{} | isNone a          -> (Just <$> p a) <|> pure Nothing
         _                         -> Just <$> p a
+      where
+        isNone (Tag n _ Null) = n `elem` ["None", "none", "Nothing", "nothing"]
+        isNone (Tag _ _ v)    = isNone v
+        isNone _              = False
 
     liftOmittedField _ = Just Nothing
 

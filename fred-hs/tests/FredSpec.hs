@@ -108,13 +108,18 @@ tagTests = testGroup "tags"
         , ignores "[[[1], x 2]]" (M.singleton [1] 2 :: Map [Int] Int)
         , ignores "{Left: x 1}" (Left 1 :: Either Int Int)
         , ignores "1" (Just (1 :: Int))
-        , ignores "null" (Nothing :: Maybe Int)
         , ignores "2026-12-18" (fromGregorian 2026 12 18)
         , ignores "#\"aGk\"" ("hi" :: B.ByteString)
         , ignores "\"monday\"" Monday
         , ignores "\"2026-12\"" (read "2026-12" :: YearMonth')
         , ignores "{numerator: 1, denominator: x 2}" (0.5 :: Rational)
         ]
+    , testGroup "Maybe"
+        [ testCase (show text) $ eitherDecode text @?= Right (Nothing :: Maybe Int)
+        | text <- ["null", ".None", ".none", ".Nothing", "None (a=1) null", "a .None"] ]
+    -- Regression (fred-hs, 2026-12-18): a misspelled constructor was Nothing.
+    , rejects @(Maybe Int) ".Nome" "Int"
+    , rejects @(Maybe Ordering) ".Lt" "Ordering"
     , testCase "Maybe keeps the tag of a Value" $
         decode "[x 1, .y]" @?= Just [Just (Tag "x" KM.empty (Number 1)), Just (Tag "y" KM.empty Null)]
     , testGroup "withTag"

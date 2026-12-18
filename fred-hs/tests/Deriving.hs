@@ -143,7 +143,7 @@ tests = testGroup "TaggedValue"
         , testCase "no tag" $ decode "{radius: 1}" @?= (Nothing :: Maybe Shape)
         , testCase "Maybe" $ do
             decode "[.Point, null, Circle {radius: 1}]" @?= Just [Just Point, Nothing, Just (Circle 1)]
-            decode ".Piont" @?= Just (Nothing :: Maybe Shape)
+            decode ".Piont" @?= (Nothing :: Maybe (Maybe Shape))
         , testCase "untagged objects that tag their sum types" $
             parse (genericParseFRED defaultOptions { sumEncoding = defaultTaggedObject }) (note "shape" (object ["tag" .= note "t" "Point"]))
                 @?= Success Point
