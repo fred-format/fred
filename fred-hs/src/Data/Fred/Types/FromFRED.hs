@@ -526,6 +526,7 @@ genericFromFREDKey opts = FromFREDKeyTextParser $ \t ->
   where
     cnames = unTagged2 (constructorTags (keyModifier opts) :: Tagged2 (Rep a) [String])
 
+-- | The generic representations that 'genericFromFREDKey' accepts.
 class    (ConstructorNames f, SumFromString f) => GFromFREDKey f where
 instance (ConstructorNames f, SumFromString f) => GFromFREDKey f where
 
@@ -666,6 +667,7 @@ parseFRED1 :: (FromFRED1 f, FromFRED a) => Value -> Parser (f a)
 parseFRED1 = liftParseFRED omittedField parseFRED parseFREDList
 {-# INLINE parseFRED1 #-}
 
+-- | 'omittedField' for a type with a lifted instance.
 omittedField1 :: (FromFRED1 f, FromFRED a) => Maybe (f a)
 omittedField1 = liftOmittedField omittedField
 
@@ -704,6 +706,7 @@ parseFRED2 :: (FromFRED2 f, FromFRED a, FromFRED b) => Value -> Parser (f a b)
 parseFRED2 = liftParseFRED2 omittedField parseFRED parseFREDList omittedField parseFRED parseFREDList
 {-# INLINE parseFRED2 #-}
 
+-- | 'omittedField' for a type with a lifted instance.
 omittedField2 :: (FromFRED2 f, FromFRED a, FromFRED b) => Maybe (f a b)
 omittedField2 = liftOmittedField2 omittedField omittedField
 

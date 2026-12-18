@@ -118,5 +118,7 @@ import Data.Fred.Types.ToFRED
 import Data.Fred.Types.Internal (Value)
 import Data.Fred.Encoding (Encoding)
 
+-- | The generic representations that 'genericToFRED' accepts.
 type GToFRED = GToFRED' Value
+-- | The generic representations that 'genericToEncoding' accepts.
 type GToEncoding = GToFRED' Encoding

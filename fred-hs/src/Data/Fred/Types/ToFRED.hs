@@ -522,6 +522,7 @@ class ToFREDKey a where
     default toFREDKeyList :: ToFRED a => ToFREDKeyFunction [a]
     toFREDKeyList = ToFREDKeyValue toFRED toEncoding
 
+-- | How to write a value as the key of an object.
 data ToFREDKeyFunction a
     = ToFREDKeyText !(a -> Key) !(a -> Encoding' Key)
       -- ^ key is encoded to string, produces object
@@ -580,10 +581,12 @@ contramapToFREDKeyFunction h x = case x of
 -- instance 'ToFREDKey' Color where
 --   'toFREDKey' = 'genericToFREDKey' 'defaultFREDKeyOptions'
 -- @
+-- | Write the name of a nullary constructor as a key.
 genericToFREDKey :: (Generic a, GToFREDKey (Rep a))
            => FREDKeyOptions -> ToFREDKeyFunction a
 genericToFREDKey opts = toFREDKeyKey (Key.fromString . keyModifier opts . getConName . from)
 
+-- | The generic representations that 'genericToFREDKey' accepts.
 class    GetConName f => GToFREDKey f
 instance GetConName f => GToFREDKey f
 
@@ -676,6 +679,7 @@ toEncoding1 :: (ToFRED1 f, ToFRED a) => f a -> Encoding
 toEncoding1 = liftToEncoding omitField toEncoding toEncodingList
 {-# INLINE toEncoding1 #-}
 
+-- | 'omitField' for a type with a lifted instance.
 omitField1 :: (ToFRED1 f, ToFRED a) => f a -> Bool
 omitField1 = liftOmitField omitField
 
@@ -708,6 +712,7 @@ toEncoding2 :: (ToFRED2 f, ToFRED a, ToFRED b) => f a b -> Encoding
 toEncoding2 = liftToEncoding2 omitField toEncoding toEncodingList omitField toEncoding toEncodingList
 {-# INLINE toEncoding2 #-}
 
+-- | 'omitField' for a type with a lifted instance.
 omitField2 :: (ToFRED2 f, ToFRED a, ToFRED b) => f a b -> Bool
 omitField2 = liftOmitField2 omitField omitField
 {-# INLINE omitField2 #-}

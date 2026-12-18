@@ -37,6 +37,7 @@ import qualified Data.Text.Short as ST
 import qualified Language.Haskell.TH.Syntax as TH
 import qualified Test.QuickCheck as QC
 
+-- | The key of an object.
 newtype Key = Key { unKey :: Text }
   deriving (Data)
 

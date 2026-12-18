@@ -1,0 +1,3 @@
+-- Without this, the solver can choose versions that leave out the tests.
+packages: .
+tests: True

@@ -118,6 +118,7 @@ data JSONPathElement = Key Key
                        -- ^ FRED path element of an index into an
                        -- array, \"array[index]\".
                        deriving (Eq, Show, Ord)
+-- | Where in a document an error is, from the outside in.
 type JSONPath = [JSONPathElement]
 
 -- | The internal result of running a 'Parser'.

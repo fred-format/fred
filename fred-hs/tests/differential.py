@@ -1,8 +1,8 @@
 """fred-hs against fred-ref: both accept the same documents and decode them
 to the same values, and fred-ref reads back what fred-hs writes.
 
-Run from `fred-hs/`, after `cabal build --enable-tests`:
-    FRED_HS_TESTS="$(cabal list-bin --enable-tests test:fred-tests)" \\
+Run from `fred-hs/`, after `cabal test`:
+    FRED_HS_TESTS="$(cabal list-bin fred-tests)" \\
         uv run --project ../fred-ref --with hypothesis pytest tests/differential.py
 """
 
