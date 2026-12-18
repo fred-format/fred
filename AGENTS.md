@@ -32,6 +32,11 @@ Each implementation is its own project; run its commands from its folder.
   generated documents; `MAVEN_REPOSITORY` is the local repository when it is
   not `~/.m2/repository`. `./mvnw test-compile exec:exec` runs the
   benchmarks (`-Djmh.args=...` for the options of JMH).
+- `fred-go/`: `go vet ./...` and `go test ./...` (shared suites, unit tests
+  and the tests that came from Go; Go 1.27+). `uv run --project ../fred-ref
+  --with hypothesis pytest internal/fredtest/differential.py` compares it
+  with `fred-ref` on generated documents. `go test . -run '^$' -bench
+  Corpus` compares its speed with `encoding/json/v2`.
 - `fred-rs/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
   sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
   benchmark corpus into `fred-rs/data/` before `cargo bench`.
@@ -69,6 +74,12 @@ Each implementation is its own project; run its commands from its folder.
   holds what is not JSON, shared by the byte and the char parser. The
   generators extend those of jackson-core, and `FredMapper` reads and writes
   tags as native type ids.
+- `fred-go/`: the everyday Go implementation (module
+  `github.com/fred-format/fred/fred-go`), a fork of `encoding/json/v2`
+  (package `fred`) and of `encoding/json/jsontext` (package `fredtext`) of
+  Go 1.27.5, imported unchanged in `caf6c1d` (ADR 0016). What is not JSON
+  is in the files `*_fred.go` and `internal/jsonwire/fred.go`.
+  `internal/fredtest/` holds the differential test.
 - `fred-<lang>/`: the pattern for every implementation (ADR 0012): based
   on the usual JSON library of the language, published as `fred-format`.
 - `spec/`: the language definition. `fred.md` is the specification,
