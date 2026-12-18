@@ -75,9 +75,9 @@ convertA tka err kont = goA 0 id tka err $ \n xs -> kont (V.fromListN n xs) wher
     goA !_ !_   (TkArrayErr e) g _ = g e
 
 convertR :: TkRecord k e -> (e -> r) -> (A.Object -> k -> r) -> r
-convertR tkr err kont = goR [] tkr err $ kont . KM.fromListWith (\_ old -> old) where
-    -- we accumulate keys in reverse order: of two equal keys, the one that
-    -- comes first in this list is the last one of the document, which wins.
+convertR tkr err kont = goR [] tkr err $ kont . KM.fromList . reverse where
+    -- we accumulate keys in reverse order. In the order of the document, the
+    -- last of two equal keys wins, and fromList is faster if the keys are sorted.
     goR :: [(Key, A.Value)]
         -> TkRecord k e
         -> (e -> r)
