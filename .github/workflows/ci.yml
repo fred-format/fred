@@ -93,6 +93,46 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_${{ matrix.java }}_X64"
           ./mvnw -B -ntp verify
 
+  fred-c:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cc: gcc, cxx: g++, args: "" }
+          - { os: ubuntu-latest, cc: gcc, cxx: g++, args: "-DFRED_SANITIZER=address" }
+          - { os: ubuntu-latest, cc: clang, cxx: clang++, args: "-DFRED_SANITIZER=address" }
+          - { os: ubuntu-latest, cc: gcc, cxx: g++, args: "-DFRED_FORCE_32_BIT=ON", packages: "gcc-multilib g++-multilib" }
+          - { os: ubuntu-latest, cc: gcc, cxx: g++, args: "-DFRED_DISABLE_FAST_FP_CONV=ON" }
+          - { os: macos-latest, cc: clang, cxx: clang++, args: "-DFRED_SANITIZER=address" }
+          - { os: windows-latest, cc: cl, cxx: cl, args: "" }
+    defaults:
+      run:
+        working-directory: fred-c
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+        if: matrix.packages
+      - run: cmake -S . -B build -DFRED_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release ${{ matrix.args }}
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+
+  fred-c-differential:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fred-c
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: cmake -S . -B build -DFRED_BUILD_TESTS=ON && cmake --build build --target conform
+      - run: uv run --project ../fred-ref --with hypothesis pytest test/differential.py
+        env:
+          FRED_CONFORM: build/conform
+
   fred-go:
     runs-on: ubuntu-latest
     defaults:
