@@ -25,6 +25,7 @@ maintainer:         The FRED authors
 category:           Text, Web, JSON
 build-type:         Simple
 tested-with:        GHC ==9.6.7
+extra-doc-files:    README.md
 extra-source-files: tests/golden/*.expected
 
 source-repository head
@@ -119,6 +120,7 @@ test-suite fred-tests
   main-is:          Tests.hs
   ghc-options:      -Wall -threaded -rtsopts
   other-modules:
+    Conform
     DataFamilies.Encoders
     DataFamilies.Instances
     DataFamilies.Properties
@@ -140,6 +142,7 @@ test-suite fred-tests
     PropertyRTFunctors
     PropertyTH
     PropUtils
+    ReadmeExample
     Regression.Issue1138
     Regression.Issue1198
     Regression.Issue351
