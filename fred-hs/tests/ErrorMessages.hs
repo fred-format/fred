@@ -10,8 +10,8 @@ module ErrorMessages
 
 import Prelude.Compat
 
-import Data.Aeson (FromJSON(..), Value, eitherDecode)
-import Data.Aeson.Types (Parser, listParser, parseEither)
+import Data.Fred (FromFRED(..), Value, eitherDecode)
+import Data.Fred.Types (Parser, listParser, parseEither)
 import Data.Algorithm.Diff (PolyDiff (..), getGroupedDiff)
 import Data.Proxy (Proxy(..))
 
@@ -32,9 +32,9 @@ import Types
 
 tests :: [TestTree]
 tests =
-  [ aesonGoldenTest "simple" "tests/golden/simple.expected" output
-  , aesonGoldenTest "generic" "tests/golden/generic.expected" (outputGeneric G)
-  , aesonGoldenTest "generic" "tests/golden/th.expected" (outputGeneric TH)
+  [ fredGoldenTest "simple" "tests/golden/simple.expected" output
+  , fredGoldenTest "generic" "tests/golden/generic.expected" (outputGeneric G)
+  , fredGoldenTest "generic" "tests/golden/th.expected" (outputGeneric TH)
   ]
 
 output :: Output
@@ -77,7 +77,7 @@ output = concat
       [ "[0,1,true]"
       ]
 
-  , testWith "listParser" (listParser parseJSON :: Value -> Parser [Int])
+  , testWith "listParser" (listParser parseFRED :: Value -> Parser [Int])
       [ "[true]"
       ]
   ]
@@ -88,24 +88,24 @@ outputGeneric :: Choice -> Output
 outputGeneric choice = concat
   [ testWith "OneConstructor"
       (select
-        thOneConstructorParseJSONDefault
-        gOneConstructorParseJSONDefault)
+        thOneConstructorParseFREDDefault
+        gOneConstructorParseFREDDefault)
       [ "\"X\""
       , "[0]"
       ]
 
   , testWith "Nullary"
       (select
-        thNullaryParseJSONString
-        gNullaryParseJSONString)
+        thNullaryParseFREDString
+        gNullaryParseFREDString)
       [ "\"X\""
       , "[]"
       ]
 
   , testWithSomeType "SomeType (tagged)"
       (select
-        thSomeTypeParseJSONTaggedObject
-        gSomeTypeParseJSONTaggedObject)
+        thSomeTypeParseFREDTaggedObject
+        gSomeTypeParseFREDTaggedObject)
       [ "{\"tag\": \"unary\", \"contents\": true}"
       , "{\"tag\": \"unary\"}"
       , "{\"tag\": \"record\"}"
@@ -117,8 +117,8 @@ outputGeneric choice = concat
 
   , testWithSomeType "SomeType (single-field)"
       (select
-        thSomeTypeParseJSONObjectWithSingleField
-        gSomeTypeParseJSONObjectWithSingleField)
+        thSomeTypeParseFREDObjectWithSingleField
+        gSomeTypeParseFREDObjectWithSingleField)
       [ "{\"unary\": {}}"
       , "{\"unary\": []}"
       , "{\"X\": []}"
@@ -132,8 +132,8 @@ outputGeneric choice = concat
 
   , testWithSomeType "SomeType (two-element array)"
       (select
-        thSomeTypeParseJSON2ElemArray
-        gSomeTypeParseJSON2ElemArray)
+        thSomeTypeParseFRED2ElemArray
+        gSomeTypeParseFRED2ElemArray)
       [ "[\"unary\", true]"
       , "[\"record\", null]"
       , "[\"X\", 0]"
@@ -146,8 +146,8 @@ outputGeneric choice = concat
 
   , testWithSomeType "SomeType (reject unknown fields)"
       (select
-        thSomeTypeParseJSONRejectUnknownFields
-        gSomeTypeParseJSONRejectUnknownFields)
+        thSomeTypeParseFREDRejectUnknownFields
+        gSomeTypeParseFREDRejectUnknownFields)
       [ "{\"tag\": \"record\", \"testone\": 1.0, \"testZero\": 1}"
       , "{\"testZero\": 1}"
       , "{\"tag\": \"record\", \"testone\": true, \"testtwo\": null, \"testthree\": null}"
@@ -155,30 +155,30 @@ outputGeneric choice = concat
 
   , testWithFoo "Foo (reject unknown fields)"
       (select
-        thFooParseJSONRejectUnknownFields
-        gFooParseJSONRejectUnknownFields)
+        thFooParseFREDRejectUnknownFields
+        gFooParseFREDRejectUnknownFields)
       [ "{\"tag\": \"foo\"}"
       ]
 
   , testWithFoo "Foo (reject unknown fields, tagged single)"
       (select
-        thFooParseJSONRejectUnknownFieldsTagged
-        gFooParseJSONRejectUnknownFieldsTagged)
+        thFooParseFREDRejectUnknownFieldsTagged
+        gFooParseFREDRejectUnknownFieldsTagged)
       [ "{\"tag\": \"foo\", \"unknownField\": 0}"
       ]
 
   , testWith "EitherTextInt"
       (select
-        thEitherTextIntParseJSONUntaggedValue
-        gEitherTextIntParseJSONUntaggedValue)
+        thEitherTextIntParseFREDUntaggedValue
+        gEitherTextIntParseFREDUntaggedValue)
       [ "\"X\""
       , "[]"
       ]
 
   , testWith "Product2 Int Bool"
       (select
-        thProduct2ParseJSON
-        gProduct2ParseJSON)
+        thProduct2ParseFRED
+        gProduct2ParseFRED)
       [ "[1, null]"
       , "[]"
       , "{}"
@@ -196,8 +196,8 @@ type Output = [String]
 outputLine :: String -> Output
 outputLine = pure
 
-aesonGoldenTest :: TestName -> FilePath -> Output -> TestTree
-aesonGoldenTest name ref out = goldenTest name (L.readFile ref) act cmp upd
+fredGoldenTest :: TestName -> FilePath -> Output -> TestTree
+fredGoldenTest name ref out = goldenTest name (L.readFile ref) act cmp upd
   where
     act = pure (L.pack (unlines out))
     upd = L.writeFile ref
@@ -221,9 +221,9 @@ testWith name parser ts =
       Left err -> outputLine err
       Right a -> outputLine $ show a) ts
 
-testFor :: forall a proxy. (FromJSON a, Show a)
+testFor :: forall a proxy. (FromFRED a, Show a)
         => String -> proxy a -> [L.ByteString] -> Output
-testFor name _ = testWith name (parseJSON :: Value -> Parser a)
+testFor name _ = testWith name (parseFRED :: Value -> Parser a)
 
 testWithSomeType :: String -> (Value -> Parser (SomeType Int)) -> [L.ByteString] -> Output
 testWithSomeType = testWith

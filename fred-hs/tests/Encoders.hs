@@ -9,9 +9,9 @@ module Encoders (module Encoders) where
 
 import Prelude.Compat
 
-import Data.Aeson.TH
-import Data.Aeson.Types
-import qualified Data.Aeson.Key as Key
+import Data.Fred.TH
+import Data.Fred.Types
+import qualified Data.Fred.Key as Key
 import Options
 import Types
 
@@ -19,97 +19,97 @@ import Types
 -- Nullary encoders/decoders
 --------------------------------------------------------------------------------
 
-thNullaryToJSONString :: Nullary -> Value
-thNullaryToJSONString = $(mkToJSON defaultOptions ''Nullary)
+thNullaryToFREDString :: Nullary -> Value
+thNullaryToFREDString = $(mkToFRED defaultOptions ''Nullary)
 
 thNullaryToEncodingString :: Nullary -> Encoding
 thNullaryToEncodingString = $(mkToEncoding defaultOptions ''Nullary)
 
-thNullaryParseJSONString :: Value -> Parser Nullary
-thNullaryParseJSONString = $(mkParseJSON defaultOptions ''Nullary)
+thNullaryParseFREDString :: Value -> Parser Nullary
+thNullaryParseFREDString = $(mkParseFRED defaultOptions ''Nullary)
 
 
-thNullaryToJSON2ElemArray :: Nullary -> Value
-thNullaryToJSON2ElemArray = $(mkToJSON opts2ElemArray ''Nullary)
+thNullaryToFRED2ElemArray :: Nullary -> Value
+thNullaryToFRED2ElemArray = $(mkToFRED opts2ElemArray ''Nullary)
 
 thNullaryToEncoding2ElemArray :: Nullary -> Encoding
 thNullaryToEncoding2ElemArray = $(mkToEncoding opts2ElemArray ''Nullary)
 
-thNullaryParseJSON2ElemArray :: Value -> Parser Nullary
-thNullaryParseJSON2ElemArray = $(mkParseJSON opts2ElemArray ''Nullary)
+thNullaryParseFRED2ElemArray :: Value -> Parser Nullary
+thNullaryParseFRED2ElemArray = $(mkParseFRED opts2ElemArray ''Nullary)
 
 
-thNullaryToJSONTaggedObject :: Nullary -> Value
-thNullaryToJSONTaggedObject = $(mkToJSON optsTaggedObject ''Nullary)
+thNullaryToFREDTaggedObject :: Nullary -> Value
+thNullaryToFREDTaggedObject = $(mkToFRED optsTaggedObject ''Nullary)
 
 thNullaryToEncodingTaggedObject :: Nullary -> Encoding
 thNullaryToEncodingTaggedObject = $(mkToEncoding optsTaggedObject ''Nullary)
 
-thNullaryParseJSONTaggedObject :: Value -> Parser Nullary
-thNullaryParseJSONTaggedObject = $(mkParseJSON optsTaggedObject ''Nullary)
+thNullaryParseFREDTaggedObject :: Value -> Parser Nullary
+thNullaryParseFREDTaggedObject = $(mkParseFRED optsTaggedObject ''Nullary)
 
 
-thNullaryToJSONObjectWithSingleField :: Nullary -> Value
-thNullaryToJSONObjectWithSingleField =
-  $(mkToJSON optsObjectWithSingleField ''Nullary)
+thNullaryToFREDObjectWithSingleField :: Nullary -> Value
+thNullaryToFREDObjectWithSingleField =
+  $(mkToFRED optsObjectWithSingleField ''Nullary)
 
 thNullaryToEncodingObjectWithSingleField :: Nullary -> Encoding
 thNullaryToEncodingObjectWithSingleField =
   $(mkToEncoding optsObjectWithSingleField ''Nullary)
 
-thNullaryParseJSONObjectWithSingleField :: Value -> Parser Nullary
-thNullaryParseJSONObjectWithSingleField = $(mkParseJSON optsObjectWithSingleField ''Nullary)
+thNullaryParseFREDObjectWithSingleField :: Value -> Parser Nullary
+thNullaryParseFREDObjectWithSingleField = $(mkParseFRED optsObjectWithSingleField ''Nullary)
 
-gNullaryToJSONString :: Nullary -> Value
-gNullaryToJSONString = genericToJSON defaultOptions
+gNullaryToFREDString :: Nullary -> Value
+gNullaryToFREDString = genericToFRED defaultOptions
 
 gNullaryToEncodingString :: Nullary -> Encoding
 gNullaryToEncodingString = genericToEncoding defaultOptions
 
-gNullaryParseJSONString :: Value -> Parser Nullary
-gNullaryParseJSONString = genericParseJSON defaultOptions
+gNullaryParseFREDString :: Value -> Parser Nullary
+gNullaryParseFREDString = genericParseFRED defaultOptions
 
 
-gNullaryToJSON2ElemArray :: Nullary -> Value
-gNullaryToJSON2ElemArray = genericToJSON opts2ElemArray
+gNullaryToFRED2ElemArray :: Nullary -> Value
+gNullaryToFRED2ElemArray = genericToFRED opts2ElemArray
 
 gNullaryToEncoding2ElemArray :: Nullary -> Encoding
 gNullaryToEncoding2ElemArray = genericToEncoding opts2ElemArray
 
-gNullaryParseJSON2ElemArray :: Value -> Parser Nullary
-gNullaryParseJSON2ElemArray = genericParseJSON opts2ElemArray
+gNullaryParseFRED2ElemArray :: Value -> Parser Nullary
+gNullaryParseFRED2ElemArray = genericParseFRED opts2ElemArray
 
 
-gNullaryToJSONTaggedObject :: Nullary -> Value
-gNullaryToJSONTaggedObject = genericToJSON optsTaggedObject
+gNullaryToFREDTaggedObject :: Nullary -> Value
+gNullaryToFREDTaggedObject = genericToFRED optsTaggedObject
 
 gNullaryToEncodingTaggedObject :: Nullary -> Encoding
 gNullaryToEncodingTaggedObject = genericToEncoding optsTaggedObject
 
-gNullaryParseJSONTaggedObject :: Value -> Parser Nullary
-gNullaryParseJSONTaggedObject = genericParseJSON optsTaggedObject
+gNullaryParseFREDTaggedObject :: Value -> Parser Nullary
+gNullaryParseFREDTaggedObject = genericParseFRED optsTaggedObject
 
 
-gNullaryToJSONObjectWithSingleField :: Nullary -> Value
-gNullaryToJSONObjectWithSingleField = genericToJSON optsObjectWithSingleField
+gNullaryToFREDObjectWithSingleField :: Nullary -> Value
+gNullaryToFREDObjectWithSingleField = genericToFRED optsObjectWithSingleField
 
 gNullaryToEncodingObjectWithSingleField :: Nullary -> Encoding
 gNullaryToEncodingObjectWithSingleField = genericToEncoding optsObjectWithSingleField
 
-gNullaryParseJSONObjectWithSingleField :: Value -> Parser Nullary
-gNullaryParseJSONObjectWithSingleField = genericParseJSON optsObjectWithSingleField
+gNullaryParseFREDObjectWithSingleField :: Value -> Parser Nullary
+gNullaryParseFREDObjectWithSingleField = genericParseFRED optsObjectWithSingleField
 
-keyOptions :: JSONKeyOptions
-keyOptions = defaultJSONKeyOptions { keyModifier = ('k' :) }
+keyOptions :: FREDKeyOptions
+keyOptions = defaultFREDKeyOptions { keyModifier = ('k' :) }
 
-gNullaryToJSONKey :: Nullary -> Either String Key
-gNullaryToJSONKey x = case genericToJSONKey keyOptions of
-  ToJSONKeyText p _ -> Right (p x)
-  _ -> Left "Should be a ToJSONKeyText"
+gNullaryToFREDKey :: Nullary -> Either String Key
+gNullaryToFREDKey x = case genericToFREDKey keyOptions of
+  ToFREDKeyText p _ -> Right (p x)
+  _ -> Left "Should be a ToFREDKeyText"
 
-gNullaryFromJSONKey :: Key -> Parser Nullary
-gNullaryFromJSONKey t = case genericFromJSONKey keyOptions of
-  FromJSONKeyTextParser p -> p (Key.toText t)
+gNullaryFromFREDKey :: Key -> Parser Nullary
+gNullaryFromFREDKey t = case genericFromFREDKey keyOptions of
+  FromFREDKeyTextParser p -> p (Key.toText t)
   _ -> fail "Not a TextParser"
 
 --------------------------------------------------------------------------------
@@ -117,157 +117,157 @@ gNullaryFromJSONKey t = case genericFromJSONKey keyOptions of
 --------------------------------------------------------------------------------
 
 -- Unary types
-type LiftToJSON f a =
+type LiftToFRED f a =
     (a -> Bool) -> (a -> Value) -> ([a] -> Value) -> f a -> Value
 type LiftToEncoding f a =
     (a -> Bool) -> (a -> Encoding) -> ([a] -> Encoding) -> f a -> Encoding
-type LiftParseJSON f a =
+type LiftParseFRED f a =
     Maybe a -> (Value -> Parser a) -> (Value -> Parser [a]) -> Value -> Parser (f a)
 
-thSomeTypeToJSON2ElemArray :: SomeType Int -> Value
-thSomeTypeToJSON2ElemArray = $(mkToJSON opts2ElemArray ''SomeType)
+thSomeTypeToFRED2ElemArray :: SomeType Int -> Value
+thSomeTypeToFRED2ElemArray = $(mkToFRED opts2ElemArray ''SomeType)
 
 thSomeTypeToEncoding2ElemArray :: SomeType Int -> Encoding
 thSomeTypeToEncoding2ElemArray = $(mkToEncoding opts2ElemArray ''SomeType)
 
-thSomeTypeLiftToJSON2ElemArray :: LiftToJSON SomeType a
-thSomeTypeLiftToJSON2ElemArray = $(mkLiftToJSON opts2ElemArray ''SomeType)
+thSomeTypeLiftToFRED2ElemArray :: LiftToFRED SomeType a
+thSomeTypeLiftToFRED2ElemArray = $(mkLiftToFRED opts2ElemArray ''SomeType)
 
 thSomeTypeLiftToEncoding2ElemArray :: LiftToEncoding SomeType a
 thSomeTypeLiftToEncoding2ElemArray = $(mkLiftToEncoding opts2ElemArray ''SomeType)
 
-thSomeTypeParseJSON2ElemArray :: Value -> Parser (SomeType Int)
-thSomeTypeParseJSON2ElemArray = $(mkParseJSON opts2ElemArray ''SomeType)
+thSomeTypeParseFRED2ElemArray :: Value -> Parser (SomeType Int)
+thSomeTypeParseFRED2ElemArray = $(mkParseFRED opts2ElemArray ''SomeType)
 
-thSomeTypeLiftParseJSON2ElemArray :: LiftParseJSON SomeType a
-thSomeTypeLiftParseJSON2ElemArray = $(mkLiftParseJSON opts2ElemArray ''SomeType)
+thSomeTypeLiftParseFRED2ElemArray :: LiftParseFRED SomeType a
+thSomeTypeLiftParseFRED2ElemArray = $(mkLiftParseFRED opts2ElemArray ''SomeType)
 
 
-thSomeTypeToJSONTaggedObject :: SomeType Int -> Value
-thSomeTypeToJSONTaggedObject = $(mkToJSON optsTaggedObject ''SomeType)
+thSomeTypeToFREDTaggedObject :: SomeType Int -> Value
+thSomeTypeToFREDTaggedObject = $(mkToFRED optsTaggedObject ''SomeType)
 
 thSomeTypeToEncodingTaggedObject :: SomeType Int -> Encoding
 thSomeTypeToEncodingTaggedObject = $(mkToEncoding optsTaggedObject ''SomeType)
 
-thSomeTypeLiftToJSONTaggedObject :: LiftToJSON SomeType a
-thSomeTypeLiftToJSONTaggedObject = $(mkLiftToJSON optsTaggedObject ''SomeType)
+thSomeTypeLiftToFREDTaggedObject :: LiftToFRED SomeType a
+thSomeTypeLiftToFREDTaggedObject = $(mkLiftToFRED optsTaggedObject ''SomeType)
 
 thSomeTypeLiftToEncodingTaggedObject :: LiftToEncoding SomeType a
 thSomeTypeLiftToEncodingTaggedObject = $(mkLiftToEncoding optsTaggedObject ''SomeType)
 
-thSomeTypeParseJSONTaggedObject :: Value -> Parser (SomeType Int)
-thSomeTypeParseJSONTaggedObject = $(mkParseJSON optsTaggedObject ''SomeType)
+thSomeTypeParseFREDTaggedObject :: Value -> Parser (SomeType Int)
+thSomeTypeParseFREDTaggedObject = $(mkParseFRED optsTaggedObject ''SomeType)
 
-thSomeTypeLiftParseJSONTaggedObject :: LiftParseJSON SomeType a
-thSomeTypeLiftParseJSONTaggedObject = $(mkLiftParseJSON optsTaggedObject ''SomeType)
+thSomeTypeLiftParseFREDTaggedObject :: LiftParseFRED SomeType a
+thSomeTypeLiftParseFREDTaggedObject = $(mkLiftParseFRED optsTaggedObject ''SomeType)
 
 
-thSomeTypeToJSONObjectWithSingleField :: SomeType Int -> Value
-thSomeTypeToJSONObjectWithSingleField = $(mkToJSON optsObjectWithSingleField ''SomeType)
+thSomeTypeToFREDObjectWithSingleField :: SomeType Int -> Value
+thSomeTypeToFREDObjectWithSingleField = $(mkToFRED optsObjectWithSingleField ''SomeType)
 
 thSomeTypeToEncodingObjectWithSingleField :: SomeType Int -> Encoding
 thSomeTypeToEncodingObjectWithSingleField = $(mkToEncoding optsObjectWithSingleField ''SomeType)
 
-thSomeTypeLiftToJSONObjectWithSingleField :: LiftToJSON SomeType a
-thSomeTypeLiftToJSONObjectWithSingleField = $(mkLiftToJSON optsObjectWithSingleField ''SomeType)
+thSomeTypeLiftToFREDObjectWithSingleField :: LiftToFRED SomeType a
+thSomeTypeLiftToFREDObjectWithSingleField = $(mkLiftToFRED optsObjectWithSingleField ''SomeType)
 
 thSomeTypeLiftToEncodingObjectWithSingleField :: LiftToEncoding SomeType a
 thSomeTypeLiftToEncodingObjectWithSingleField = $(mkLiftToEncoding optsObjectWithSingleField ''SomeType)
 
-thSomeTypeParseJSONObjectWithSingleField :: Value -> Parser (SomeType Int)
-thSomeTypeParseJSONObjectWithSingleField = $(mkParseJSON optsObjectWithSingleField ''SomeType)
+thSomeTypeParseFREDObjectWithSingleField :: Value -> Parser (SomeType Int)
+thSomeTypeParseFREDObjectWithSingleField = $(mkParseFRED optsObjectWithSingleField ''SomeType)
 
-thSomeTypeLiftParseJSONObjectWithSingleField :: LiftParseJSON SomeType a
-thSomeTypeLiftParseJSONObjectWithSingleField = $(mkLiftParseJSON optsObjectWithSingleField ''SomeType)
+thSomeTypeLiftParseFREDObjectWithSingleField :: LiftParseFRED SomeType a
+thSomeTypeLiftParseFREDObjectWithSingleField = $(mkLiftParseFRED optsObjectWithSingleField ''SomeType)
 
 
-gSomeTypeToJSON2ElemArray :: SomeType Int -> Value
-gSomeTypeToJSON2ElemArray = genericToJSON opts2ElemArray
+gSomeTypeToFRED2ElemArray :: SomeType Int -> Value
+gSomeTypeToFRED2ElemArray = genericToFRED opts2ElemArray
 
 gSomeTypeToEncoding2ElemArray :: SomeType Int -> Encoding
 gSomeTypeToEncoding2ElemArray = genericToEncoding opts2ElemArray
 
-gSomeTypeParseJSON2ElemArray :: Value -> Parser (SomeType Int)
-gSomeTypeParseJSON2ElemArray = genericParseJSON opts2ElemArray
+gSomeTypeParseFRED2ElemArray :: Value -> Parser (SomeType Int)
+gSomeTypeParseFRED2ElemArray = genericParseFRED opts2ElemArray
 
 gSomeTypeLiftToEncoding2ElemArray :: LiftToEncoding SomeType a
 gSomeTypeLiftToEncoding2ElemArray = genericLiftToEncoding opts2ElemArray
 
-gSomeTypeLiftToJSON2ElemArray :: LiftToJSON SomeType a
-gSomeTypeLiftToJSON2ElemArray = genericLiftToJSON opts2ElemArray
+gSomeTypeLiftToFRED2ElemArray :: LiftToFRED SomeType a
+gSomeTypeLiftToFRED2ElemArray = genericLiftToFRED opts2ElemArray
 
-gSomeTypeLiftParseJSON2ElemArray :: LiftParseJSON SomeType a
-gSomeTypeLiftParseJSON2ElemArray = genericLiftParseJSON opts2ElemArray
+gSomeTypeLiftParseFRED2ElemArray :: LiftParseFRED SomeType a
+gSomeTypeLiftParseFRED2ElemArray = genericLiftParseFRED opts2ElemArray
 
 
-gSomeTypeToJSONTaggedObject :: SomeType Int -> Value
-gSomeTypeToJSONTaggedObject = genericToJSON optsTaggedObject
+gSomeTypeToFREDTaggedObject :: SomeType Int -> Value
+gSomeTypeToFREDTaggedObject = genericToFRED optsTaggedObject
 
 gSomeTypeToEncodingTaggedObject :: SomeType Int -> Encoding
 gSomeTypeToEncodingTaggedObject = genericToEncoding optsTaggedObject
 
-gSomeTypeParseJSONTaggedObject :: Value -> Parser (SomeType Int)
-gSomeTypeParseJSONTaggedObject = genericParseJSON optsTaggedObject
+gSomeTypeParseFREDTaggedObject :: Value -> Parser (SomeType Int)
+gSomeTypeParseFREDTaggedObject = genericParseFRED optsTaggedObject
 
 gSomeTypeLiftToEncodingTaggedObject :: LiftToEncoding SomeType a
 gSomeTypeLiftToEncodingTaggedObject = genericLiftToEncoding optsTaggedObject
 
-gSomeTypeLiftToJSONTaggedObject :: LiftToJSON SomeType a
-gSomeTypeLiftToJSONTaggedObject = genericLiftToJSON optsTaggedObject
+gSomeTypeLiftToFREDTaggedObject :: LiftToFRED SomeType a
+gSomeTypeLiftToFREDTaggedObject = genericLiftToFRED optsTaggedObject
 
-gSomeTypeLiftParseJSONTaggedObject :: LiftParseJSON SomeType a
-gSomeTypeLiftParseJSONTaggedObject = genericLiftParseJSON optsTaggedObject
+gSomeTypeLiftParseFREDTaggedObject :: LiftParseFRED SomeType a
+gSomeTypeLiftParseFREDTaggedObject = genericLiftParseFRED optsTaggedObject
 
 
-gSomeTypeToJSONObjectWithSingleField :: SomeType Int -> Value
-gSomeTypeToJSONObjectWithSingleField = genericToJSON optsObjectWithSingleField
+gSomeTypeToFREDObjectWithSingleField :: SomeType Int -> Value
+gSomeTypeToFREDObjectWithSingleField = genericToFRED optsObjectWithSingleField
 
 gSomeTypeToEncodingObjectWithSingleField :: SomeType Int -> Encoding
 gSomeTypeToEncodingObjectWithSingleField = genericToEncoding optsObjectWithSingleField
 
-gSomeTypeParseJSONObjectWithSingleField :: Value -> Parser (SomeType Int)
-gSomeTypeParseJSONObjectWithSingleField = genericParseJSON optsObjectWithSingleField
+gSomeTypeParseFREDObjectWithSingleField :: Value -> Parser (SomeType Int)
+gSomeTypeParseFREDObjectWithSingleField = genericParseFRED optsObjectWithSingleField
 
 gSomeTypeLiftToEncodingObjectWithSingleField :: LiftToEncoding SomeType a
 gSomeTypeLiftToEncodingObjectWithSingleField = genericLiftToEncoding optsObjectWithSingleField
 
-gSomeTypeLiftToJSONObjectWithSingleField :: LiftToJSON SomeType a
-gSomeTypeLiftToJSONObjectWithSingleField = genericLiftToJSON optsObjectWithSingleField
+gSomeTypeLiftToFREDObjectWithSingleField :: LiftToFRED SomeType a
+gSomeTypeLiftToFREDObjectWithSingleField = genericLiftToFRED optsObjectWithSingleField
 
-gSomeTypeLiftParseJSONObjectWithSingleField :: LiftParseJSON SomeType a
-gSomeTypeLiftParseJSONObjectWithSingleField = genericLiftParseJSON optsObjectWithSingleField
+gSomeTypeLiftParseFREDObjectWithSingleField :: LiftParseFRED SomeType a
+gSomeTypeLiftParseFREDObjectWithSingleField = genericLiftParseFRED optsObjectWithSingleField
 
 
-gSomeTypeToJSONOmitNothingFields :: SomeType Int -> Value
-gSomeTypeToJSONOmitNothingFields = genericToJSON optsOmitNothingFields
+gSomeTypeToFREDOmitNothingFields :: SomeType Int -> Value
+gSomeTypeToFREDOmitNothingFields = genericToFRED optsOmitNothingFields
 
 gSomeTypeToEncodingOmitNothingFields :: SomeType Int -> Encoding
 gSomeTypeToEncodingOmitNothingFields = genericToEncoding optsOmitNothingFields
 
 
-thSomeTypeParseJSONRejectUnknownFields :: Value -> Parser (SomeType Int)
-thSomeTypeParseJSONRejectUnknownFields = $(mkParseJSON optsRejectUnknownFields ''SomeType)
+thSomeTypeParseFREDRejectUnknownFields :: Value -> Parser (SomeType Int)
+thSomeTypeParseFREDRejectUnknownFields = $(mkParseFRED optsRejectUnknownFields ''SomeType)
 
-gSomeTypeParseJSONRejectUnknownFields :: Value -> Parser (SomeType Int)
-gSomeTypeParseJSONRejectUnknownFields = genericParseJSON optsRejectUnknownFields
+gSomeTypeParseFREDRejectUnknownFields :: Value -> Parser (SomeType Int)
+gSomeTypeParseFREDRejectUnknownFields = genericParseFRED optsRejectUnknownFields
 
 
 --------------------------------------------------------------------------------
 -- Foo decoders
 --------------------------------------------------------------------------------
 
-thFooParseJSONRejectUnknownFields :: Value -> Parser Foo
-thFooParseJSONRejectUnknownFields = $(mkParseJSON optsRejectUnknownFields ''Foo)
+thFooParseFREDRejectUnknownFields :: Value -> Parser Foo
+thFooParseFREDRejectUnknownFields = $(mkParseFRED optsRejectUnknownFields ''Foo)
 
-gFooParseJSONRejectUnknownFields :: Value -> Parser Foo
-gFooParseJSONRejectUnknownFields = genericParseJSON optsRejectUnknownFields
+gFooParseFREDRejectUnknownFields :: Value -> Parser Foo
+gFooParseFREDRejectUnknownFields = genericParseFRED optsRejectUnknownFields
 
 
-thFooParseJSONRejectUnknownFieldsTagged :: Value -> Parser Foo
-thFooParseJSONRejectUnknownFieldsTagged = $(mkParseJSON optsRejectUnknownFieldsTagged ''Foo)
+thFooParseFREDRejectUnknownFieldsTagged :: Value -> Parser Foo
+thFooParseFREDRejectUnknownFieldsTagged = $(mkParseFRED optsRejectUnknownFieldsTagged ''Foo)
 
-gFooParseJSONRejectUnknownFieldsTagged :: Value -> Parser Foo
-gFooParseJSONRejectUnknownFieldsTagged = genericParseJSON optsRejectUnknownFieldsTagged
+gFooParseFREDRejectUnknownFieldsTagged :: Value -> Parser Foo
+gFooParseFREDRejectUnknownFieldsTagged = genericParseFRED optsRejectUnknownFieldsTagged
 
 
 --------------------------------------------------------------------------------
@@ -275,186 +275,186 @@ gFooParseJSONRejectUnknownFieldsTagged = genericParseJSON optsRejectUnknownField
 --------------------------------------------------------------------------------
 
 #if !MIN_VERSION_base(4,16,0)
-thOptionFieldToJSON :: OptionField -> Value
-thOptionFieldToJSON = $(mkToJSON optsOptionField 'OptionField)
+thOptionFieldToFRED :: OptionField -> Value
+thOptionFieldToFRED = $(mkToFRED optsOptionField 'OptionField)
 
 thOptionFieldToEncoding :: OptionField -> Encoding
 thOptionFieldToEncoding = $(mkToEncoding optsOptionField 'OptionField)
 
-thOptionFieldParseJSON :: Value -> Parser OptionField
-thOptionFieldParseJSON = $(mkParseJSON optsOptionField 'OptionField)
+thOptionFieldParseFRED :: Value -> Parser OptionField
+thOptionFieldParseFRED = $(mkParseFRED optsOptionField 'OptionField)
 
-gOptionFieldToJSON :: OptionField -> Value
-gOptionFieldToJSON = genericToJSON optsOptionField
+gOptionFieldToFRED :: OptionField -> Value
+gOptionFieldToFRED = genericToFRED optsOptionField
 
 gOptionFieldToEncoding :: OptionField -> Encoding
 gOptionFieldToEncoding = genericToEncoding optsOptionField
 
-gOptionFieldParseJSON :: Value -> Parser OptionField
-gOptionFieldParseJSON = genericParseJSON optsOptionField
+gOptionFieldParseFRED :: Value -> Parser OptionField
+gOptionFieldParseFRED = genericParseFRED optsOptionField
 #endif
 
-thMaybeFieldToJSON :: MaybeField -> Value
-thMaybeFieldToJSON = $(mkToJSON optsOptionField 'MaybeField)
+thMaybeFieldToFRED :: MaybeField -> Value
+thMaybeFieldToFRED = $(mkToFRED optsOptionField 'MaybeField)
 
 -------------------------------------------------------------------------------
 -- EitherTextInt encoders/decodes
 -------------------------------------------------------------------------------
 
-thEitherTextIntToJSONUntaggedValue :: EitherTextInt -> Value
-thEitherTextIntToJSONUntaggedValue = $(mkToJSON optsUntaggedValue ''EitherTextInt)
+thEitherTextIntToFREDUntaggedValue :: EitherTextInt -> Value
+thEitherTextIntToFREDUntaggedValue = $(mkToFRED optsUntaggedValue ''EitherTextInt)
 
 thEitherTextIntToEncodingUntaggedValue :: EitherTextInt -> Encoding
 thEitherTextIntToEncodingUntaggedValue = $(mkToEncoding optsUntaggedValue ''EitherTextInt)
 
-thEitherTextIntParseJSONUntaggedValue :: Value -> Parser EitherTextInt
-thEitherTextIntParseJSONUntaggedValue = $(mkParseJSON optsUntaggedValue ''EitherTextInt)
+thEitherTextIntParseFREDUntaggedValue :: Value -> Parser EitherTextInt
+thEitherTextIntParseFREDUntaggedValue = $(mkParseFRED optsUntaggedValue ''EitherTextInt)
 
 
-gEitherTextIntToJSONUntaggedValue :: EitherTextInt -> Value
-gEitherTextIntToJSONUntaggedValue = genericToJSON optsUntaggedValue
+gEitherTextIntToFREDUntaggedValue :: EitherTextInt -> Value
+gEitherTextIntToFREDUntaggedValue = genericToFRED optsUntaggedValue
 
 gEitherTextIntToEncodingUntaggedValue :: EitherTextInt -> Encoding
 gEitherTextIntToEncodingUntaggedValue = genericToEncoding optsUntaggedValue
 
-gEitherTextIntParseJSONUntaggedValue :: Value -> Parser EitherTextInt
-gEitherTextIntParseJSONUntaggedValue = genericParseJSON optsUntaggedValue
+gEitherTextIntParseFREDUntaggedValue :: Value -> Parser EitherTextInt
+gEitherTextIntParseFREDUntaggedValue = genericParseFRED optsUntaggedValue
 
 --------------------------------------------------------------------------------
 -- Approx encoders/decoders
 --------------------------------------------------------------------------------
 
-thApproxToJSONUnwrap :: Approx String -> Value
-thApproxToJSONUnwrap = $(mkToJSON optsUnwrapUnaryRecords ''Approx)
+thApproxToFREDUnwrap :: Approx String -> Value
+thApproxToFREDUnwrap = $(mkToFRED optsUnwrapUnaryRecords ''Approx)
 
 thApproxToEncodingUnwrap :: Approx String -> Encoding
 thApproxToEncodingUnwrap = $(mkToEncoding optsUnwrapUnaryRecords ''Approx)
 
-thApproxParseJSONUnwrap :: Value -> Parser (Approx String)
-thApproxParseJSONUnwrap = $(mkParseJSON optsUnwrapUnaryRecords ''Approx)
+thApproxParseFREDUnwrap :: Value -> Parser (Approx String)
+thApproxParseFREDUnwrap = $(mkParseFRED optsUnwrapUnaryRecords ''Approx)
 
 
-thApproxToJSONDefault :: Approx String -> Value
-thApproxToJSONDefault = $(mkToJSON defaultOptions ''Approx)
+thApproxToFREDDefault :: Approx String -> Value
+thApproxToFREDDefault = $(mkToFRED defaultOptions ''Approx)
 
 thApproxToEncodingDefault :: Approx String -> Encoding
 thApproxToEncodingDefault = $(mkToEncoding defaultOptions ''Approx)
 
-thApproxParseJSONDefault :: Value -> Parser (Approx String)
-thApproxParseJSONDefault = $(mkParseJSON defaultOptions ''Approx)
+thApproxParseFREDDefault :: Value -> Parser (Approx String)
+thApproxParseFREDDefault = $(mkParseFRED defaultOptions ''Approx)
 
-gApproxToJSONUnwrap :: Approx String -> Value
-gApproxToJSONUnwrap = genericToJSON optsUnwrapUnaryRecords
+gApproxToFREDUnwrap :: Approx String -> Value
+gApproxToFREDUnwrap = genericToFRED optsUnwrapUnaryRecords
 
 gApproxToEncodingUnwrap :: Approx String -> Encoding
 gApproxToEncodingUnwrap = genericToEncoding optsUnwrapUnaryRecords
 
-gApproxParseJSONUnwrap :: Value -> Parser (Approx String)
-gApproxParseJSONUnwrap = genericParseJSON optsUnwrapUnaryRecords
+gApproxParseFREDUnwrap :: Value -> Parser (Approx String)
+gApproxParseFREDUnwrap = genericParseFRED optsUnwrapUnaryRecords
 
 
-gApproxToJSONDefault :: Approx String -> Value
-gApproxToJSONDefault = genericToJSON defaultOptions
+gApproxToFREDDefault :: Approx String -> Value
+gApproxToFREDDefault = genericToFRED defaultOptions
 
 gApproxToEncodingDefault :: Approx String -> Encoding
 gApproxToEncodingDefault = genericToEncoding defaultOptions
 
-gApproxParseJSONDefault :: Value -> Parser (Approx String)
-gApproxParseJSONDefault = genericParseJSON defaultOptions
+gApproxParseFREDDefault :: Value -> Parser (Approx String)
+gApproxParseFREDDefault = genericParseFRED defaultOptions
 
 --------------------------------------------------------------------------------
 -- GADT encoders/decoders
 --------------------------------------------------------------------------------
 
-thGADTToJSONUnwrap :: GADT String -> Value
-thGADTToJSONUnwrap = $(mkToJSON optsUnwrapUnaryRecords ''GADT)
+thGADTToFREDUnwrap :: GADT String -> Value
+thGADTToFREDUnwrap = $(mkToFRED optsUnwrapUnaryRecords ''GADT)
 
 thGADTToEncodingUnwrap :: GADT String -> Encoding
 thGADTToEncodingUnwrap = $(mkToEncoding optsUnwrapUnaryRecords ''GADT)
 
-thGADTParseJSONUnwrap :: Value -> Parser (GADT String)
-thGADTParseJSONUnwrap = $(mkParseJSON optsUnwrapUnaryRecords ''GADT)
+thGADTParseFREDUnwrap :: Value -> Parser (GADT String)
+thGADTParseFREDUnwrap = $(mkParseFRED optsUnwrapUnaryRecords ''GADT)
 
 
-thGADTToJSONDefault :: GADT String -> Value
-thGADTToJSONDefault = $(mkToJSON defaultOptions ''GADT)
+thGADTToFREDDefault :: GADT String -> Value
+thGADTToFREDDefault = $(mkToFRED defaultOptions ''GADT)
 
 thGADTToEncodingDefault :: GADT String -> Encoding
 thGADTToEncodingDefault = $(mkToEncoding defaultOptions ''GADT)
 
-thGADTParseJSONDefault :: Value -> Parser (GADT String)
-thGADTParseJSONDefault = $(mkParseJSON defaultOptions ''GADT)
+thGADTParseFREDDefault :: Value -> Parser (GADT String)
+thGADTParseFREDDefault = $(mkParseFRED defaultOptions ''GADT)
 
 --------------------------------------------------------------------------------
 -- NoConstructors encoders/decoders
 --------------------------------------------------------------------------------
 
-thNoConstructorsToJSONDefault :: NoConstructors -> Value
-thNoConstructorsToJSONDefault = $(mkToJSON defaultOptions ''NoConstructors)
+thNoConstructorsToFREDDefault :: NoConstructors -> Value
+thNoConstructorsToFREDDefault = $(mkToFRED defaultOptions ''NoConstructors)
 
 thNoConstructorsToEncodingDefault :: NoConstructors -> Encoding
 thNoConstructorsToEncodingDefault = $(mkToEncoding defaultOptions ''NoConstructors)
 
-thNoConstructorsParseJSONDefault :: Value -> Parser NoConstructors
-thNoConstructorsParseJSONDefault = $(mkParseJSON defaultOptions ''NoConstructors)
+thNoConstructorsParseFREDDefault :: Value -> Parser NoConstructors
+thNoConstructorsParseFREDDefault = $(mkParseFRED defaultOptions ''NoConstructors)
 
 
-gNoConstructorsToJSONDefault :: NoConstructors -> Value
-gNoConstructorsToJSONDefault = genericToJSON defaultOptions
+gNoConstructorsToFREDDefault :: NoConstructors -> Value
+gNoConstructorsToFREDDefault = genericToFRED defaultOptions
 
 gNoConstructorsToEncodingDefault :: NoConstructors -> Encoding
 gNoConstructorsToEncodingDefault = genericToEncoding defaultOptions
 
-gNoConstructorsParseJSONDefault :: Value -> Parser NoConstructors
-gNoConstructorsParseJSONDefault = genericParseJSON defaultOptions
+gNoConstructorsParseFREDDefault :: Value -> Parser NoConstructors
+gNoConstructorsParseFREDDefault = genericParseFRED defaultOptions
 
 --------------------------------------------------------------------------------
 -- OneConstructor encoders/decoders
 --------------------------------------------------------------------------------
 
-thOneConstructorToJSONDefault :: OneConstructor -> Value
-thOneConstructorToJSONDefault = $(mkToJSON defaultOptions ''OneConstructor)
+thOneConstructorToFREDDefault :: OneConstructor -> Value
+thOneConstructorToFREDDefault = $(mkToFRED defaultOptions ''OneConstructor)
 
 thOneConstructorToEncodingDefault :: OneConstructor -> Encoding
 thOneConstructorToEncodingDefault = $(mkToEncoding defaultOptions ''OneConstructor)
 
-thOneConstructorParseJSONDefault :: Value -> Parser OneConstructor
-thOneConstructorParseJSONDefault = $(mkParseJSON defaultOptions ''OneConstructor)
+thOneConstructorParseFREDDefault :: Value -> Parser OneConstructor
+thOneConstructorParseFREDDefault = $(mkParseFRED defaultOptions ''OneConstructor)
 
-thOneConstructorToJSONTagged :: OneConstructor -> Value
-thOneConstructorToJSONTagged = $(mkToJSON optsTagSingleConstructors ''OneConstructor)
+thOneConstructorToFREDTagged :: OneConstructor -> Value
+thOneConstructorToFREDTagged = $(mkToFRED optsTagSingleConstructors ''OneConstructor)
 
 thOneConstructorToEncodingTagged :: OneConstructor -> Encoding
 thOneConstructorToEncodingTagged = $(mkToEncoding optsTagSingleConstructors ''OneConstructor)
 
-thOneConstructorParseJSONTagged :: Value -> Parser OneConstructor
-thOneConstructorParseJSONTagged = $(mkParseJSON optsTagSingleConstructors ''OneConstructor)
+thOneConstructorParseFREDTagged :: Value -> Parser OneConstructor
+thOneConstructorParseFREDTagged = $(mkParseFRED optsTagSingleConstructors ''OneConstructor)
 
 
-gOneConstructorToJSONDefault :: OneConstructor -> Value
-gOneConstructorToJSONDefault = genericToJSON defaultOptions
+gOneConstructorToFREDDefault :: OneConstructor -> Value
+gOneConstructorToFREDDefault = genericToFRED defaultOptions
 
 gOneConstructorToEncodingDefault :: OneConstructor -> Encoding
 gOneConstructorToEncodingDefault = genericToEncoding defaultOptions
 
-gOneConstructorParseJSONDefault :: Value -> Parser OneConstructor
-gOneConstructorParseJSONDefault = genericParseJSON defaultOptions
+gOneConstructorParseFREDDefault :: Value -> Parser OneConstructor
+gOneConstructorParseFREDDefault = genericParseFRED defaultOptions
 
-gOneConstructorToJSONTagged :: OneConstructor -> Value
-gOneConstructorToJSONTagged = genericToJSON optsTagSingleConstructors
+gOneConstructorToFREDTagged :: OneConstructor -> Value
+gOneConstructorToFREDTagged = genericToFRED optsTagSingleConstructors
 
 gOneConstructorToEncodingTagged :: OneConstructor -> Encoding
 gOneConstructorToEncodingTagged = genericToEncoding optsTagSingleConstructors
 
-gOneConstructorParseJSONTagged :: Value -> Parser OneConstructor
-gOneConstructorParseJSONTagged = genericParseJSON optsTagSingleConstructors
+gOneConstructorParseFREDTagged :: Value -> Parser OneConstructor
+gOneConstructorParseFREDTagged = genericParseFRED optsTagSingleConstructors
 
 --------------------------------------------------------------------------------
 -- Product2 encoders/decoders
 --------------------------------------------------------------------------------
 
-thProduct2ParseJSON :: Value -> Parser (Product2 Int Bool)
-thProduct2ParseJSON = $(mkParseJSON defaultOptions ''Product2)
+thProduct2ParseFRED :: Value -> Parser (Product2 Int Bool)
+thProduct2ParseFRED = $(mkParseFRED defaultOptions ''Product2)
 
-gProduct2ParseJSON :: Value -> Parser (Product2 Int Bool)
-gProduct2ParseJSON = genericParseJSON defaultOptions
+gProduct2ParseFRED :: Value -> Parser (Product2 Int Bool)
+gProduct2ParseFRED = genericParseFRED defaultOptions

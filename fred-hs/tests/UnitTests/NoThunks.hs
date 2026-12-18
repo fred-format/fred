@@ -14,11 +14,11 @@ import           Test.QuickCheck       (ioProperty)
 import           Test.Tasty.HUnit      (assertFailure, testCase)
 import           Test.Tasty.QuickCheck (testProperty)
 
-import qualified Data.Aeson.Key        as K
-import qualified Data.Aeson.KeyMap     as KM
+import qualified Data.Fred.Key        as K
+import qualified Data.Fred.KeyMap     as KM
 import qualified Data.Scientific       as Sci
 
-import           Data.Aeson
+import           Data.Fred
 
 noThunksTests :: TestTree
 noThunksTests = testGroup "nothunks"

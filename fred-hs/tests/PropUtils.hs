@@ -5,12 +5,12 @@
 module PropUtils (
     encodeInteger,
     encodeDouble,
-    toParseJSON,
-    toParseJSON1,
+    toParseFRED,
+    toParseFRED1,
     roundTripEq,
     roundTripKey,
     roundtripReadShow,
-    toFromJSON,
+    toFromFRED,
     sameAs,
     sameAs1,
     sameAs1Agree,
@@ -29,11 +29,11 @@ module PropUtils (
 
 import Prelude.Compat
 
-import Data.Aeson (eitherDecode, encode)
-import Data.Aeson.Encoding (encodingToLazyByteString)
-import Data.Aeson.Types hiding (isEmptyArray)
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KM
+import Data.Fred (eitherDecode, encode)
+import Data.Fred.Encoding (encodingToLazyByteString)
+import Data.Fred.Types hiding (isEmptyArray)
+import qualified Data.Fred.Key as Key
+import qualified Data.Fred.KeyMap as KM
 import Data.HashMap.Strict (HashMap)
 import Data.Hashable (Hashable)
 import Data.Map (Map)
@@ -44,7 +44,7 @@ import Types
 import Text.Read (readMaybe)
 import qualified Data.ByteString.Lazy.Char8 as L
 import qualified Data.Vector as V
-import qualified Data.Aeson.Decoding as Dec
+import qualified Data.Fred.Decoding as Dec
 
 
 encodeDouble :: Double -> Double -> Property
@@ -57,46 +57,46 @@ encodeDouble num denom
 encodeInteger :: Integer -> Property
 encodeInteger i = encode i === L.pack (show i)
 
-toParseJSON :: (Eq a, Show a) =>
+toParseFRED :: (Eq a, Show a) =>
                (Value -> Parser a) -> (a -> Value) -> a -> Property
-toParseJSON parsejson tojson x =
-    case iparse parsejson . tojson $ x of
+toParseFRED parsefred tofred x =
+    case iparse parsefred . tofred $ x of
       IError path msg -> failure "parse" (formatError path msg) x
       ISuccess x'     -> x === x'
 
-toParseJSON1
+toParseFRED1
     :: (Eq (f Int), Show (f Int))
-    => (forall a. LiftParseJSON f a)
-    -> (forall a. LiftToJSON f a)
+    => (forall a. LiftParseFRED f a)
+    -> (forall a. LiftToFRED f a)
     -> f Int
     -> Property
-toParseJSON1 parsejson1 tojson1 = toParseJSON parsejson tojson
+toParseFRED1 parsefred1 tofred1 = toParseFRED parsefred tofred
   where
-    parsejson = parsejson1 omittedField parseJSON (listParser parseJSON)
-    tojson    = tojson1 omitField toJSON (listValue toJSON)
+    parsefred = parsefred1 omittedField parseFRED (listParser parseFRED)
+    tofred    = tofred1 omitField toFRED (listValue toFRED)
 
-roundTripEnc :: (FromJSON a, ToJSON a, Show a) =>
+roundTripEnc :: (FromFRED a, ToFRED a, Show a) =>
              (a -> a -> Property) -> a -> Property
 roundTripEnc eq i =
     case eitherDecode . encode $ i of
       Right v  -> v `eq` i
       Left err -> failure "parsing" err i
 
-roundTripDecEnc :: (FromJSON a, ToJSON a, Show a) =>
+roundTripDecEnc :: (FromFRED a, ToFRED a, Show a) =>
              (a -> a -> Property) -> a -> Property
 roundTripDecEnc eq i =
     case Dec.eitherDecodeStrict . L.toStrict . encode $ i of
       Right v      -> v `eq` i
       Left err     -> failure "parse" err i
 
-roundTripNoEnc :: (FromJSON a, ToJSON a, Show a) =>
+roundTripNoEnc :: (FromFRED a, ToFRED a, Show a) =>
              (a -> a -> Property) -> a -> Property
 roundTripNoEnc eq i =
-    case ifromJSON . toJSON $ i of
+    case ifromFRED . toFRED $ i of
       (ISuccess v)      -> v `eq` i
-      (IError path err) -> failure "fromJSON" (formatError path err) i
+      (IError path err) -> failure "fromFRED" (formatError path err) i
 
-roundTripOmit :: (FromJSON a, ToJSON a, Show a) =>
+roundTripOmit :: (FromFRED a, ToFRED a, Show a) =>
              (Maybe a -> Maybe a -> Property) -> a -> Property
 roundTripOmit eq i
     | omitField i = omf `eq` Just i
@@ -107,7 +107,7 @@ roundTripOmit eq i
   where
     omf = omittedField
 
-roundTripEq :: (Eq a, FromJSON a, ToJSON a, Show a) => a -> Property
+roundTripEq :: (Eq a, FromFRED a, ToFRED a, Show a) => a -> Property
 roundTripEq y =
   roundTripEnc (===) y .&&.
   roundTripNoEnc (===) y .&&.
@@ -119,13 +119,13 @@ roundtripReadShow v = readMaybe (show v) === Just v
 
 -- We test keys by encoding HashMap and Map with it
 roundTripKey
-    :: (Ord a, Hashable a, FromJSONKey a, ToJSONKey a, Show a)
+    :: (Ord a, Hashable a, FromFREDKey a, ToFREDKey a, Show a)
     => HashMap a Int -> Map a Int -> Property
 roundTripKey h m = roundTripEq h .&&. roundTripEq m
 
-toFromJSON :: (Arbitrary a, Eq a, FromJSON a, ToJSON a, Show a) => a -> Property
-toFromJSON x = case ifromJSON (toJSON x) of
-                IError path err -> failure "fromJSON" (formatError path err) x
+toFromFRED :: (Arbitrary a, Eq a, FromFRED a, ToFRED a, Show a) => a -> Property
+toFromFRED x = case ifromFRED (toFRED x) of
+                IError path err -> failure "fromFRED" (formatError path err) x
                 ISuccess x'     -> x === x'
 
 modifyFailureProp :: String -> String -> Bool
@@ -147,17 +147,17 @@ parserThrowErrorProp msg =
 -- | Tests (also) that we catch the JSONPath and it has elements in the right order.
 parserCatchErrorProp :: [String] -> String -> Property
 parserCatchErrorProp path msg =
-    result === Success ([Key "outer", Key "inner"] ++ jsonPath, msg)
+    result === Success ([Key "outer", Key "inner"] ++ fredPath, msg)
   where
     parser = parserCatchError outer (curry pure)
 
     outer = inner <?> Key "outer"
-    inner = parserThrowError jsonPath msg <?> Key "inner"
+    inner = parserThrowError fredPath msg <?> Key "inner"
 
     result :: Result (JSONPath, String)
     result = parse (const parser) ()
 
-    jsonPath = map (Key . Key.fromString) path
+    fredPath = map (Key . Key.fromString) path
 
 -- | Perform a structural comparison of the results of two encoding
 -- methods. Compares decoded values to account for HashMap-driven
@@ -170,18 +170,18 @@ sameAs toVal toEnc v =
     s = encodingToLazyByteString (toEnc v)
 
 sameAs1
-    :: (forall a. LiftToJSON f a)
+    :: (forall a. LiftToFRED f a)
     -> (forall a. LiftToEncoding f a)
     -> f Int
     -> Property
 sameAs1 toVal1 toEnc1 v = lhs === rhs
   where
-    rhs = Right $ toVal1 omitField toJSON (listValue toJSON) v
+    rhs = Right $ toVal1 omitField toFRED (listValue toFRED) v
     lhs = eitherDecode . encodingToLazyByteString $
         toEnc1 omitField toEncoding (listEncoding toEncoding) v
 
 sameAs1Agree
-    :: ToJSON a
+    :: ToFRED a
     => (f a -> Encoding)
     -> (forall b. LiftToEncoding f b)
     -> f a

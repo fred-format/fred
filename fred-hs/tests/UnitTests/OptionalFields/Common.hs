@@ -7,17 +7,17 @@
 
 module UnitTests.OptionalFields.Common
   ( module UnitTests.OptionalFields.Common
-  , module Data.Aeson
-  , module Data.Aeson.Types
-  , module Data.Aeson.TH
+  , module Data.Fred
+  , module Data.Fred.Types
+  , module Data.Fred.TH
   , module Test.Tasty
   , module Test.Tasty.HUnit
   , module Data.Proxy
   ) where
 
-import Data.Aeson
-import Data.Aeson.Types
-import Data.Aeson.TH
+import Data.Fred
+import Data.Fred.Types
+import Data.Fred.TH
 import Data.Maybe (isNothing)
 import GHC.Generics (Generic, Generic1)
 import Data.Proxy
@@ -35,15 +35,15 @@ newtype NullableNonEmptyString = NullableNonEmptyString (Maybe String)
 defaultNullableNonEmptyString :: NullableNonEmptyString
 defaultNullableNonEmptyString = NullableNonEmptyString Nothing
 
-instance ToJSON NullableNonEmptyString where
-  toJSON (NullableNonEmptyString x) = toJSON x
+instance ToFRED NullableNonEmptyString where
+  toFRED (NullableNonEmptyString x) = toFRED x
   toEncoding (NullableNonEmptyString x) = toEncoding x
   omitField (NullableNonEmptyString x) = isNothing x
 
-instance FromJSON NullableNonEmptyString where
-  parseJSON Null = pure defaultNullableNonEmptyString
-  parseJSON (String x) = pure (nne $ T.unpack x)
-  parseJSON _ = fail "NullableNonEmptyString.parseJSON: expected String or Null"
+instance FromFRED NullableNonEmptyString where
+  parseFRED Null = pure defaultNullableNonEmptyString
+  parseFRED (String x) = pure (nne $ T.unpack x)
+  parseFRED _ = fail "NullableNonEmptyString.parseFRED: expected String or Null"
 
   omittedField = Just defaultNullableNonEmptyString
 
@@ -57,13 +57,13 @@ nne str = case filter (/= ' ') str of
 newtype Default = Default Int
   deriving (Eq, Show)
 
-instance ToJSON Default where
-    toJSON (Default i) = toJSON i
+instance ToFRED Default where
+    toFRED (Default i) = toFRED i
     toEncoding (Default i) = toEncoding i
     omitField (Default i) = i == 0
 
-instance FromJSON Default where
-    parseJSON = fmap Default . parseJSON
+instance FromFRED Default where
+    parseFRED = fmap Default . parseFRED
     omittedField = Just (Default 0)
 
 -------------------------------------------------------------------------------
@@ -133,16 +133,16 @@ omittingOptions = defaultOptions { omitNothingFields = True, allowOmittedFields 
 -- Test utils
 -------------------------------------------------------------------------------
 
-encodeCase :: HasCallStack => ToJSON a => a -> Value -> IO ()
+encodeCase :: HasCallStack => ToFRED a => a -> Value -> IO ()
 encodeCase record obj = do
   decode @Value (encode record)          @?= Just obj
-  decode @Value (encode (toJSON record)) @?= Just obj
+  decode @Value (encode (toFRED record)) @?= Just obj
 
-decodeCase :: forall a. HasCallStack => (FromJSON a, Eq a, Show a) => a -> Value -> IO ()
+decodeCase :: forall a. HasCallStack => (FromFRED a, Eq a, Show a) => a -> Value -> IO ()
 decodeCase record obj = do
   decode @a (encode obj) @?= Just record
 
-counterCase :: forall a proxy. HasCallStack => (FromJSON a, ToJSON a, Show a) => proxy a -> Value -> IO ()
+counterCase :: forall a proxy. HasCallStack => (FromFRED a, ToFRED a, Show a) => proxy a -> Value -> IO ()
 counterCase _ obj = case decode @a (encode obj) of
   Nothing -> return ()
   Just v  -> assertFailure $ "decode should fail, got: " ++ show v

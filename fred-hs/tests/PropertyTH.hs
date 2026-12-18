@@ -22,118 +22,118 @@ import PropUtils
 templateHaskellTests :: TestTree
 templateHaskellTests =
     testGroup "template-haskell" [
-      testGroup "toJSON" [
+      testGroup "toFRED" [
         testGroup "Nullary" [
-            testProperty "string" (isString . thNullaryToJSONString)
-          , testProperty "2ElemArray" (is2ElemArray . thNullaryToJSON2ElemArray)
-          , testProperty "TaggedObject" (isNullaryTaggedObject . thNullaryToJSONTaggedObject)
-          , testProperty "ObjectWithSingleField" (isObjectWithSingleField . thNullaryToJSONObjectWithSingleField)
+            testProperty "string" (isString . thNullaryToFREDString)
+          , testProperty "2ElemArray" (is2ElemArray . thNullaryToFRED2ElemArray)
+          , testProperty "TaggedObject" (isNullaryTaggedObject . thNullaryToFREDTaggedObject)
+          , testProperty "ObjectWithSingleField" (isObjectWithSingleField . thNullaryToFREDObjectWithSingleField)
 
           , testGroup "roundTrip" [
-              testProperty "string" (toParseJSON thNullaryParseJSONString thNullaryToJSONString)
-            , testProperty "2ElemArray" (toParseJSON thNullaryParseJSON2ElemArray thNullaryToJSON2ElemArray)
-            , testProperty "TaggedObject" (toParseJSON thNullaryParseJSONTaggedObject thNullaryToJSONTaggedObject)
-            , testProperty "ObjectWithSingleField" (toParseJSON thNullaryParseJSONObjectWithSingleField thNullaryToJSONObjectWithSingleField)
+              testProperty "string" (toParseFRED thNullaryParseFREDString thNullaryToFREDString)
+            , testProperty "2ElemArray" (toParseFRED thNullaryParseFRED2ElemArray thNullaryToFRED2ElemArray)
+            , testProperty "TaggedObject" (toParseFRED thNullaryParseFREDTaggedObject thNullaryToFREDTaggedObject)
+            , testProperty "ObjectWithSingleField" (toParseFRED thNullaryParseFREDObjectWithSingleField thNullaryToFREDObjectWithSingleField)
             ]
         ]
       , testGroup "EitherTextInt" [
-          testProperty "UntaggedValue" (isUntaggedValueETI . thEitherTextIntToJSONUntaggedValue)
-        , testProperty "roundtrip" (toParseJSON thEitherTextIntParseJSONUntaggedValue thEitherTextIntToJSONUntaggedValue)
+          testProperty "UntaggedValue" (isUntaggedValueETI . thEitherTextIntToFREDUntaggedValue)
+        , testProperty "roundtrip" (toParseFRED thEitherTextIntParseFREDUntaggedValue thEitherTextIntToFREDUntaggedValue)
         ]
       , testGroup "SomeType" [
-          testProperty "2ElemArray" (is2ElemArray . thSomeTypeToJSON2ElemArray)
-        , testProperty "TaggedObject" (isTaggedObject . thSomeTypeToJSONTaggedObject)
-        , testProperty "ObjectWithSingleField" (isObjectWithSingleField . thSomeTypeToJSONObjectWithSingleField)
+          testProperty "2ElemArray" (is2ElemArray . thSomeTypeToFRED2ElemArray)
+        , testProperty "TaggedObject" (isTaggedObject . thSomeTypeToFREDTaggedObject)
+        , testProperty "ObjectWithSingleField" (isObjectWithSingleField . thSomeTypeToFREDObjectWithSingleField)
         , testGroup "roundTrip" [
-            testProperty "2ElemArray" (toParseJSON thSomeTypeParseJSON2ElemArray thSomeTypeToJSON2ElemArray)
-          , testProperty "TaggedObject" (toParseJSON thSomeTypeParseJSONTaggedObject thSomeTypeToJSONTaggedObject)
-          , testProperty "ObjectWithSingleField" (toParseJSON thSomeTypeParseJSONObjectWithSingleField thSomeTypeToJSONObjectWithSingleField)
+            testProperty "2ElemArray" (toParseFRED thSomeTypeParseFRED2ElemArray thSomeTypeToFRED2ElemArray)
+          , testProperty "TaggedObject" (toParseFRED thSomeTypeParseFREDTaggedObject thSomeTypeToFREDTaggedObject)
+          , testProperty "ObjectWithSingleField" (toParseFRED thSomeTypeParseFREDObjectWithSingleField thSomeTypeToFREDObjectWithSingleField)
 
-          , testProperty "2ElemArray unary" (toParseJSON1 thSomeTypeLiftParseJSON2ElemArray thSomeTypeLiftToJSON2ElemArray)
-          , testProperty "TaggedObject unary" (toParseJSON1 thSomeTypeLiftParseJSONTaggedObject thSomeTypeLiftToJSONTaggedObject)
-          , testProperty "ObjectWithSingleField unary" (toParseJSON1 thSomeTypeLiftParseJSONObjectWithSingleField thSomeTypeLiftToJSONObjectWithSingleField)
+          , testProperty "2ElemArray unary" (toParseFRED1 thSomeTypeLiftParseFRED2ElemArray thSomeTypeLiftToFRED2ElemArray)
+          , testProperty "TaggedObject unary" (toParseFRED1 thSomeTypeLiftParseFREDTaggedObject thSomeTypeLiftToFREDTaggedObject)
+          , testProperty "ObjectWithSingleField unary" (toParseFRED1 thSomeTypeLiftParseFREDObjectWithSingleField thSomeTypeLiftToFREDObjectWithSingleField)
 
           ]
         ]
       , testGroup "Approx" [
-          testProperty "string"                (isString                . thApproxToJSONUnwrap)
-        , testProperty "ObjectWithSingleField" (isObjectWithSingleField . thApproxToJSONDefault)
+          testProperty "string"                (isString                . thApproxToFREDUnwrap)
+        , testProperty "ObjectWithSingleField" (isObjectWithSingleField . thApproxToFREDDefault)
         , testGroup "roundTrip" [
-            testProperty "string"                (toParseJSON thApproxParseJSONUnwrap  thApproxToJSONUnwrap)
-          , testProperty "ObjectWithSingleField" (toParseJSON thApproxParseJSONDefault thApproxToJSONDefault)
+            testProperty "string"                (toParseFRED thApproxParseFREDUnwrap  thApproxToFREDUnwrap)
+          , testProperty "ObjectWithSingleField" (toParseFRED thApproxParseFREDDefault thApproxToFREDDefault)
           ]
         ]
       , testGroup "GADT" [
-          testProperty "string"                (isString                . thGADTToJSONUnwrap)
-        , testProperty "ObjectWithSingleField" (isObjectWithSingleField . thGADTToJSONDefault)
+          testProperty "string"                (isString                . thGADTToFREDUnwrap)
+        , testProperty "ObjectWithSingleField" (isObjectWithSingleField . thGADTToFREDDefault)
         , testGroup "roundTrip" [
-            testProperty "string"                (toParseJSON thGADTParseJSONUnwrap  thGADTToJSONUnwrap)
-          , testProperty "ObjectWithSingleField" (toParseJSON thGADTParseJSONDefault thGADTToJSONDefault)
+            testProperty "string"                (toParseFRED thGADTParseFREDUnwrap  thGADTToFREDUnwrap)
+          , testProperty "ObjectWithSingleField" (toParseFRED thGADTParseFREDDefault thGADTToFREDDefault)
           ]
         ]
       , testGroup "OneConstructor" [
-          testProperty "default" (isEmptyArray . thOneConstructorToJSONDefault)
-        , testProperty "Tagged"  (isTaggedObject . thOneConstructorToJSONTagged)
+          testProperty "default" (isEmptyArray . thOneConstructorToFREDDefault)
+        , testProperty "Tagged"  (isTaggedObject . thOneConstructorToFREDTagged)
         , testGroup "roundTrip" [
-            testProperty "default" (toParseJSON thOneConstructorParseJSONDefault thOneConstructorToJSONDefault)
-          , testProperty "Tagged"  (toParseJSON thOneConstructorParseJSONTagged  thOneConstructorToJSONTagged)
+            testProperty "default" (toParseFRED thOneConstructorParseFREDDefault thOneConstructorToFREDDefault)
+          , testProperty "Tagged"  (toParseFRED thOneConstructorParseFREDTagged  thOneConstructorToFREDTagged)
           ]
         ]
 #if !MIN_VERSION_base(4,16,0)
       , testGroup "OptionField" [
           testProperty "like Maybe" $
-          \x -> thOptionFieldToJSON (OptionField (Option x)) === thMaybeFieldToJSON (MaybeField x)
-        , testProperty "roundTrip" (toParseJSON thOptionFieldParseJSON thOptionFieldToJSON)
+          \x -> thOptionFieldToFRED (OptionField (Option x)) === thMaybeFieldToFRED (MaybeField x)
+        , testProperty "roundTrip" (toParseFRED thOptionFieldParseFRED thOptionFieldToFRED)
         ]
 #endif
       ]
     , testGroup "toEncoding" [
         testProperty "NullaryString" $
-        thNullaryToJSONString `sameAs` thNullaryToEncodingString
+        thNullaryToFREDString `sameAs` thNullaryToEncodingString
       , testProperty "Nullary2ElemArray" $
-        thNullaryToJSON2ElemArray `sameAs` thNullaryToEncoding2ElemArray
+        thNullaryToFRED2ElemArray `sameAs` thNullaryToEncoding2ElemArray
       , testProperty "NullaryTaggedObject" $
-        thNullaryToJSONTaggedObject `sameAs` thNullaryToEncodingTaggedObject
+        thNullaryToFREDTaggedObject `sameAs` thNullaryToEncodingTaggedObject
       , testProperty "NullaryObjectWithSingleField" $
-        thNullaryToJSONObjectWithSingleField `sameAs`
+        thNullaryToFREDObjectWithSingleField `sameAs`
         thNullaryToEncodingObjectWithSingleField
       , testProperty "ApproxUnwrap" $
-        thApproxToJSONUnwrap `sameAs` thApproxToEncodingUnwrap
+        thApproxToFREDUnwrap `sameAs` thApproxToEncodingUnwrap
       , testProperty "ApproxDefault" $
-        thApproxToJSONDefault `sameAs` thApproxToEncodingDefault
+        thApproxToFREDDefault `sameAs` thApproxToEncodingDefault
 
       , testProperty "EitherTextInt UntaggedValue" $
-        thEitherTextIntToJSONUntaggedValue `sameAs` thEitherTextIntToEncodingUntaggedValue
+        thEitherTextIntToFREDUntaggedValue `sameAs` thEitherTextIntToEncodingUntaggedValue
 
       , testProperty "SomeType2ElemArray" $
-        thSomeTypeToJSON2ElemArray `sameAs` thSomeTypeToEncoding2ElemArray
+        thSomeTypeToFRED2ElemArray `sameAs` thSomeTypeToEncoding2ElemArray
       , testProperty "SomeType2ElemArray unary" $
-        thSomeTypeLiftToJSON2ElemArray `sameAs1` thSomeTypeLiftToEncoding2ElemArray
+        thSomeTypeLiftToFRED2ElemArray `sameAs1` thSomeTypeLiftToEncoding2ElemArray
       , testProperty "SomeType2ElemArray unary agree" $
         thSomeTypeToEncoding2ElemArray `sameAs1Agree` thSomeTypeLiftToEncoding2ElemArray
 
       , testProperty "SomeTypeTaggedObject" $
-        thSomeTypeToJSONTaggedObject `sameAs` thSomeTypeToEncodingTaggedObject
+        thSomeTypeToFREDTaggedObject `sameAs` thSomeTypeToEncodingTaggedObject
       , testProperty "SomeTypeTaggedObject unary" $
-        thSomeTypeLiftToJSONTaggedObject `sameAs1` thSomeTypeLiftToEncodingTaggedObject
+        thSomeTypeLiftToFREDTaggedObject `sameAs1` thSomeTypeLiftToEncodingTaggedObject
       , testProperty "SomeTypeTaggedObject unary agree" $
         thSomeTypeToEncodingTaggedObject `sameAs1Agree` thSomeTypeLiftToEncodingTaggedObject
 
       , testProperty "SomeTypeObjectWithSingleField" $
-        thSomeTypeToJSONObjectWithSingleField `sameAs` thSomeTypeToEncodingObjectWithSingleField
+        thSomeTypeToFREDObjectWithSingleField `sameAs` thSomeTypeToEncodingObjectWithSingleField
       , testProperty "SomeTypeObjectWithSingleField unary" $
-        thSomeTypeLiftToJSONObjectWithSingleField `sameAs1` thSomeTypeLiftToEncodingObjectWithSingleField
+        thSomeTypeLiftToFREDObjectWithSingleField `sameAs1` thSomeTypeLiftToEncodingObjectWithSingleField
       , testProperty "SomeTypeObjectWithSingleField unary agree" $
         thSomeTypeToEncodingObjectWithSingleField `sameAs1Agree` thSomeTypeLiftToEncodingObjectWithSingleField
 
       , testProperty "OneConstructorDefault" $
-        thOneConstructorToJSONDefault `sameAs` thOneConstructorToEncodingDefault
+        thOneConstructorToFREDDefault `sameAs` thOneConstructorToEncodingDefault
       , testProperty "OneConstructorTagged" $
-        thOneConstructorToJSONTagged `sameAs` thOneConstructorToEncodingTagged
+        thOneConstructorToFREDTagged `sameAs` thOneConstructorToEncodingTagged
 
 #if !MIN_VERSION_base(4,16,0)
       , testProperty "OptionField" $
-        thOptionFieldToJSON `sameAs` thOptionFieldToEncoding
+        thOptionFieldToFRED `sameAs` thOptionFieldToEncoding
 #endif
       ]
     ]

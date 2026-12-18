@@ -4,7 +4,7 @@ module Regression.Issue1138 (issue1138) where
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, assertFailure)
 
-import Data.Aeson
+import Data.Fred
 
 assertDecodeFailure :: Either String Value -> IO ()
 assertDecodeFailure (Right v) = assertFailure $ "Unexpected success: " ++ show v

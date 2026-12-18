@@ -9,74 +9,74 @@ import UnitTests.OptionalFields.Common
 -- Ordinary
 -------------------------------------------------------------------------------
 
-instance ToJSON RecordA where
-  toJSON = genericToJSON omittingOptions
+instance ToFRED RecordA where
+  toFRED = genericToFRED omittingOptions
   toEncoding = genericToEncoding omittingOptions
 
-instance FromJSON RecordA where
-  parseJSON = genericParseJSON omittingOptions
+instance FromFRED RecordA where
+  parseFRED = genericParseFRED omittingOptions
 
-instance ToJSON RecordB where
-  toJSON = genericToJSON nonOmittingOptions
+instance ToFRED RecordB where
+  toFRED = genericToFRED nonOmittingOptions
   toEncoding = genericToEncoding nonOmittingOptions
 
-instance FromJSON RecordB where
-  parseJSON = genericParseJSON nonOmittingOptions
+instance FromFRED RecordB where
+  parseFRED = genericParseFRED nonOmittingOptions
 
-instance ToJSON RecordC where
-  toJSON = genericToJSON defaultOptions
+instance ToFRED RecordC where
+  toFRED = genericToFRED defaultOptions
   toEncoding = genericToEncoding defaultOptions
 
-instance FromJSON RecordC where
-  parseJSON = genericParseJSON defaultOptions
+instance FromFRED RecordC where
+  parseFRED = genericParseFRED defaultOptions
 
 -------------------------------------------------------------------------------
 -- Higher
 -------------------------------------------------------------------------------
 
-instance ToJSON1 HRecordA where
-  liftToJSON = genericLiftToJSON omittingOptions
+instance ToFRED1 HRecordA where
+  liftToFRED = genericLiftToFRED omittingOptions
   liftToEncoding = genericLiftToEncoding omittingOptions
 
-instance FromJSON1 HRecordA where
-  liftParseJSON = genericLiftParseJSON omittingOptions
+instance FromFRED1 HRecordA where
+  liftParseFRED = genericLiftParseFRED omittingOptions
 
-instance ToJSON a => ToJSON (HRecordA a) where
-  toJSON = toJSON1
+instance ToFRED a => ToFRED (HRecordA a) where
+  toFRED = toFRED1
   toEncoding = toEncoding1
 
-instance FromJSON a => FromJSON (HRecordA a) where
-    parseJSON = parseJSON1
+instance FromFRED a => FromFRED (HRecordA a) where
+    parseFRED = parseFRED1
 
 
-instance ToJSON1 HRecordB where
-  liftToJSON = genericLiftToJSON nonOmittingOptions
+instance ToFRED1 HRecordB where
+  liftToFRED = genericLiftToFRED nonOmittingOptions
   liftToEncoding = genericLiftToEncoding nonOmittingOptions
 
-instance FromJSON1 HRecordB where
-  liftParseJSON = genericLiftParseJSON nonOmittingOptions
+instance FromFRED1 HRecordB where
+  liftParseFRED = genericLiftParseFRED nonOmittingOptions
 
-instance ToJSON a => ToJSON (HRecordB a) where
-  toJSON = toJSON1
+instance ToFRED a => ToFRED (HRecordB a) where
+  toFRED = toFRED1
   toEncoding = toEncoding1
 
-instance FromJSON a => FromJSON (HRecordB a) where
-    parseJSON = parseJSON1
+instance FromFRED a => FromFRED (HRecordB a) where
+    parseFRED = parseFRED1
 
 
-instance ToJSON1 HRecordC where
-  liftToJSON = genericLiftToJSON defaultOptions
+instance ToFRED1 HRecordC where
+  liftToFRED = genericLiftToFRED defaultOptions
   liftToEncoding = genericLiftToEncoding defaultOptions
 
-instance FromJSON1 HRecordC where
-  liftParseJSON = genericLiftParseJSON defaultOptions
+instance FromFRED1 HRecordC where
+  liftParseFRED = genericLiftParseFRED defaultOptions
 
-instance ToJSON a => ToJSON (HRecordC a) where
-  toJSON = toJSON1
+instance ToFRED a => ToFRED (HRecordC a) where
+  toFRED = toFRED1
   toEncoding = toEncoding1
 
-instance FromJSON a => FromJSON (HRecordC a) where
-    parseJSON = parseJSON1
+instance FromFRED a => FromFRED (HRecordC a) where
+    parseFRED = parseFRED1
 
 -------------------------------------------------------------------------------
 -- Tests

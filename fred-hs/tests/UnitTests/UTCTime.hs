@@ -10,7 +10,7 @@ import Data.Time.Format.Compat (parseTimeM, defaultTimeLocale)
 import qualified Data.Text.Lazy as LT
 import qualified Data.Text.Lazy.Encoding as LT
 
-import Data.Aeson
+import Data.Fred
 
 -- Test decoding various UTC time formats
 utcTimeGood :: Assertion
@@ -20,10 +20,10 @@ utcTimeGood = do
   -- 'T' between date and time is not required, can be space
   let ts3 = "2015-01-03 12:13:00.00Z"
   let ts4 = "2015-01-03 12:13:00.125Z"
-  t1 <- parseWithAeson ts1
-  t2 <- parseWithAeson ts2
-  t3 <- parseWithAeson ts3
-  t4 <- parseWithAeson ts4
+  t1 <- parseWithFred ts1
+  t2 <- parseWithFred ts2
+  t3 <- parseWithFred ts3
+  t4 <- parseWithFred ts4
   assertEqual "utctime" (parseWithRead "%FT%T%QZ" ts1) t1
   assertEqual "utctime" (parseWithRead "%FT%T%QZ" ts2) t2
   assertEqual "utctime" (parseWithRead "%F %T%QZ" ts3) t3
@@ -35,11 +35,11 @@ utcTimeGood = do
   let ts7 = "2015-01-01T12:30:00.00-02"
   let ts8 = "2015-01-01T22:00:00.00-03"
   let ts9 = "2015-01-01T22:00:00.00-04:30"
-  t5 <- parseWithAeson ts5
-  t6 <- parseWithAeson ts6
-  t7 <- parseWithAeson ts7
-  t8 <- parseWithAeson ts8
-  t9 <- parseWithAeson ts9
+  t5 <- parseWithFred ts5
+  t6 <- parseWithFred ts6
+  t7 <- parseWithFred ts7
+  t8 <- parseWithFred ts8
+  t9 <- parseWithFred ts9
   assertEqual "utctime" (parseWithRead "%FT%T%QZ" "2015-01-01T12:30:00.00Z") t5
   assertEqual "utctime" (parseWithRead "%FT%T%QZ" "2015-01-01T11:15:00.00Z") t6
   assertEqual "utctime" (parseWithRead "%FT%T%QZ" "2015-01-01T14:30:00Z") t7
@@ -51,19 +51,19 @@ utcTimeGood = do
   let ts10 = "2015-01-03T12:13Z"
   let ts11 = "2015-01-03 12:13Z"
   let ts12 = "2015-01-01T12:30-02"
-  t10 <- parseWithAeson ts10
-  t11 <- parseWithAeson ts11
-  t12 <- parseWithAeson ts12
+  t10 <- parseWithFred ts10
+  t11 <- parseWithFred ts11
+  t12 <- parseWithFred ts12
   assertEqual "utctime" (parseWithRead "%FT%H:%MZ" ts10) t10
   assertEqual "utctime" (parseWithRead "%F %H:%MZ" ts11) t11
   assertEqual "utctime" (parseWithRead "%FT%T%QZ" "2015-01-01T14:30:00Z") t12
 
   -- leap seconds are included correctly
   let ts13 = "2015-08-23T23:59:60.128+00"
-  t13 <- parseWithAeson ts13
+  t13 <- parseWithFred ts13
   assertEqual "utctime" (parseWithRead "%FT%T%QZ" "2015-08-23T23:59:60.128Z") t13
   let ts14 = "2015-08-23T23:59:60.999999999999+00"
-  t14 <- parseWithAeson ts14
+  t14 <- parseWithFred ts14
   assertEqual "utctime" (parseWithRead "%FT%T%QZ" "2015-08-23T23:59:60.999999999999Z") t14
 
   where
@@ -71,8 +71,8 @@ utcTimeGood = do
     parseWithRead f s =
       fromMaybe (error "parseTime input malformed") . parseTimeM True defaultTimeLocale f . LT.unpack $ s
 
-    parseWithAeson :: LT.Text -> IO UTCTime
-    parseWithAeson s = either fail return . eitherDecode . LT.encodeUtf8 $ LT.concat ["\"", s, "\""]
+    parseWithFred :: LT.Text -> IO UTCTime
+    parseWithFred s = either fail return . eitherDecode . LT.encodeUtf8 $ LT.concat ["\"", s, "\""]
 
 -- Test that a few non-timezone qualified timestamp formats get
 -- rejected if decoding to UTCTime.

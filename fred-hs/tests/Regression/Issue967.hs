@@ -10,8 +10,8 @@ import Test.Tasty.HUnit (testCase, assertEqual)
 import qualified Data.Text.Lazy as LT
 import qualified Data.Text.Lazy.Encoding as LTE
 
-import Data.Aeson
-import Data.Aeson.TH
+import Data.Fred
+import Data.Fred.TH
 
 data DataA = DataA
   { val1 :: Int,
@@ -23,7 +23,7 @@ data DataA = DataA
 -- Instances
 -------------------------------------------------------------------------------
 
-$(deriveJSON defaultOptions ''DataA)
+$(deriveFRED defaultOptions ''DataA)
 
 -------------------------------------------------------------------------------
 -- Test

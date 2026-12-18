@@ -14,7 +14,7 @@ import Prelude.Compat
 import Control.Applicative (empty)
 import Control.Monad
 import Data.Maybe (mapMaybe)
-import Data.Aeson.Types
+import Data.Fred.Types
 import Data.Function (on)
 import Data.Time (ZonedTime(..), TimeZone(..))
 import Data.Time.Clock (UTCTime(..))
@@ -79,20 +79,20 @@ instance Eq Foo where
              fooDouble a `approxEq` fooDouble b &&
              fooTuple a == fooTuple b
 
-instance ToJSON Foo where
-    toJSON Foo{..} = object [ "fooInt" .= fooInt
+instance ToFRED Foo where
+    toFRED Foo{..} = object [ "fooInt" .= fooInt
                             , "fooDouble" .= fooDouble
                             , "fooTuple" .= fooTuple
                             , "fooMap" .= fooMap
                             ]
 
-instance FromJSON Foo where
-    parseJSON (Object v) = Foo <$>
+instance FromFRED Foo where
+    parseFRED (Object v) = Foo <$>
                            v .: "fooInt" <*>
                            v .: "fooDouble" <*>
                            v .: "fooTuple" <*>
                            v .: "fooMap"
-    parseJSON _ = empty
+    parseFRED _ = empty
 
 instance Arbitrary UFoo where
     arbitrary = UFoo <$> arbitrary <*> arbitrary
@@ -101,42 +101,42 @@ instance Arbitrary UFoo where
 instance Arbitrary OneConstructor where
     arbitrary = return OneConstructor
 
-instance FromJSON OneConstructor
-instance ToJSON OneConstructor
+instance FromFRED OneConstructor
+instance ToFRED OneConstructor
 
 instance (Arbitrary a, Arbitrary b) => Arbitrary (Product2 a b) where
     arbitrary = liftM2 Product2 arbitrary arbitrary
 
-instance (FromJSON a, FromJSON b) => FromJSON (Product2 a b)
-instance (ToJSON a, ToJSON b) => ToJSON (Product2 a b)
+instance (FromFRED a, FromFRED b) => FromFRED (Product2 a b)
+instance (ToFRED a, ToFRED b) => ToFRED (Product2 a b)
 
 instance (Arbitrary a, Arbitrary b, Arbitrary c, Arbitrary d, Arbitrary e,
           Arbitrary f) => Arbitrary (Product6 a b c d e f) where
     arbitrary = Product6 <$> arbitrary <*> arbitrary <*> arbitrary <*>
                              arbitrary <*> arbitrary <*> arbitrary
 
-instance (FromJSON a, FromJSON b, FromJSON c, FromJSON d, FromJSON e,
-          FromJSON f) => FromJSON (Product6 a b c d e f)
-instance (ToJSON a, ToJSON b, ToJSON c, ToJSON d, ToJSON e,
-          ToJSON f) => ToJSON (Product6 a b c d e f)
+instance (FromFRED a, FromFRED b, FromFRED c, FromFRED d, FromFRED e,
+          FromFRED f) => FromFRED (Product6 a b c d e f)
+instance (ToFRED a, ToFRED b, ToFRED c, ToFRED d, ToFRED e,
+          ToFRED f) => ToFRED (Product6 a b c d e f)
 
 instance (Arbitrary a, Arbitrary b, Arbitrary c, Arbitrary d)
     => Arbitrary (Sum4 a b c d) where
     arbitrary = oneof [Alt1 <$> arbitrary, Alt2 <$> arbitrary,
                        Alt3 <$> arbitrary, Alt4 <$> arbitrary]
 
-instance (FromJSON a, FromJSON b, FromJSON c, FromJSON d)
-    => FromJSON (Sum4 a b c d)
-instance (ToJSON a, ToJSON b, ToJSON c, ToJSON d) => ToJSON (Sum4 a b c d)
+instance (FromFRED a, FromFRED b, FromFRED c, FromFRED d)
+    => FromFRED (Sum4 a b c d)
+instance (ToFRED a, ToFRED b, ToFRED c, ToFRED d) => ToFRED (Sum4 a b c d)
 
 instance (Arbitrary a) => Arbitrary (Approx a) where
     arbitrary = Approx <$> arbitrary
 
-instance (FromJSON a) => FromJSON (Approx a) where
-    parseJSON a = Approx <$> parseJSON a
+instance (FromFRED a) => FromFRED (Approx a) where
+    parseFRED a = Approx <$> parseFRED a
 
-instance (ToJSON a) => ToJSON (Approx a) where
-    toJSON = toJSON . fromApprox
+instance (ToFRED a) => ToFRED (Approx a) where
+    toFRED = toFRED . fromApprox
 
 instance Arbitrary Nullary where
     arbitrary = elements [C1, C2, C3]

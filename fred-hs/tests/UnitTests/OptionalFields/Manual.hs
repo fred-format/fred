@@ -17,34 +17,34 @@ import UnitTests.OptionalFields.Common
 -------------------------------------------------------------------------------
 
 -- lax
-instance ToJSON RecordA where
-  toJSON     RecordA {..} = Object $ "required" .?= required <> "optional" .?= optional <> "default_" .?= default_
+instance ToFRED RecordA where
+  toFRED     RecordA {..} = Object $ "required" .?= required <> "optional" .?= optional <> "default_" .?= default_
   toEncoding RecordA {..} = pairs  $ "required" .?= required <> "optional" .?= optional <> "default_" .?= default_
 
-instance FromJSON RecordA where
-    parseJSON = withObject "RecordA" $ \obj -> pure RecordA
+instance FromFRED RecordA where
+    parseFRED = withObject "RecordA" $ \obj -> pure RecordA
         <*> obj .:!= "required"
         <*> obj .:!= "optional"
         <*> obj .:!= "default_"
 
 -- strict
-instance ToJSON RecordB where
-  toJSON     RecordB {..} = Object $ "required" .= required <> "optional" .= optional <> "default_" .= default_
+instance ToFRED RecordB where
+  toFRED     RecordB {..} = Object $ "required" .= required <> "optional" .= optional <> "default_" .= default_
   toEncoding RecordB {..} = pairs  $ "required" .= required <> "optional" .= optional <> "default_" .= default_
 
-instance FromJSON RecordB where
-    parseJSON = withObject "RecordB" $ \obj -> pure RecordB
+instance FromFRED RecordB where
+    parseFRED = withObject "RecordB" $ \obj -> pure RecordB
         <*> obj .: "required"
         <*> obj .: "optional"
         <*> obj .: "default_"
 
 -- default: encoding strict, decoding lax
-instance ToJSON RecordC where
-  toJSON     RecordC {..} = Object $ "required" .= required <> "optional" .= optional <> "default_" .= default_
+instance ToFRED RecordC where
+  toFRED     RecordC {..} = Object $ "required" .= required <> "optional" .= optional <> "default_" .= default_
   toEncoding RecordC {..} = pairs  $ "required" .= required <> "optional" .= optional <> "default_" .= default_
 
-instance FromJSON RecordC where
-    parseJSON = withObject "RecordC" $ \obj -> pure RecordC
+instance FromFRED RecordC where
+    parseFRED = withObject "RecordC" $ \obj -> pure RecordC
         <*> obj .:!= "required"
         <*> obj .:!= "optional"
         <*> obj .:!= "default_"
@@ -53,58 +53,58 @@ instance FromJSON RecordC where
 -- Higher
 -------------------------------------------------------------------------------
 
-instance ToJSON1 HRecordA where
-  liftToJSON     o f _ HRecordA {..} = Object $ "required" .?= required <> explicitToFieldOmit o f "optional" optional <> "default_" .?= default_
+instance ToFRED1 HRecordA where
+  liftToFRED     o f _ HRecordA {..} = Object $ "required" .?= required <> explicitToFieldOmit o f "optional" optional <> "default_" .?= default_
   liftToEncoding o f _ HRecordA {..} = pairs  $ "required" .?= required <> explicitToFieldOmit o f "optional" optional <> "default_" .?= default_
 
-instance ToJSON a => ToJSON (HRecordA a) where
-  toJSON = toJSON1
+instance ToFRED a => ToFRED (HRecordA a) where
+  toFRED = toFRED1
   toEncoding = toEncoding1
 
-instance FromJSON1 HRecordA where
-  liftParseJSON o f _ = withObject "HRecordA" $ \obj -> pure HRecordA
+instance FromFRED1 HRecordA where
+  liftParseFRED o f _ = withObject "HRecordA" $ \obj -> pure HRecordA
     <*> obj .:!= "required"
     <*> explicitParseFieldOmit o f obj "optional"
     <*> obj .:!= "default_"
 
-instance FromJSON a => FromJSON (HRecordA a) where
-    parseJSON = parseJSON1
+instance FromFRED a => FromFRED (HRecordA a) where
+    parseFRED = parseFRED1
 
 
-instance ToJSON1 HRecordB where
-  liftToJSON     _o f _ HRecordB {..} = Object $ "required" .= required <> explicitToField f "optional" optional <> "default_" .= default_
+instance ToFRED1 HRecordB where
+  liftToFRED     _o f _ HRecordB {..} = Object $ "required" .= required <> explicitToField f "optional" optional <> "default_" .= default_
   liftToEncoding _o f _ HRecordB {..} = pairs  $ "required" .= required <> explicitToField f "optional" optional <> "default_" .= default_
 
-instance ToJSON a => ToJSON (HRecordB a) where
-  toJSON = toJSON1
+instance ToFRED a => ToFRED (HRecordB a) where
+  toFRED = toFRED1
   toEncoding = toEncoding1
 
-instance FromJSON1 HRecordB where
-  liftParseJSON _o f _ = withObject "HRecordB" $ \obj -> pure HRecordB
+instance FromFRED1 HRecordB where
+  liftParseFRED _o f _ = withObject "HRecordB" $ \obj -> pure HRecordB
     <*> obj .: "required"
     <*> explicitParseField f obj "optional"
     <*> obj .: "default_"
 
-instance FromJSON a => FromJSON (HRecordB a) where
-    parseJSON = parseJSON1
+instance FromFRED a => FromFRED (HRecordB a) where
+    parseFRED = parseFRED1
 
 
-instance ToJSON1 HRecordC where
-  liftToJSON     _o f _ HRecordC {..} = Object $ "required" .= required <> explicitToField f "optional" optional <> "default_" .= default_
+instance ToFRED1 HRecordC where
+  liftToFRED     _o f _ HRecordC {..} = Object $ "required" .= required <> explicitToField f "optional" optional <> "default_" .= default_
   liftToEncoding _o f _ HRecordC {..} = pairs  $ "required" .= required <> explicitToField f "optional" optional <> "default_" .= default_
 
-instance ToJSON a => ToJSON (HRecordC a) where
-  toJSON = toJSON1
+instance ToFRED a => ToFRED (HRecordC a) where
+  toFRED = toFRED1
   toEncoding = toEncoding1
 
-instance FromJSON1 HRecordC where
-  liftParseJSON o f _ = withObject "HRecordC" $ \obj -> pure HRecordC
+instance FromFRED1 HRecordC where
+  liftParseFRED o f _ = withObject "HRecordC" $ \obj -> pure HRecordC
     <*> obj .:!= "required"
     <*> explicitParseFieldOmit o f obj "optional"
     <*> obj .:!= "default_"
 
-instance FromJSON a => FromJSON (HRecordC a) where
-    parseJSON = parseJSON1
+instance FromFRED a => FromFRED (HRecordC a) where
+    parseFRED = parseFRED1
 
 -------------------------------------------------------------------------------
 -- Tests

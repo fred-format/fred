@@ -7,34 +7,34 @@ module UnitTests.OptionalFields.TH (omitTH) where
 
 import UnitTests.OptionalFields.Common
 
-$(deriveJSON  omittingOptions    ''RecordA)
-$(deriveJSON  nonOmittingOptions ''RecordB)
-$(deriveJSON  defaultOptions     ''RecordC)
-$(deriveJSON1 omittingOptions    ''HRecordA)
-$(deriveJSON1 nonOmittingOptions ''HRecordB)
-$(deriveJSON1 defaultOptions     ''HRecordC)
+$(deriveFRED  omittingOptions    ''RecordA)
+$(deriveFRED  nonOmittingOptions ''RecordB)
+$(deriveFRED  defaultOptions     ''RecordC)
+$(deriveFRED1 omittingOptions    ''HRecordA)
+$(deriveFRED1 nonOmittingOptions ''HRecordB)
+$(deriveFRED1 defaultOptions     ''HRecordC)
 
 
-instance ToJSON a => ToJSON (HRecordA a) where
-  toJSON = toJSON1
+instance ToFRED a => ToFRED (HRecordA a) where
+  toFRED = toFRED1
   toEncoding = toEncoding1
 
-instance FromJSON a => FromJSON (HRecordA a) where
-    parseJSON = parseJSON1
+instance FromFRED a => FromFRED (HRecordA a) where
+    parseFRED = parseFRED1
 
-instance ToJSON a => ToJSON (HRecordB a) where
-  toJSON = toJSON1
+instance ToFRED a => ToFRED (HRecordB a) where
+  toFRED = toFRED1
   toEncoding = toEncoding1
 
-instance FromJSON a => FromJSON (HRecordB a) where
-    parseJSON = parseJSON1
+instance FromFRED a => FromFRED (HRecordB a) where
+    parseFRED = parseFRED1
 
-instance ToJSON a => ToJSON (HRecordC a) where
-  toJSON = toJSON1
+instance ToFRED a => ToFRED (HRecordC a) where
+  toFRED = toFRED1
   toEncoding = toEncoding1
 
-instance FromJSON a => FromJSON (HRecordC a) where
-    parseJSON = parseJSON1
+instance FromFRED a => FromFRED (HRecordC a) where
+    parseFRED = parseFRED1
 
 
 

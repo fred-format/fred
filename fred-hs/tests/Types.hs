@@ -26,8 +26,8 @@ import GHC.Generics
 import Test.QuickCheck (Arbitrary (..), Property, counterexample, scale)
 import Test.QuickCheck.Gen (chooseUpTo)
 import qualified Data.Map as Map
-import Data.Aeson
-import Data.Aeson.Types
+import Data.Fred
+import Data.Fred.Types
 import Data.Word (Word64)
 
 type I = Identity
@@ -133,12 +133,12 @@ zeroDay = fromGregorian 0 0 0
 instance Arbitrary BCEDay where
     arbitrary = fmap (BCEDay . ModifiedJulianDay . (+ toModifiedJulianDay zeroDay)) arbitrary
 
-instance ToJSON BCEDay where
-    toJSON (BCEDay d)     = toJSON d
+instance ToFRED BCEDay where
+    toFRED (BCEDay d)     = toFRED d
     toEncoding (BCEDay d) = toEncoding d
 
-instance FromJSON BCEDay where
-    parseJSON = fmap BCEDay . parseJSON
+instance FromFRED BCEDay where
+    parseFRED = fmap BCEDay . parseFRED
 
 -- | Scale the size of Arbitrary with ''
 newtype LogScaled a = LogScaled { getLogScaled :: a }
@@ -151,20 +151,20 @@ instance Arbitrary a => Arbitrary (LogScaled a) where
     arbitrary = LogScaled <$> scale (\x -> intLog2 $ x + 1) arbitrary
     shrink = fmap LogScaled . shrink . getLogScaled
 
-instance ToJSON a => ToJSON (LogScaled a) where
-    toJSON (LogScaled d)     = toJSON d
+instance ToFRED a => ToFRED (LogScaled a) where
+    toFRED (LogScaled d)     = toFRED d
     toEncoding (LogScaled d) = toEncoding d
 
-instance FromJSON a => FromJSON (LogScaled a) where
-    parseJSON = fmap LogScaled . parseJSON
+instance FromFRED a => FromFRED (LogScaled a) where
+    parseFRED = fmap LogScaled . parseFRED
 
-instance (ToJSONKey a) => ToJSONKey (LogScaled a) where
-    toJSONKey = contramapToJSONKeyFunction getLogScaled toJSONKey
-    toJSONKeyList = contramapToJSONKeyFunction (fmap getLogScaled) toJSONKeyList
+instance (ToFREDKey a) => ToFREDKey (LogScaled a) where
+    toFREDKey = contramapToFREDKeyFunction getLogScaled toFREDKey
+    toFREDKeyList = contramapToFREDKeyFunction (fmap getLogScaled) toFREDKeyList
 
-instance (FromJSONKey a) => FromJSONKey (LogScaled a) where
-    fromJSONKey = fmap LogScaled fromJSONKey
-    fromJSONKeyList = coerceFromJSONKeyFunction (fromJSONKeyList :: FromJSONKeyFunction [a])
+instance (FromFREDKey a) => FromFREDKey (LogScaled a) where
+    fromFREDKey = fmap LogScaled fromFREDKey
+    fromFREDKeyList = coerceFromFREDKeyFunction (fromFREDKeyList :: FromFREDKeyFunction [a])
 
 newtype UniformWord64 = U64 Word64
   deriving (Eq, Ord)

@@ -26,46 +26,46 @@ data P = P
   }
   deriving (Eq, Show, Generic)
 
-instance ToJSON P where
-  toJSON = genericToJSON opts
+instance ToFRED P where
+  toFRED = genericToFRED opts
   toEncoding = genericToEncoding opts
 
-instance FromJSON P where
-  parseJSON = genericParseJSON opts
+instance FromFRED P where
+  parseFRED = genericParseFRED opts
 
 newtype Nullable a = Nullable (Maybe a)
   deriving (Eq, Show, Generic)
 
-instance ToJSON a => ToJSON (Nullable a) where
-  toJSON = genericToJSON opts
+instance ToFRED a => ToFRED (Nullable a) where
+  toFRED = genericToFRED opts
   toEncoding = genericToEncoding opts
 
-instance FromJSON a => FromJSON (Nullable a) where
-  parseJSON = genericParseJSON opts
+instance FromFRED a => FromFRED (Nullable a) where
+  parseFRED = genericParseFRED opts
 
 newtype Undefineable a = Undefineable (Maybe a)
   deriving (Eq, Show, Generic)
 
-instance ToJSON a => ToJSON (Undefineable a) where
-  toJSON = genericToJSON opts
+instance ToFRED a => ToFRED (Undefineable a) where
+  toFRED = genericToFRED opts
   toEncoding = genericToEncoding opts
   omitField (Undefineable a) = isNothing a
 
-instance FromJSON a => FromJSON (Undefineable a) where
-  parseJSON Null = fail "Undefineable.parseJSON: expected non-null value"
-  parseJSON v = genericParseJSON opts v
+instance FromFRED a => FromFRED (Undefineable a) where
+  parseFRED Null = fail "Undefineable.parseFRED: expected non-null value"
+  parseFRED v = genericParseFRED opts v
   omittedField = Just (Undefineable Nothing)
 
 newtype NullOrUndefineable a = NullOrUndefineable (Maybe a)
   deriving (Eq, Show, Generic)
 
-instance ToJSON a => ToJSON (NullOrUndefineable a) where
-  toJSON = genericToJSON opts
+instance ToFRED a => ToFRED (NullOrUndefineable a) where
+  toFRED = genericToFRED opts
   toEncoding = genericToEncoding opts
   omitField (NullOrUndefineable a) = isNothing a
 
-instance FromJSON a => FromJSON (NullOrUndefineable a) where
-  parseJSON = genericParseJSON opts
+instance FromFRED a => FromFRED (NullOrUndefineable a) where
+  parseFRED = genericParseFRED opts
   omittedField = Just (NullOrUndefineable Nothing)
 
 opts :: Options
@@ -79,24 +79,24 @@ zero k = k .= (0 :: Int)
 
 proofOfConcept :: TestTree
 proofOfConcept = testGroup "Type-directed optional fields Proof of Concept"
-  [ testGroup "toJSON"
+  [ testGroup "toFRED"
     [ testCase "x is not omitted when Nothing" $
         let subject = fullP {x = Nullable Nothing}
             expected = object ["x" .= Null, zero "y", zero "z"]
-         in toJSON subject @?= expected
+         in toFRED subject @?= expected
 
     , testCase "y is omitted when Nothing" $
         let subject = fullP {y = Undefineable Nothing}
             expected = object [zero "x", zero "z"]
-         in toJSON subject @?= expected
+         in toFRED subject @?= expected
 
     , testCase "z is omitted when Nothing" $
         let subject = fullP {z = NullOrUndefineable Nothing}
             expected = object [zero "x", zero "y"]
-         in toJSON subject @?= expected
+         in toFRED subject @?= expected
     ]
 
-  , testGroup "parseJSON"
+  , testGroup "parseFRED"
     [ testCase "x can be null" $
         let subject = object ["x" .= Null, zero "y", zero "z"]
             expected = Just fullP {x = Nullable Nothing}

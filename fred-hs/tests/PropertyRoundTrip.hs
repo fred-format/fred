@@ -6,7 +6,7 @@ module PropertyRoundTrip ( roundTripTests ) where
 import Prelude.Compat
 
 import Control.Applicative (Const)
-import Data.Aeson.Types
+import Data.Fred.Types
 import Data.Complex (Complex(..))
 import Data.DList (DList)
 import Data.List.NonEmpty (NonEmpty)

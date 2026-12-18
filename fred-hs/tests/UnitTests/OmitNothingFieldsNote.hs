@@ -5,12 +5,12 @@ module UnitTests.OmitNothingFieldsNote (omitNothingFieldsNoteTests) where
 -- which is no longer true as these tests illustrate.
 
 -- Setting 'omitNothingFields' to 'True' only affects fields which are of
--- type 'Maybe' /uniformly/ in the 'ToJSON' instance.
+-- type 'Maybe' /uniformly/ in the 'ToFRED' instance.
 -- In particular, if the type of a field is declared as a type variable, it
 -- will not be omitted from the JSON object, unless the field is
 -- specialized upfront in the instance.
 --
--- The same holds for 'Maybe' fields being optional in the 'FromJSON' instance.
+-- The same holds for 'Maybe' fields being optional in the 'FromFRED' instance.
 --
 -- ==== __Example__
 --
@@ -24,28 +24,28 @@ module UnitTests.OmitNothingFieldsNote (omitNothingFieldsNoteTests) where
 --   } deriving 'Generic'
 --
 -- -- apples required, oranges optional
--- -- Even if 'Data.Aeson.fromJSON' is then specialized to (Fruit ('Maybe' a)).
--- instance 'Data.Aeson.FromJSON' a => 'Data.Aeson.FromJSON' (Fruit a)
+-- -- Even if 'Data.Fred.fromFRED' is then specialized to (Fruit ('Maybe' a)).
+-- instance 'Data.Fred.FromFRED' a => 'Data.Fred.FromFRED' (Fruit a)
 --
 -- -- apples optional, oranges optional
 -- -- In this instance, the field apples is uniformly of type ('Maybe' a).
--- instance 'Data.Aeson.FromJSON' a => 'Data.Aeson.FromJSON' (Fruit ('Maybe' a))
+-- instance 'Data.Fred.FromFRED' a => 'Data.Fred.FromFRED' (Fruit ('Maybe' a))
 --
 -- options :: 'Options'
 -- options = 'defaultOptions' { 'omitNothingFields' = 'True' }
 --
 -- -- apples always present in the output, oranges is omitted if 'Nothing'
--- instance 'Data.Aeson.ToJSON' a => 'Data.Aeson.ToJSON' (Fruit a) where
---   'Data.Aeson.toJSON' = 'Data.Aeson.genericToJSON' options
+-- instance 'Data.Fred.ToFRED' a => 'Data.Fred.ToFRED' (Fruit a) where
+--   'Data.Fred.toFRED' = 'Data.Fred.genericToFRED' options
 --
 -- -- both apples and oranges are omitted if 'Nothing'
--- instance 'Data.Aeson.ToJSON' a => 'Data.Aeson.ToJSON' (Fruit ('Maybe' a)) where
---   'Data.Aeson.toJSON' = 'Data.Aeson.genericToJSON' options
+-- instance 'Data.Fred.ToFRED' a => 'Data.Fred.ToFRED' (Fruit ('Maybe' a)) where
+--   'Data.Fred.toFRED' = 'Data.Fred.genericToFRED' options
 
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (testCase, (@?=))
 import GHC.Generics (Generic)
-import Data.Aeson
+import Data.Fred
 
 omitNothingFieldsNoteTests :: TestTree
 omitNothingFieldsNoteTests = testCase "omitNothingFields Note" $ do
@@ -57,6 +57,6 @@ data Fruit a = Fruit
     , oranges :: Maybe Int
     } deriving Generic
 
-instance ToJSON a => ToJSON (Fruit a) where
-    toJSON = genericToJSON defaultOptions { omitNothingFields = True }
+instance ToFRED a => ToFRED (Fruit a) where
+    toFRED = genericToFRED defaultOptions { omitNothingFields = True }
     toEncoding = genericToEncoding defaultOptions { omitNothingFields = True }

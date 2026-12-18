@@ -17,8 +17,8 @@ module SerializationFormatSpec
 import Prelude.Compat
 
 import Control.Applicative (Const(..))
-import Data.Aeson (FromJSON(..), decode, eitherDecode, encode, genericParseJSON, genericToEncoding, genericToJSON)
-import Data.Aeson.Types (Options(..), SumEncoding(..), ToJSON(..), defaultOptions)
+import Data.Fred (FromFRED(..), decode, eitherDecode, encode, genericParseFRED, genericToEncoding, genericToFRED)
+import Data.Fred.Types (Options(..), SumEncoding(..), ToFRED(..), defaultOptions)
 import Data.Fixed (Pico)
 import Data.Foldable (for_, toList)
 import Data.Functor.Compose (Compose(..))
@@ -66,14 +66,14 @@ import qualified Data.Text.Short as ST
 tests :: [TestTree]
 tests =
   [
-    testGroup "To JSON representation" $ fmap assertJsonEncodingExample jsonEncodingExamples
-  , testGroup "From JSON representation" $ fmap assertJsonExample jsonDecodingExamples
-  , testGroup "To/From JSON representation" $ fmap assertJsonExample jsonExamples
+    testGroup "To JSON representation" $ fmap assertFredEncodingExample fredEncodingExamples
+  , testGroup "From JSON representation" $ fmap assertFredExample fredDecodingExamples
+  , testGroup "To/From JSON representation" $ fmap assertFredExample fredExamples
 
   ]
 
-jsonExamples :: [Example]
-jsonExamples =
+fredExamples :: [Example]
+fredExamples =
   [
     example "Either Left" "{\"Left\":1}"  (Left 1 :: Either Int Int)
   , example "Either Right" "{\"Right\":1}"  (Right 1 :: Either Int Int)
@@ -278,13 +278,13 @@ jsonExamples =
   ]
 
 -- encodings which clash (like infinities prior aeson-2.0)
-jsonEncodingExamples :: [Example]
-jsonEncodingExamples =
+fredEncodingExamples :: [Example]
+fredEncodingExamples =
   [
   ]
 
-jsonDecodingExamples :: [Example]
-jsonDecodingExamples = [
+fredDecodingExamples :: [Example]
+fredDecodingExamples = [
   -- Maybe serialising is lossy
   -- https://github.com/bos/aeson/issues/376
     MaybeExample "Nothing"      "null" (Just Nothing :: Maybe (Maybe Int))
@@ -305,7 +305,7 @@ jsonDecodingExamples = [
 
 data Example where
   Example
-    :: (Eq a, Show a, ToJSON a, FromJSON a)
+    :: (Eq a, Show a, ToFRED a, FromFRED a)
     => String          -- name
     -> [L.ByteString]  -- encoded variants
     -> a               -- input
@@ -313,15 +313,15 @@ data Example where
     -> Example         -- empty bytestring will fail, any p [] == False
 
   MaybeExample
-    :: (Eq a, Show a, FromJSON a)
+    :: (Eq a, Show a, FromFRED a)
     => String -> L.ByteString -> Maybe a -> Example
 
-example :: (Eq a, Show a, ToJSON a, FromJSON a)
+example :: (Eq a, Show a, ToFRED a, FromFRED a)
         => String -> L.ByteString -> a -> Example
 example n bs x = Example n [bs] x x
 
 -- | Non-deterministic example, input encodes to some of bytestrings.
-ndExample :: (Eq a, Show a, ToJSON a, FromJSON a)
+ndExample :: (Eq a, Show a, ToFRED a, FromFRED a)
           => String -> [L.ByteString] -> a -> Example
 ndExample n bss x = Example n bss x x
 
@@ -329,28 +329,28 @@ ndExample n bss x = Example n bss x x
 data MyEither a b = MyLeft a | MyRight b
   deriving (Generic, Show, Eq)
 
-instance (ToJSON a, ToJSON b) => ToJSON (MyEither a b) where
-    toJSON = genericToJSON defaultOptions { sumEncoding = UntaggedValue }
+instance (ToFRED a, ToFRED b) => ToFRED (MyEither a b) where
+    toFRED = genericToFRED defaultOptions { sumEncoding = UntaggedValue }
     toEncoding = genericToEncoding defaultOptions { sumEncoding = UntaggedValue }
 
-instance (FromJSON a, FromJSON b) => FromJSON (MyEither a b) where
-    parseJSON = genericParseJSON defaultOptions { sumEncoding = UntaggedValue }
+instance (FromFRED a, FromFRED b) => FromFRED (MyEither a b) where
+    parseFRED = genericParseFRED defaultOptions { sumEncoding = UntaggedValue }
 
-assertJsonExample :: Example -> TestTree
-assertJsonExample (Example name bss val val') = testCase name $ do
+assertFredExample :: Example -> TestTree
+assertFredExample (Example name bss val val') = testCase name $ do
     assertSomeEqual "encode"           bss        (encode val)
-    assertSomeEqual "encode/via value" bss        (encode $ toJSON val)
+    assertSomeEqual "encode/via value" bss        (encode $ toFRED val)
     for_ bss $ \bs ->
         assertEqual "decode"           (Right val') (eitherDecode bs)
 
-assertJsonExample (MaybeExample name bs mval) = testCase name $
+assertFredExample (MaybeExample name bs mval) = testCase name $
     assertEqual "decode" mval (decode bs)
 
-assertJsonEncodingExample :: Example -> TestTree
-assertJsonEncodingExample (Example name bss val _) = testCase name $ do
+assertFredEncodingExample :: Example -> TestTree
+assertFredEncodingExample (Example name bss val _) = testCase name $ do
     assertSomeEqual "encode"           bss (encode val)
-    assertSomeEqual "encode/via value" bss (encode $ toJSON val)
-assertJsonEncodingExample (MaybeExample name _ _) = testCase name $
+    assertSomeEqual "encode/via value" bss (encode $ toFRED val)
+assertFredEncodingExample (MaybeExample name _ _) = testCase name $
     assertFailure "cannot encode MaybeExample"
 
 assertSomeEqual :: (Eq a, Show a, Foldable f) => String -> f a -> a -> IO ()

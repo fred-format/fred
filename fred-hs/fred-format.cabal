@@ -1,0 +1,199 @@
+cabal-version:      2.4
+name:               fred-format
+version:            0.1.0.0
+synopsis:           Fast FRED (and JSON) parsing and encoding
+description:
+  FRED (Flexible REpresentation of Data) is a superset of JSON with
+  comments, optional commas, bare keys, raw strings, tags, dates, bytes
+  and append streams.
+  .
+  This package reads and writes it with the API of @aeson@, from which
+  it is a fork. Start at the "Data.Fred" module.
+
+homepage:           https://github.com/fred-format/fred
+bug-reports:        https://github.com/fred-format/fred/issues
+license:            BSD-3-Clause
+license-file:       LICENSE
+copyright:
+  2014-2026 Aeson project contributors,
+  2011-2016 Bryan O'Sullivan,
+  2011 MailRank, Inc.,
+  2026 The FRED authors
+
+author:             Bryan O'Sullivan, the Aeson project contributors and the FRED authors
+maintainer:         The FRED authors
+category:           Text, Web, JSON
+build-type:         Simple
+tested-with:        GHC ==9.6.7
+extra-source-files: tests/golden/*.expected
+
+source-repository head
+  type:     git
+  location: https://github.com/fred-format/fred.git
+  subdir:   fred-hs
+
+library
+  default-language: Haskell2010
+  hs-source-dirs:   src
+  ghc-options:      -Wall
+  cpp-options:      -DUSE_ORDEREDMAP=1
+  exposed-modules:
+    Data.Fred
+    Data.Fred.Decoding
+    Data.Fred.Decoding.ByteString
+    Data.Fred.Decoding.ByteString.Lazy
+    Data.Fred.Decoding.Text
+    Data.Fred.Decoding.Tokens
+    Data.Fred.Encoding
+    Data.Fred.Encoding.Internal
+    Data.Fred.Key
+    Data.Fred.KeyMap
+    Data.Fred.QQ.Simple
+    Data.Fred.Text
+    Data.Fred.TH
+    Data.Fred.Types
+
+  other-modules:
+    Data.Fred.Decoding.Conversion
+    Data.Fred.Decoding.Internal
+    Data.Fred.Encoding.Builder
+    Data.Fred.Internal.ByteString
+    Data.Fred.Internal.Functions
+    Data.Fred.Internal.Prelude
+    Data.Fred.Internal.Scientific
+    Data.Fred.Internal.Text
+    Data.Fred.Internal.TH
+    Data.Fred.Internal.Unescape
+    Data.Fred.Internal.UnescapeFromText
+    Data.Fred.Parser.Time
+    Data.Fred.Types.Class
+    Data.Fred.Types.FromFRED
+    Data.Fred.Types.Generic
+    Data.Fred.Types.Internal
+    Data.Fred.Types.ToFRED
+
+  -- Libraries that come with GHC. The lower bounds are those of GHC 9.6.
+  build-depends:
+    , base              >=4.18   && <5
+    , bytestring        >=0.11.5 && <0.13
+    , containers        >=0.6.7  && <0.9
+    , deepseq           >=1.4.8  && <1.6
+    , exceptions        ^>=0.10.7
+    , template-haskell  >=2.20   && <2.25
+    , text              >=2.0.2  && <2.2
+    , time              >=1.12.2 && <1.16
+
+  -- The bounds of aeson 2.3.3.0.
+  build-depends:
+    , character-ps          ^>=0.1
+    , data-fix              ^>=0.3.2
+    , dlist                 ^>=1.0
+    , hashable              ^>=1.4.6.0  || ^>=1.5.0.0
+    , indexed-traversable   ^>=0.1.2
+    , integer-conversion    ^>=0.1
+    , integer-logarithms    ^>=1.0.3.1
+    , network-uri           ^>=2.6.4.1
+    , OneTuple              ^>=0.4.1.1
+    , primitive             ^>=0.8.0.0  || ^>=0.9.0.0
+    , QuickCheck            ^>=2.14.3   || ^>=2.15    || ^>=2.16.0.0 || ^>=2.17.1.0 || ^>=2.18.0.0 || ^>=2.19.0.0
+    , scientific            ^>=0.3.7.0
+    , semialign             ^>=1.3      || ^>=1.4
+    , strict                ^>=0.5
+    , tagged                ^>=0.8.7
+    , text-iso8601          >=0.1.1     && <0.3
+    , text-short            ^>=0.1.5
+    , th-abstraction        ^>=0.5.0.0  || ^>=0.6.0.0 || ^>=0.7.0.0
+    , these                 ^>=1.2
+    , time-compat           ^>=1.9.6
+    , unordered-containers  ^>=0.2.10.0
+    , uuid-types            ^>=1.0.5
+    , vector                ^>=0.13.0.0
+    , witherable            ^>=0.4.2    || ^>=0.5
+
+test-suite fred-tests
+  default-language: Haskell2010
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   tests
+  main-is:          Tests.hs
+  ghc-options:      -Wall -threaded -rtsopts
+  other-modules:
+    DataFamilies.Encoders
+    DataFamilies.Instances
+    DataFamilies.Properties
+    DataFamilies.Types
+    Encoders
+    ErrorMessages
+    Functions
+    Instances
+    Options
+    Properties
+    PropertyGeneric
+    PropertyKeys
+    PropertyQC
+    PropertyRoundTrip
+    PropertyRTFunctors
+    PropertyTH
+    PropUtils
+    Regression.Issue1138
+    Regression.Issue1198
+    Regression.Issue351
+    Regression.Issue571
+    Regression.Issue687
+    Regression.Issue967
+    SerializationFormatSpec
+    Types
+    UnitTests
+    UnitTests.FromFREDKey
+    UnitTests.Hashable
+    UnitTests.KeyMapInsertWith
+    UnitTests.MonadFix
+    UnitTests.NoThunks
+    UnitTests.NullaryConstructors
+    UnitTests.OmitNothingFieldsNote
+    UnitTests.OptionalFields
+    UnitTests.OptionalFields.Common
+    UnitTests.OptionalFields.Generics
+    UnitTests.OptionalFields.Manual
+    UnitTests.OptionalFields.TH
+    UnitTests.UTCTime
+
+  build-depends:
+    , base
+    , base-compat
+    , base-orphans          >=0.5.3  && <0.10
+    , base16-bytestring
+    , bytestring
+    , containers
+    , data-fix
+    , Diff                  >=0.4    && <0.6  || ^>=1.0.2
+    , directory
+    , dlist
+    , filepath
+    , fred-format
+    , generic-deriving      >=1.10   && <1.15
+    , generically
+    , hashable
+    , indexed-traversable
+    , integer-logarithms    >=1      && <1.1
+    , network-uri
+    , OneTuple
+    , QuickCheck
+    , quickcheck-instances  >=0.3.29 && <0.5
+    , scientific
+    , strict
+    , tagged
+    , tasty
+    , tasty-golden
+    , tasty-hunit
+    , tasty-quickcheck
+    , text
+    , text-short
+    , these
+    , time
+    , time-compat
+    , unordered-containers
+    , uuid-types
+    , vector
+
+  if impl(ghc >=9.2 && <9.7)
+    build-depends: nothunks >=0.1.4 && <0.4

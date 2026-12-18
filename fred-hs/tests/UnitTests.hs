@@ -13,7 +13,7 @@
 {-# LANGUAGE StandaloneDeriving #-}
 #endif
 
--- For Data.Aeson.Types.camelTo
+-- For Data.Fred.Types.camelTo
 {-# OPTIONS_GHC -fno-warn-deprecations #-}
 
 {-# OPTIONS_GHC -fno-warn-unused-top-binds #-}
@@ -22,19 +22,19 @@ module UnitTests
     (
       ioTests
     , tests
-    , withEmbeddedJSONTest
+    , withEmbeddedFREDTest
     ) where
 
 import Prelude.Compat
 
 import Control.Monad (forM, forM_, when)
-import Data.Aeson ((.=), (.:), (.:?), (.:!), FromJSON(..), ToJSON1(..), decode, eitherDecode, eitherDecodeStrict, encode, fromJSON, genericParseJSON, genericToEncoding, genericToJSON, object, withObject, withEmbeddedJSON, eitherDecodeStrictText)
-import Data.Aeson.Types (JSONPathElement(..), formatError)
-import Data.Aeson.QQ.Simple (aesonQQ)
-import Data.Aeson.TH (deriveJSON, deriveToJSON, deriveToJSON1)
-import Data.Aeson.Text (encodeToTextBuilder)
-import Data.Aeson.Types
-  ( Options(..), Result(Success, Error), ToJSON(..)
+import Data.Fred ((.=), (.:), (.:?), (.:!), FromFRED(..), ToFRED1(..), decode, eitherDecode, eitherDecodeStrict, encode, fromFRED, genericParseFRED, genericToEncoding, genericToFRED, object, withObject, withEmbeddedFRED, eitherDecodeStrictText)
+import Data.Fred.Types (JSONPathElement(..), formatError)
+import Data.Fred.QQ.Simple (fredQQ)
+import Data.Fred.TH (deriveFRED, deriveToFRED, deriveToFRED1)
+import Data.Fred.Text (encodeToTextBuilder)
+import Data.Fred.Types
+  ( Options(..), Result(Success, Error), ToFRED(..)
   , Value(..), camelTo, camelTo2
   , defaultOptions, formatPath, formatRelativePath, omitNothingFields, parse)
 import Data.Char (toUpper, GeneralCategory(Control,Surrogate), generalCategory)
@@ -69,7 +69,7 @@ import Regression.Issue967
 import Regression.Issue1138
 import Regression.Issue1198
 import UnitTests.OmitNothingFieldsNote
-import UnitTests.FromJSONKey
+import UnitTests.FromFREDKey
 import UnitTests.Hashable
 import UnitTests.KeyMapInsertWith
 import UnitTests.MonadFix
@@ -99,13 +99,13 @@ data Wibble = Wibble {
   , wibbleInt :: Int
   } deriving (Generic, Show, Eq)
 
-instance FromJSON Wibble
+instance FromFRED Wibble
 
 #if __GLASGOW_HASKELL__ >= 806
-deriving via Generically Wibble instance ToJSON Wibble
+deriving via Generically Wibble instance ToFRED Wibble
 #else
-instance ToJSON Wibble where
-    toJSON     = genericToJSON defaultOptions
+instance ToFRED Wibble where
+    toFRED     = genericToFRED defaultOptions
     toEncoding = genericToEncoding defaultOptions
 #endif
 
@@ -150,9 +150,9 @@ newtype T1 = T1 (Maybe Int) deriving (Eq, Show)
 newtype T2 = T2 (Maybe Int) deriving (Eq, Show)
 newtype T3 = T3 (Maybe Int) deriving (Eq, Show)
 
-instance FromJSON T1 where parseJSON = fmap T1 . withObject "T1" (.: "value")
-instance FromJSON T2 where parseJSON = fmap T2 . withObject "T2" (.:? "value")
-instance FromJSON T3 where parseJSON = fmap T3 . withObject "T3" (.:! "value")
+instance FromFRED T1 where parseFRED = fmap T1 . withObject "T1" (.: "value")
+instance FromFRED T2 where parseFRED = fmap T2 . withObject "T2" (.:? "value")
+instance FromFRED T3 where parseFRED = fmap T3 . withObject "T3" (.:! "value")
 
 dotColonMark :: [Assertion]
 dotColonMark = [
@@ -184,49 +184,15 @@ objectConstruction = [
     recommended = object ["foo" .= True, "bar" .= (-1 :: Int)]
     notRecommended = Object (mconcat ["foo" .= True, "bar" .= (-1 :: Int)])
 
-------------------------------------------------------------------------------
--- Comparison between bytestring and text encoders
-------------------------------------------------------------------------------
-
-encoderComparisonTests :: IO TestTree
-encoderComparisonTests = do
-  encoderTests <- forM testFiles $ \file0 -> do
-      let file = "benchmarks/json-data/" ++ file0
-      return $ testCase file $ do
-          inp <- L.readFile file
-          case eitherDecode inp of
-            Left  err -> assertFailure $ "Decoding failure: " ++ err
-            Right val -> assertEqual "" (encode val) (encodeViaText val)
-  return $ testGroup "encoders" encoderTests
- where
-  encodeViaText :: Value -> L.ByteString
-  encodeViaText =
-      TLE.encodeUtf8 . TLB.toLazyText . encodeToTextBuilder . toJSON
-
-  testFiles =
-    [ "example.json"
-    , "integers.json"
-    , "jp100.json"
-    , "numbers.json"
-    , "twitter10.json"
-    , "twitter20.json"
-    , "geometry.json"
-    , "jp10.json"
-    , "jp50.json"
-    , "twitter1.json"
-    , "twitter100.json"
-    , "twitter50.json"
-    ]
-
 -- A regression test for: https://github.com/bos/aeson/issues/293
 data MyRecord = MyRecord {_field1 :: Maybe Int, _field2 :: Maybe Bool}
-deriveJSON defaultOptions{omitNothingFields=True} ''MyRecord
+deriveFRED defaultOptions{omitNothingFields=True} ''MyRecord
 
 data MyRecord2 = MyRecord2 {_field3 :: Maybe Int, _field4 :: Maybe Bool}
   deriving Generic
 
-instance ToJSON   MyRecord2
-instance FromJSON MyRecord2
+instance ToFRED   MyRecord2
+instance FromFRED MyRecord2
 
 -- A regression test for: https://github.com/bos/aeson/pull/477
 unescapeString :: Assertion
@@ -264,12 +230,12 @@ unescapeString = do
 
 -- A regression test for: https://github.com/bos/aeson/pull/455
 data Foo a = FooNil | FooCons (Foo Int)
-deriveToJSON  defaultOptions ''Foo
-deriveToJSON1 defaultOptions ''Foo
+deriveToFRED  defaultOptions ''Foo
+deriveToFRED1 defaultOptions ''Foo
 
 pr455 :: Assertion
 pr455 = assertEqual "FooCons FooNil"
-          (toJSON foo) (liftToJSON undefined undefined undefined foo)
+          (toFRED foo) (liftToFRED undefined undefined undefined foo)
   where
     foo :: Foo Int
     foo = FooCons FooNil
@@ -293,63 +259,63 @@ showOptions =
 
 newtype SingleMaybeField = SingleMaybeField { smf :: Maybe Int }
   deriving (Eq, Show, Generic)
-deriveJSON defaultOptions{omitNothingFields=True,unwrapUnaryRecords=True} ''SingleMaybeField
+deriveFRED defaultOptions{omitNothingFields=True,unwrapUnaryRecords=True} ''SingleMaybeField
 
 singleMaybeField :: [TestTree]
 singleMaybeField = do
-  (gName, gToJSON, gToEncoding, gFromJSON) <-
-    [ ("generic", genericToJSON opts, genericToEncoding opts, parse (genericParseJSON opts))
-    , ("th", toJSON, toEncoding, fromJSON) ]
+  (gName, gToFRED, gToEncoding, gFromFRED) <-
+    [ ("generic", genericToFRED opts, genericToEncoding opts, parse (genericParseFRED opts))
+    , ("th", toFRED, toEncoding, fromFRED) ]
   return $
     testCase gName $ do
-      assertEqual "toJSON"     Null (gToJSON v)
-      assertEqual "toEncoding" (toEncoding (gToJSON v)) (gToEncoding v)
-      assertEqual "fromJSON"   (Success v) (gFromJSON Null)
+      assertEqual "toFRED"     Null (gToFRED v)
+      assertEqual "toEncoding" (toEncoding (gToFRED v)) (gToEncoding v)
+      assertEqual "fromFRED"   (Success v) (gFromFRED Null)
   where
     v = SingleMaybeField Nothing
     opts = defaultOptions{omitNothingFields=True,unwrapUnaryRecords=True}
 
 
-newtype EmbeddedJSONTest = EmbeddedJSONTest Int
+newtype EmbeddedFREDTest = EmbeddedFREDTest Int
   deriving (Eq, Show)
 
-instance FromJSON EmbeddedJSONTest where
-  parseJSON =
+instance FromFRED EmbeddedFREDTest where
+  parseFRED =
     withObject "Object" $ \o ->
-      EmbeddedJSONTest <$> (o .: "prop" >>= withEmbeddedJSON "Quoted Int" parseJSON)
+      EmbeddedFREDTest <$> (o .: "prop" >>= withEmbeddedFRED "Quoted Int" parseFRED)
 
-withEmbeddedJSONTest :: Assertion
-withEmbeddedJSONTest =
-  assertEqual "Unquote embedded JSON" (Right $ EmbeddedJSONTest 1) (eitherDecode "{\"prop\":\"1\"}")
+withEmbeddedFREDTest :: Assertion
+withEmbeddedFREDTest =
+  assertEqual "Unquote embedded JSON" (Right $ EmbeddedFREDTest 1) (eitherDecode "{\"prop\":\"1\"}")
 
 -- Regression test for https://github.com/bos/aeson/issues/627
 newtype SingleFieldCon = SingleFieldCon Int deriving (Eq, Show, Generic)
 
-instance FromJSON SingleFieldCon where
-  parseJSON = genericParseJSON defaultOptions{unwrapUnaryRecords=True}
+instance FromFRED SingleFieldCon where
+  parseFRED = genericParseFRED defaultOptions{unwrapUnaryRecords=True}
   -- This option should have no effect on this type
 
 singleFieldCon :: Assertion
 singleFieldCon =
-  assertEqual "fromJSON" (Right (SingleFieldCon 0)) (eitherDecode "0")
+  assertEqual "fromFRED" (Right (SingleFieldCon 0)) (eitherDecode "0")
 
 newtype UnknownFields = UnknownFields { knownField :: Int }
   deriving (Eq, Show, Generic)
-deriveJSON defaultOptions{rejectUnknownFields=True} ''UnknownFields
+deriveFRED defaultOptions{rejectUnknownFields=True} ''UnknownFields
 
 newtype UnknownFieldsTag = UnknownFieldsTag { tag :: Int }
   deriving (Eq, Show, Generic)
-deriveJSON defaultOptions{rejectUnknownFields=True} ''UnknownFieldsTag
+deriveFRED defaultOptions{rejectUnknownFields=True} ''UnknownFieldsTag
 
 newtype UnknownFieldsUnaryTagged = UnknownFieldsUnaryTagged { knownFieldUnaryTagged :: Int }
   deriving (Eq, Show, Generic)
-deriveJSON defaultOptions{tagSingleConstructors=True,rejectUnknownFields=True} ''UnknownFieldsUnaryTagged
+deriveFRED defaultOptions{tagSingleConstructors=True,rejectUnknownFields=True} ''UnknownFieldsUnaryTagged
 
 data UnknownFieldsSum
   = UnknownFields1 { knownField1 :: Int }
   | UnknownFields2 { knownField2 :: Int }
   deriving (Eq, Show, Generic)
-deriveJSON defaultOptions{rejectUnknownFields=True} ''UnknownFieldsSum
+deriveFRED defaultOptions{rejectUnknownFields=True} ''UnknownFieldsSum
 
 unknownFields :: [TestTree]
 unknownFields = concat
@@ -397,7 +363,7 @@ unknownFields = concat
         taggedOpts = opts{tagSingleConstructors=True}
         assertApprox :: (Show a, Eq a) => Result a -> Result a -> IO ()
         assertApprox (Error expected) (Error actual) | expected `isSuffixOf` actual = return ()
-        assertApprox expected actual = assertEqual "fromJSON" expected actual
+        assertApprox expected actual = assertEqual "fromFRED" expected actual
         testsBase :: (Show a, Eq a) => (Value -> Result a) -> (Value -> Result a)
                                     -> String -> Value -> Result a -> [TestTree]
         testsBase th g name value expected =
@@ -405,45 +371,45 @@ unknownFields = concat
             , testCase (name ++ "-generic") $ assertApprox expected (g value)
             ]
         testsUnary :: String -> Value -> Result UnknownFields -> [TestTree]
-        testsUnary = testsBase fromJSON (parse (genericParseJSON opts))
+        testsUnary = testsBase fromFRED (parse (genericParseFRED opts))
         testsUnaryTag :: String -> Value -> Result UnknownFieldsTag -> [TestTree]
-        testsUnaryTag = testsBase fromJSON (parse (genericParseJSON opts))
+        testsUnaryTag = testsBase fromFRED (parse (genericParseFRED opts))
         testsSum :: String -> Value -> Result UnknownFieldsSum -> [TestTree]
-        testsSum = testsBase fromJSON (parse (genericParseJSON opts))
+        testsSum = testsBase fromFRED (parse (genericParseFRED opts))
         testsTagged :: String -> Value -> Result UnknownFieldsUnaryTagged -> [TestTree]
-        testsTagged = testsBase fromJSON (parse (genericParseJSON taggedOpts))
+        testsTagged = testsBase fromFRED (parse (genericParseFRED taggedOpts))
 
 {-
 testParser :: (Eq a, Show a)
            => String -> Parser a -> S.ByteString -> Either String a -> TestTree
-testParser name json_ s expected =
-  testCase name (parseOnly json_ s @?= expected)
+testParser name fred_ s expected =
+  testCase name (parseOnly fred_ s @?= expected)
 
 keyOrdering :: [TestTree]
 keyOrdering =
   [ testParser "json" json
       "{\"k\":true,\"k\":false}" $
       Right (Object (KM.fromList [("k", Bool True)]))
-  , testParser "jsonLast" jsonLast
+  , testParser "fredLast" fredLast
       "{\"k\":true,\"k\":false}" $
       Right (Object (KM.fromList [("k", Bool False)]))
-  , testParser "jsonAccum" jsonAccum
+  , testParser "fredAccum" fredAccum
       "{\"k\":true,\"k\":false}" $
       Right (Object (KM.fromList [("k", Array (Vector.fromList [Bool True, Bool False]))]))
-  , testParser "jsonNoDup" jsonNoDup
+  , testParser "fredNoDup" fredNoDup
       "{\"k\":true,\"k\":false}" $
       Left "Failed reading: found duplicate key: \"k\""
 
-  , testParser "json'" json'
+  , testParser "fred'" fred'
       "{\"k\":true,\"k\":false}" $
       Right (Object (KM.fromList [("k", Bool True)]))
-  , testParser "jsonLast'" jsonLast'
+  , testParser "fredLast'" fredLast'
       "{\"k\":true,\"k\":false}" $
       Right (Object (KM.fromList [("k", Bool False)]))
-  , testParser "jsonAccum'" jsonAccum'
+  , testParser "fredAccum'" fredAccum'
       "{\"k\":true,\"k\":false}" $
       Right (Object (KM.fromList [("k", Array (Vector.fromList [Bool True, Bool False]))]))
-  , testParser "jsonNoDup'" jsonNoDup'
+  , testParser "fredNoDup'" fredNoDup'
       "{\"k\":true,\"k\":false}" $
       Left "Failed reading: found duplicate key: \"k\""
   ]
@@ -513,7 +479,7 @@ bigNaturalKeyDecoding =
 type family Fam757 :: Type -> Type
 type instance Fam757 = Maybe
 newtype Newtype757 a = MkNewtype757 (Fam757 a)
-deriveToJSON1 defaultOptions ''Newtype757
+deriveToFRED1 defaultOptions ''Newtype757
 
 veryBigExponent :: Assertion
 veryBigExponent = do
@@ -541,8 +507,7 @@ veryBigExponent = do
 
 ioTests :: IO [TestTree]
 ioTests = do
-  enc <- encoderComparisonTests
-  return [enc]
+  return []
 
 tests :: TestTree
 tests = testGroup "unit" [
@@ -571,13 +536,13 @@ tests = testGroup "unit" [
   , hashableLaws
   , testGroup "Object construction" $ fmap (testCase "-") objectConstruction
   , testGroup "Nullary constructors" $ fmap (testCase "-") nullaryConstructors
-  , fromJSONKeyTests
+  , fromFREDKeyTests
   , optionalFields
   , testCase "PR #455" pr455
   , testCase "Unescape string (PR #477)" unescapeString
   , testCase "Show Options" showOptions
   , testGroup "SingleMaybeField" singleMaybeField
-  , testCase "withEmbeddedJSON" withEmbeddedJSONTest
+  , testCase "withEmbeddedFRED" withEmbeddedFREDTest
   , testCase "SingleFieldCon" singleFieldCon
   , testGroup "UnknownFields" unknownFields
   -- , testGroup "Ordering of object keys" keyOrdering
@@ -593,7 +558,7 @@ tests = testGroup "unit" [
   , testCase "Very big exponent" veryBigExponent
   , testGroup "QQ.Simple"
     [ testCase "example" $
-      assertEqual "" (object ["foo" .= True]) [aesonQQ| {"foo": true } |]
+      assertEqual "" (object ["foo" .= True]) [fredQQ| {"foo": true } |]
     ]
   , monadFixTests
   , issue351

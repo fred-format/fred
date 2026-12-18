@@ -10,8 +10,8 @@ module DataFamilies.Instances () where
 
 import Prelude.Compat
 
-import Data.Aeson.TH
-import Data.Aeson.Types (FromJSON(..))
+import Data.Fred.TH
+import Data.Fred.Types (FromFRED(..))
 import DataFamilies.Types
 import Test.QuickCheck (Arbitrary(..), elements, oneof)
 
@@ -32,12 +32,12 @@ instance Arbitrary a => Arbitrary (SomeType c () a) where
 instance Arbitrary (GADT String) where
     arbitrary = GADT <$> arbitrary
 
-deriveJSON defaultOptions 'C1
-deriveJSON defaultOptions 'Nullary
-deriveJSON defaultOptions 'Approx
+deriveFRED defaultOptions 'C1
+deriveFRED defaultOptions 'Nullary
+deriveFRED defaultOptions 'Approx
 
-deriveToJSON defaultOptions 'GADT
--- We must write the FromJSON instance head ourselves
+deriveToFRED defaultOptions 'GADT
+-- We must write the FromFRED instance head ourselves
 -- due to the refined GADT return type
-instance FromJSON (GADT String) where
-    parseJSON = $(mkParseJSON defaultOptions 'GADT)
+instance FromFRED (GADT String) where
+    parseFRED = $(mkParseFRED defaultOptions 'GADT)

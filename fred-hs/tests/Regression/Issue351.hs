@@ -7,10 +7,10 @@ import Data.Maybe (fromMaybe)
 
 import qualified Data.ByteString.Lazy as L
 
-import Data.Aeson
+import Data.Fred
 
 -- A regression test for: https://github.com/bos/aeson/issues/351
-overlappingRegression :: FromJSON a => L.ByteString -> [a]
+overlappingRegression :: FromFRED a => L.ByteString -> [a]
 overlappingRegression bs = fromMaybe [] $ decode bs
 
 issue351 :: TestTree

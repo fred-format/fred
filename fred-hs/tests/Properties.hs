@@ -25,12 +25,12 @@ tests = testGroup "properties" [
   , testProperty "read . show = id" roundtripReadShow
   , roundTripTests
   , keysTests
-  , testGroup "toFromJSON" [
-      testProperty "Integer" (toFromJSON :: Integer -> Property)
-    , testProperty "Double" (toFromJSON :: Double -> Property)
-    , testProperty "Maybe Integer" (toFromJSON :: Maybe Integer -> Property)
-    , testProperty "Either Integer Double" (toFromJSON :: Either Integer Double -> Property)
-    , testProperty "Either Integer Integer" (toFromJSON :: Either Integer Integer -> Property)
+  , testGroup "toFromFRED" [
+      testProperty "Integer" (toFromFRED :: Integer -> Property)
+    , testProperty "Double" (toFromFRED :: Double -> Property)
+    , testProperty "Maybe Integer" (toFromFRED :: Maybe Integer -> Property)
+    , testProperty "Either Integer Double" (toFromFRED :: Either Integer Double -> Property)
+    , testProperty "Either Integer Integer" (toFromFRED :: Either Integer Integer -> Property)
     ]
   , testGroup "failure messages" [
       testProperty "modify failure" modifyFailureProp

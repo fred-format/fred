@@ -5,7 +5,7 @@ import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (testCase, (@?=))
 import GHC.Generics (Generic)
 
-import Data.Aeson
+import Data.Fred
 
 data F = F
     { a :: Maybe Int
@@ -14,8 +14,8 @@ data F = F
     }
   deriving (Eq, Show, Generic)
 
-instance FromJSON F where
-    parseJSON = genericParseJSON defaultOptions { omitNothingFields = False } -- default
+instance FromFRED F where
+    parseFRED = genericParseFRED defaultOptions { omitNothingFields = False } -- default
 
 data G = G
     { e :: Maybe Int
@@ -24,8 +24,8 @@ data G = G
     }
   deriving (Eq, Show, Generic)
 
-instance FromJSON G where
-    parseJSON = genericParseJSON defaultOptions { omitNothingFields = False, allowOmittedFields = False }
+instance FromFRED G where
+    parseFRED = genericParseFRED defaultOptions { omitNothingFields = False, allowOmittedFields = False }
 
 
 issue571 :: TestTree
