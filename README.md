@@ -54,6 +54,7 @@ cost for plain JSON in a fast parser (at most 2% on the benchmark corpus).
 - `fred-java/`: FRED for Java, a data format module of Jackson 3.
 - `fred-c/`: FRED for C, a fork of yyjson: one header and one source file.
 - `fred-go/`: FRED for Go, a fork of `encoding/json/v2` with the same API.
+- `fred-hs/`: FRED for Haskell, a fork of aeson with the same API.
 - `fred-rs/`: the fast parser, a fork of simd-json that adds one feature at a
   time and measures the cost of each (`fred-rs/bench/`).
 - `test-suite/`: the suites every implementation runs. `json/` holds the
@@ -71,7 +72,8 @@ CPython's `json` (PSF-2.0), `fred-js/` from json5 (MIT, the license of the
 whole package), `fred-java/` from Jackson (Apache-2.0, the license of the
 whole package), `fred-c/` from yyjson (MIT, the license of the whole
 library), `fred-go/` from Go's `encoding/json/v2` (BSD-3-Clause, the license
-of the whole module), `fred-rs/` from simd-json (Apache-2.0 or MIT), and
+of the whole module), `fred-hs/` from aeson (BSD-3-Clause, the license of
+the whole package), `fred-rs/` from simd-json (Apache-2.0 or MIT), and
 `test-suite/json/` from JSONTestSuite (MIT) and simd-json.
 
 ## Status

@@ -43,6 +43,12 @@ Each implementation is its own project; run its commands from its folder.
   --with hypothesis pytest internal/fredtest/differential.py` compares it
   with `fred-ref` on generated documents. `go test . -run '^$' -bench
   Corpus` compares its speed with `encoding/json/v2`.
+- `fred-hs/`: `cabal test` (shared suites, unit tests and the tests that came
+  from aeson; GHC 9.6+). `FRED_HS_TESTS=$(cabal list-bin fred-tests) uv run
+  --project ../fred-ref --with hypothesis pytest tests/differential.py`,
+  after it, compares it with `fred-ref` on generated documents. `cabal run
+  fred-bench` in `bench/` compares its speed with aeson. To update
+  `tests/golden/`: `cabal test --test-options=--accept`.
 - `fred-rs/`: `RUSTC_WRAPPER= cargo test --release` (`RUSTC_WRAPPER=` skips
   sccache, which the sandbox blocks). `./fetch-corpus.sh` downloads the
   benchmark corpus into `fred-rs/data/` before `cargo bench`.
@@ -91,6 +97,12 @@ Each implementation is its own project; run its commands from its folder.
   Go 1.27.5, imported unchanged in `caf6c1d` (ADR 0016). What is not JSON
   is in the files `*_fred.go` and `internal/jsonwire/fred.go`.
   `internal/fredtest/` holds the differential test.
+- `fred-hs/`: the everyday Haskell implementation (package `fred-format`,
+  module `Data.Fred`), a fork of aeson 2.3.3.0 imported unchanged in
+  `01f307c` and renamed in `52beea7` (ADR 0018), so the FRED work is the diff
+  after that. The grammar is in `src/Data/Fred/Decoding/Lexer.hs` and
+  `Literals.hs`, the values that JSON lacks in `Types/Scalar.hs`.
+  `bench/` is a project of its own, since it needs aeson.
 - `fred-<lang>/`: the pattern for every implementation (ADR 0012): based
   on the usual JSON library of the language, published as `fred-format`.
 - `spec/`: the language definition. `fred.md` is the specification,

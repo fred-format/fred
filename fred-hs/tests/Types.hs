@@ -1,0 +1,166 @@
+{-# LANGUAGE DeriveDataTypeable #-}
+{-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE GADTs #-}
+{-# LANGUAGE GeneralizedNewtypeDeriving #-}
+{-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE StandaloneDeriving #-}
+
+module Types (module Types) where
+
+import Prelude.Compat
+
+import Math.NumberTheory.Logarithms (intLog2)
+import Data.Data
+import Data.Functor.Compose (Compose (..))
+import Data.Functor.Identity (Identity (..))
+import Data.Hashable (Hashable (..))
+import Data.Text (Text)
+import Data.Time (Day (..), fromGregorian)
+import GHC.Generics
+import Test.QuickCheck (Arbitrary (..), Property, counterexample, scale)
+import Test.QuickCheck.Gen (chooseUpTo)
+import qualified Data.Map as Map
+import Data.Fred
+import Data.Fred.Types
+import Data.Word (Word64)
+
+type I = Identity
+type Compose3  f g h = Compose (Compose f g) h
+type Compose3' f g h = Compose f (Compose g h)
+
+data Foo = Foo {
+      fooInt :: Int
+    , fooDouble :: Double
+    , fooTuple :: (String, Text, Int)
+    -- This definition causes an infinite loop in genericTo and genericFrom!
+    -- , fooMap :: Map.Map String Foo
+    , fooMap :: Map.Map String (Text,Int)
+    } deriving (Show, Data)
+
+data UFoo = UFoo {
+      _UFooInt :: Int
+    , uFooInt :: Int
+    } deriving (Show, Eq, Data)
+
+data NoConstructors
+
+data OneConstructor = OneConstructor
+                      deriving (Show, Eq, Data)
+
+data Product2 a b = Product2 a b
+                    deriving (Show, Eq, Data)
+
+data Product6 a b c d e f = Product6 a b c d e f
+                    deriving (Show, Eq, Data)
+
+data Sum4 a b c d = Alt1 a | Alt2 b | Alt3 c | Alt4 d
+                    deriving (Show, Eq, Data)
+
+class ApproxEq a where
+    (=~) :: a -> a -> Bool
+
+newtype Approx a = Approx { fromApprox :: a }
+    deriving (Show, Data, ApproxEq, Num)
+
+instance (ApproxEq a) => Eq (Approx a) where
+    Approx a == Approx b = a =~ b
+
+data Nullary = C1 | C2 | C3 deriving (Eq, Show)
+
+data SomeType a = Nullary
+                | Unary Int
+                | Product String (Maybe Char) a
+                | Record { testOne   :: Double
+                         , testTwo   :: Maybe Bool
+                         , testThree :: Maybe a
+                         }
+                | List [a]
+  deriving (Eq, Show)
+
+-- Used for testing UntaggedValue SumEncoding
+data EitherTextInt
+    = LeftBool Bool
+    | RightInt Int
+    | BothTextInt Text Int
+    | NoneNullary
+    deriving (Eq, Show)
+
+data GADT a where
+    GADT :: { gadt :: String } -> GADT String
+
+deriving instance Data (GADT String)
+deriving instance Eq   (GADT a)
+deriving instance Show (GADT a)
+
+newtype MaybeField = MaybeField { maybeField :: Maybe Int }
+
+deriving instance Generic Foo
+deriving instance Generic UFoo
+deriving instance Generic NoConstructors
+deriving instance Generic OneConstructor
+deriving instance Generic (Product2 a b)
+deriving instance Generic (Product6 a b c d e f)
+deriving instance Generic (Sum4 a b c d)
+deriving instance Generic (Approx a)
+deriving instance Generic Nullary
+deriving instance Generic (SomeType a)
+deriving instance Generic1 SomeType
+deriving instance Generic EitherTextInt
+
+failure :: Show a => String -> String -> a -> Property
+failure func msg v = counterexample
+                     (func ++ " failed: " ++ msg ++ ", " ++ show v) False
+
+newtype BCEDay = BCEDay Day
+  deriving (Eq, Show)
+
+zeroDay :: Day
+zeroDay = fromGregorian 0 0 0
+
+instance Arbitrary BCEDay where
+    arbitrary = fmap (BCEDay . ModifiedJulianDay . (+ toModifiedJulianDay zeroDay)) arbitrary
+
+instance ToFRED BCEDay where
+    toFRED (BCEDay d)     = toFRED d
+    toEncoding (BCEDay d) = toEncoding d
+
+instance FromFRED BCEDay where
+    parseFRED = fmap BCEDay . parseFRED
+
+-- | Scale the size of Arbitrary with ''
+newtype LogScaled a = LogScaled { getLogScaled :: a }
+  deriving (Eq, Ord, Show)
+
+instance Hashable a => Hashable (LogScaled a) where
+    hashWithSalt salt (LogScaled a) = hashWithSalt salt a
+
+instance Arbitrary a => Arbitrary (LogScaled a) where
+    arbitrary = LogScaled <$> scale (\x -> intLog2 $ x + 1) arbitrary
+    shrink = fmap LogScaled . shrink . getLogScaled
+
+instance ToFRED a => ToFRED (LogScaled a) where
+    toFRED (LogScaled d)     = toFRED d
+    toEncoding (LogScaled d) = toEncoding d
+
+instance FromFRED a => FromFRED (LogScaled a) where
+    parseFRED = fmap LogScaled . parseFRED
+
+instance (ToFREDKey a) => ToFREDKey (LogScaled a) where
+    toFREDKey = contramapToFREDKeyFunction getLogScaled toFREDKey
+    toFREDKeyList = contramapToFREDKeyFunction (fmap getLogScaled) toFREDKeyList
+
+instance (FromFREDKey a) => FromFREDKey (LogScaled a) where
+    fromFREDKey = fmap LogScaled fromFREDKey
+    fromFREDKeyList = coerceFromFREDKeyFunction (fromFREDKeyList :: FromFREDKeyFunction [a])
+
+newtype UniformWord64 = U64 Word64
+  deriving (Eq, Ord)
+
+instance Show UniformWord64 where
+    showsPrec d (U64 w) = showsPrec d w
+
+instance Arbitrary UniformWord64 where
+    arbitrary = U64 <$> chooseUpTo maxBound
+    shrink (U64 w) = map U64 (shrink w)

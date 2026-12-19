@@ -1,0 +1,172 @@
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE RecordWildCards #-}
+
+{-# OPTIONS_GHC -fno-warn-orphans #-}
+
+module Instances () where
+
+import Prelude.Compat
+
+import Control.Applicative (empty)
+import Control.Monad
+import Data.Maybe (mapMaybe)
+import Data.Fred.Types
+import Data.Function (on)
+import Data.Time (ZonedTime(..), TimeZone(..))
+import Data.Time.Clock (UTCTime(..))
+import Functions
+import Test.QuickCheck (Arbitrary(..), elements, oneof)
+import Types
+import qualified Data.DList as DList
+import qualified Data.HashMap.Strict as HM
+import qualified Network.URI as URI
+
+import Data.Orphans ()
+import Test.QuickCheck.Instances ()
+
+
+-- "System" types.
+
+instance Arbitrary DotNetTime where
+    arbitrary = DotNetTime `fmap` arbitrary
+    shrink = map DotNetTime . shrink . fromDotNetTime
+
+-- | Compare timezone part only on 'timeZoneMinutes'
+instance Eq ZonedTime where
+  ZonedTime a (TimeZone a' _ _) == ZonedTime b (TimeZone b' _ _) =
+    a == b && a' == b'
+
+-- Compare equality to within a millisecond, allowing for rounding
+-- error (ECMA 262 requires milliseconds to rounded to zero, not
+-- rounded to nearest).
+instance ApproxEq UTCTime where
+    a =~ b = ((==) `on` utctDay) a b &&
+             (approxEqWith 1 1 `on` ((* 1e3) . utctDayTime)) a b
+
+instance ApproxEq DotNetTime where
+    (=~) = (=~) `on` fromDotNetTime
+
+instance ApproxEq Float where
+    a =~ b
+      | isNaN a && isNaN b = True
+      | otherwise          = approxEq a b
+
+instance ApproxEq Double where
+    a =~ b
+      | isNaN a && isNaN b = True
+      | otherwise          = approxEq a b
+
+instance (ApproxEq k, Eq v) => ApproxEq (HM.HashMap k v) where
+    a =~ b = and $ zipWith eq (HM.toList a) (HM.toList b)
+      where
+        eq (x,y) (u,v) = x =~ u && y == v
+
+-- Test-related types.
+
+instance Arbitrary Foo where
+    arbitrary = liftM4 Foo arbitrary arbitrary arbitrary arbitrary
+
+instance Eq Foo where
+    a == b = fooInt a == fooInt b &&
+             fooDouble a `approxEq` fooDouble b &&
+             fooTuple a == fooTuple b
+
+instance ToFRED Foo where
+    toFRED Foo{..} = object [ "fooInt" .= fooInt
+                            , "fooDouble" .= fooDouble
+                            , "fooTuple" .= fooTuple
+                            , "fooMap" .= fooMap
+                            ]
+
+instance FromFRED Foo where
+    parseFRED (Object v) = Foo <$>
+                           v .: "fooInt" <*>
+                           v .: "fooDouble" <*>
+                           v .: "fooTuple" <*>
+                           v .: "fooMap"
+    parseFRED _ = empty
+
+instance Arbitrary UFoo where
+    arbitrary = UFoo <$> arbitrary <*> arbitrary
+        where _ = uFooInt
+
+instance Arbitrary OneConstructor where
+    arbitrary = return OneConstructor
+
+instance FromFRED OneConstructor
+instance ToFRED OneConstructor
+
+instance (Arbitrary a, Arbitrary b) => Arbitrary (Product2 a b) where
+    arbitrary = liftM2 Product2 arbitrary arbitrary
+
+instance (FromFRED a, FromFRED b) => FromFRED (Product2 a b)
+instance (ToFRED a, ToFRED b) => ToFRED (Product2 a b)
+
+instance (Arbitrary a, Arbitrary b, Arbitrary c, Arbitrary d, Arbitrary e,
+          Arbitrary f) => Arbitrary (Product6 a b c d e f) where
+    arbitrary = Product6 <$> arbitrary <*> arbitrary <*> arbitrary <*>
+                             arbitrary <*> arbitrary <*> arbitrary
+
+instance (FromFRED a, FromFRED b, FromFRED c, FromFRED d, FromFRED e,
+          FromFRED f) => FromFRED (Product6 a b c d e f)
+instance (ToFRED a, ToFRED b, ToFRED c, ToFRED d, ToFRED e,
+          ToFRED f) => ToFRED (Product6 a b c d e f)
+
+instance (Arbitrary a, Arbitrary b, Arbitrary c, Arbitrary d)
+    => Arbitrary (Sum4 a b c d) where
+    arbitrary = oneof [Alt1 <$> arbitrary, Alt2 <$> arbitrary,
+                       Alt3 <$> arbitrary, Alt4 <$> arbitrary]
+
+instance (FromFRED a, FromFRED b, FromFRED c, FromFRED d)
+    => FromFRED (Sum4 a b c d)
+instance (ToFRED a, ToFRED b, ToFRED c, ToFRED d) => ToFRED (Sum4 a b c d)
+
+instance (Arbitrary a) => Arbitrary (Approx a) where
+    arbitrary = Approx <$> arbitrary
+
+instance (FromFRED a) => FromFRED (Approx a) where
+    parseFRED a = Approx <$> parseFRED a
+
+instance (ToFRED a) => ToFRED (Approx a) where
+    toFRED = toFRED . fromApprox
+
+instance Arbitrary Nullary where
+    arbitrary = elements [C1, C2, C3]
+
+instance Arbitrary a => Arbitrary (SomeType a) where
+    arbitrary = oneof [ pure Nullary
+                      , Unary   <$> arbitrary
+                      , Product <$> arbitrary <*> arbitrary <*> arbitrary
+                      , Record  <$> arbitrary <*> arbitrary <*> arbitrary
+                      , List    <$> arbitrary
+                      ]
+
+instance Arbitrary EitherTextInt where
+    arbitrary = oneof
+        [ LeftBool <$> arbitrary
+        , RightInt <$> arbitrary
+        , BothTextInt <$> arbitrary <*> arbitrary
+        , pure NoneNullary
+        ]
+
+instance Arbitrary (GADT String) where
+    arbitrary = GADT <$> arbitrary
+
+
+instance ApproxEq Char where
+    (=~) = (==)
+
+instance (ApproxEq a) => ApproxEq [a] where
+    a =~ b = length a == length b && all (uncurry (=~)) (zip a b)
+
+instance Arbitrary a => Arbitrary (DList.DList a) where
+    arbitrary = DList.fromList <$> arbitrary
+
+instance Arbitrary URI.URI where
+    arbitrary = elements $ mapMaybe URI.parseURI
+        [ "https://haskell.org"
+        , "foo://anonymous@www.haskell.org:42/ghc?query#frag"
+        ]

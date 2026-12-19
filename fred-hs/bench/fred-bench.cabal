@@ -1,0 +1,20 @@
+cabal-version: 2.4
+name:          fred-bench
+version:       0
+synopsis:      fred-format against aeson, the package it is a fork of
+license:       BSD-3-Clause
+build-type:    Simple
+
+executable fred-bench
+  default-language: Haskell2010
+  main-is:          Main.hs
+  other-modules:    Types
+  ghc-options:      -Wall -O2 -rtsopts
+  build-depends:
+    , aeson        ==2.3.3.0
+    , base
+    , bytestring
+    , deepseq
+    , filepath
+    , fred-format
+    , text

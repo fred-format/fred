@@ -149,6 +149,29 @@ jobs:
       - run: go test ./...
       - run: go test -race ./...
 
+  fred-hs:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ghc: ["9.6", "9.8", "9.10", "9.12"]
+    defaults:
+      run:
+        working-directory: fred-hs
+    env:
+      FRED_TEST_SUITE: ${{ github.workspace }}/test-suite # an error if it is absent
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        if: matrix.ghc == '9.6'
+      - run: ghcup install ghc ${{ matrix.ghc }} --set && cabal update
+      - run: cabal check
+      - run: cabal test ${{ matrix.ghc == '9.6' && '--ghc-options=-Werror' || '' }}
+      - run: |
+          export FRED_HS_TESTS="$(cabal list-bin fred-tests)"
+          uv run --project ../fred-ref --with hypothesis pytest tests/differential.py
+        if: matrix.ghc == '9.6'
+
   fred-rs:
     runs-on: ubuntu-latest
     strategy:
